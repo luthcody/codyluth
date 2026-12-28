@@ -7,7 +7,11 @@ import styles from '../games.module.scss';
 import { ApiError, api, sendJson, showError } from './api';
 import Face from './face';
 
-const POLL_MS = 1000;
+// Cloudflare's free plan has a daily request limit, so check less often when nothing is
+// happening, and not at all while the page is hidden.
+const POLL_MS = 1500;
+const IDLE_POLL_MS = 5000;
+const IDLE_AFTER_MS = 3 * 60 * 1000;
 const TEAM_NAMES: Record<Team, string> = { blue: 'Blue team', red: 'Red team' };
 const TEAMS: Team[] = ['blue', 'red'];
 
@@ -33,6 +37,8 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
     token.current = localStorage.getItem(tokenKey(code));
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
+    let lastVersion = 0;
+    let lastChange = Date.now();
 
     const poll = async () => {
       clearTimeout(timer);
@@ -46,6 +52,10 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
         // Ignore a reply that was requested before this device joined or left.
         if (sentToken === token.current) receive(result.room);
         setOffline(false);
+        if (result.room.version !== lastVersion) {
+          lastVersion = result.room.version;
+          lastChange = Date.now();
+        }
       } catch (error) {
         if (stopped) return;
         const status = (error as ApiError).status;
@@ -54,7 +64,7 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
         setOffline(true);
       }
       clearTimeout(timer);
-      timer = setTimeout(poll, POLL_MS);
+      if (!document.hidden) timer = setTimeout(poll, Date.now() - lastChange > IDLE_AFTER_MS ? IDLE_POLL_MS : POLL_MS);
     };
 
     const onVisible = () => {

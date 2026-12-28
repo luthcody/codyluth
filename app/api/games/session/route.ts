@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isConfigured, isSignedIn, signIn } from '../../../../lib/games/auth';
+import { isSignedIn, signIn } from '../../../../lib/games/auth';
+import { isConfigured } from '../../../../lib/games/cloudflare';
 
-export const dynamic = 'force-dynamic';
+export const runtime = 'edge';
 
 export async function GET(req: NextRequest) {
-  return NextResponse.json({ configured: isConfigured(), signedIn: isSignedIn(req) });
+  return NextResponse.json({ configured: isConfigured(), signedIn: await isSignedIn(req) });
 }
 
 export async function POST(req: NextRequest) {

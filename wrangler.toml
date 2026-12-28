@@ -1,0 +1,12 @@
+# Cloudflare Pages settings. While this file exists it replaces the bindings and
+# plain variables in the dashboard; secrets are still set in the dashboard.
+name = "codyluth"
+pages_build_output_dir = ".vercel/output/static"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "GAMES_DB"
+database_name = "codyluth-games"
+database_id = "308d7448-cef8-4fe1-912e-1c6c2f83b70c"
+migrations_dir = "migrations"

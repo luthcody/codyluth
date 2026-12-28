@@ -30,8 +30,8 @@ export default function GuessWho() {
   else if (!session.configured)
     content = (
       <p className={styles.narrow}>
-        This game isn&apos;t switched on yet. Set <code>GAMES_FAMILY_CODE</code> in the website&apos;s settings to a code only
-        your family knows, then restart the site.
+        This game isn&apos;t switched on yet. Set <code>GAMES_FAMILY_CODE</code> as a secret in the site&apos;s Cloudflare settings, to a
+        code only your family knows, then deploy again.
       </p>
     );
   else if (!session.signedIn) content = <FamilyCode onDone={() => setSession({ configured: true, signedIn: true })} />;

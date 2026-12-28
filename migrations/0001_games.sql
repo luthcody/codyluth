@@ -1,0 +1,27 @@
+CREATE TABLE IF NOT EXISTS people (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  id TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  focus TEXT NOT NULL,
+  photo BLOB NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS rooms (
+  code TEXT PRIMARY KEY,
+  version INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  state TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS presence (
+  code TEXT NOT NULL,
+  player_id TEXT NOT NULL,
+  seen_at INTEGER NOT NULL,
+  PRIMARY KEY (code, player_id)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS sign_in_attempts (
+  address TEXT PRIMARY KEY,
+  count INTEGER NOT NULL,
+  reset_at INTEGER NOT NULL
+);

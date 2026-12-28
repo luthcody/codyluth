@@ -26,5 +26,7 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# uploaded game photos and saved games (local development)
-/.data
+# Cloudflare
+/.vercel
+/.wrangler
+.dev.vars

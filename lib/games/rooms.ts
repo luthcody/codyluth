@@ -1,15 +1,11 @@
-import crypto from 'crypto';
-import fs from 'fs';
+import { db, randomHex } from './cloudflare';
 import { cleanName, listPeople } from './people';
-import { dataPath, readJson, writeFileSafely } from './storage';
 import { BOARD_SIZE, LogEntry, MIN_PEOPLE, Person, RoomView, Team, WrongGuessRule, otherTeam } from './types';
 
 type Player = { id: string; token: string; name: string; team: Team };
 
 type Room = {
   code: string;
-  version: number;
-  updatedAt: number;
   phase: RoomView['phase'];
   wrongGuess: WrongGuessRule;
   turn: Team;
@@ -30,126 +26,113 @@ export class GameError extends Error {
 }
 
 const ROOM_LIFETIME_MS = 24 * 60 * 60 * 1000;
-const ONLINE_MS = 10 * 1000;
+const SEEN_EVERY_MS = 20 * 1000; // how often to note that a player is still here
+const ONLINE_MS = 45 * 1000;
+const MAX_RETRIES = 10;
 const MAX_ROOMS = 200;
 const MAX_PLAYERS = 40;
 const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // no I, L or O: they look like numbers
 
-// Next bundles each API route separately, so shared state has to hang off globalThis.
-const globals = globalThis as unknown as {
-  guessWho?: { rooms: Map<string, Room>; lastSeen: Map<string, number>; saving: Map<string, NodeJS.Timeout> };
-};
-const store = (globals.guessWho ??= { rooms: loadRooms(), lastSeen: new Map(), saving: new Map() });
-
-const roomFile = (code: string) => dataPath('rooms', `${code}.json`);
 const isTeam = (value: unknown): value is Team => value === 'blue' || value === 'red';
 
-function loadRooms() {
-  const rooms = new Map<string, Room>();
-  let files: string[] = [];
-  try {
-    files = fs.readdirSync(dataPath('rooms')).filter((file) => file.endsWith('.json'));
-  } catch {
-    return rooms; // nothing saved yet
-  }
-  for (const file of files) {
-    try {
-      const room = readJson<Room>(dataPath('rooms', file));
-      if (room) rooms.set(room.code, room);
-    } catch (error) {
-      console.error(`Skipping unreadable game ${file}`, error);
-    }
-  }
-  return rooms;
-}
-
-/** Games run from memory; the saved copy only lets them survive a restart. */
-function changed(room: Room) {
-  room.version += 1;
-  room.updatedAt = Date.now();
-  if (store.saving.has(room.code)) return;
-  store.saving.set(
-    room.code,
-    setTimeout(() => {
-      store.saving.delete(room.code);
-      try {
-        if (store.rooms.has(room.code)) writeFileSafely(roomFile(room.code), JSON.stringify(room));
-      } catch (error) {
-        console.error('Could not save game', error);
-      }
-    }, 500)
-  );
-}
-
-function removeExpired() {
-  const now = Date.now();
-  store.rooms.forEach((room, code) => {
-    if (now - room.updatedAt < ROOM_LIFETIME_MS) return;
-    store.rooms.delete(code);
-    room.players.forEach((p) => store.lastSeen.delete(p.id));
-    fs.rmSync(roomFile(code), { force: true });
-  });
-}
-
-const randomItem = <T,>(items: ArrayLike<T>) => items[crypto.randomInt(items.length)];
+const randomInt = (max: number) => crypto.getRandomValues(new Uint32Array(1))[0] % max;
+const randomItem = <T,>(items: ArrayLike<T>) => items[randomInt(items.length)];
 
 function shuffle<T>(items: T[]) {
   const result = [...items];
   for (let i = result.length - 1; i > 0; i--) {
-    const j = crypto.randomInt(i + 1);
+    const j = randomInt(i + 1);
     [result[i], result[j]] = [result[j], result[i]];
   }
   return result;
 }
 
-export function createRoom() {
-  removeExpired();
-  if (store.rooms.size >= MAX_ROOMS) throw new GameError('Too many games are open right now. Try again later.', 503);
+export async function createRoom() {
+  const now = Date.now();
+  const expired = now - ROOM_LIFETIME_MS;
+  const [, , open] = await db().batch([
+    db().prepare('DELETE FROM presence WHERE code IN (SELECT code FROM rooms WHERE updated_at < ?)').bind(expired),
+    db().prepare('DELETE FROM rooms WHERE updated_at < ?').bind(expired),
+    db().prepare('SELECT COUNT(*) AS count FROM rooms'),
+  ]);
+  if (open.results[0].count >= MAX_ROOMS) throw new GameError('Too many games are open right now. Try again later.', 503);
 
-  let code: string;
-  do {
-    code = Array.from({ length: 4 }, () => randomItem(CODE_LETTERS)).join('');
-  } while (store.rooms.has(code));
-
-  const room: Room = {
-    code,
-    version: 0,
-    updatedAt: Date.now(),
-    phase: 'lobby',
-    wrongGuess: 'turn',
-    turn: 'blue',
-    firstTurn: randomItem<Team>(['blue', 'red']),
-    winner: null,
-    players: [],
-    board: [],
-    secrets: { blue: null, red: null },
-    down: { blue: [], red: [] },
-    log: [],
-  };
-  store.rooms.set(code, room);
-  changed(room);
-  return code;
+  for (;;) {
+    const code = Array.from({ length: 4 }, () => randomItem(CODE_LETTERS)).join('');
+    const room: Room = {
+      code,
+      phase: 'lobby',
+      wrongGuess: 'turn',
+      turn: 'blue',
+      firstTurn: randomItem<Team>(['blue', 'red']),
+      winner: null,
+      players: [],
+      board: [],
+      secrets: { blue: null, red: null },
+      down: { blue: [], red: [] },
+      log: [],
+    };
+    const { meta } = await db()
+      .prepare('INSERT INTO rooms (code, version, updated_at, state) VALUES (?, 1, ?, ?) ON CONFLICT DO NOTHING')
+      .bind(code, now, JSON.stringify(room))
+      .run();
+    if (meta.changes) return code;
+  }
 }
 
-function getRoom(code: string) {
-  const room = store.rooms.get(code.toUpperCase());
-  if (!room) throw new GameError("There's no game with that code.", 404);
-  return room;
+async function loadRoom(code: string) {
+  const row = await db()
+    .prepare('SELECT version, state FROM rooms WHERE code = ?')
+    .bind(code.toUpperCase())
+    .first<{ version: number; state: string }>();
+  if (!row) throw new GameError("There's no game with that code.", 404);
+  return { room: JSON.parse(row.state) as Room, version: row.version };
 }
 
-function findPlayer(room: Room, token: string | null) {
-  const player = token ? room.players.find((p) => p.token === token) : undefined;
-  if (player) store.lastSeen.set(player.id, Date.now());
-  return player;
+/**
+ * Applies a change to the latest copy of a game. If someone else's change was saved
+ * in the meantime, it starts again from theirs, so neither is lost.
+ */
+async function changeRoom(code: string, change: (room: Room) => void) {
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    const { room, version } = await loadRoom(code);
+    change(room);
+    const { meta } = await db()
+      .prepare('UPDATE rooms SET state = ?, version = version + 1, updated_at = ? WHERE code = ? AND version = ?')
+      .bind(JSON.stringify(room), Date.now(), room.code, version)
+      .run();
+    if (meta.changes) return { room, version: version + 1 };
+    await new Promise((resolve) => setTimeout(resolve, randomInt(40 * (attempt + 1))));
+  }
+  throw new GameError('Everyone tapped at once. Try that again.', 503);
 }
 
-export function viewRoom(code: string, token: string | null): RoomView {
-  const room = getRoom(code);
+const findPlayer = (room: Room, token: string | null) =>
+  token ? room.players.find((p) => p.token === token) : undefined;
+
+export async function viewRoom(code: string, token: string | null) {
+  const { room, version } = await loadRoom(code);
+  return view(room, version, token);
+}
+
+async function view(room: Room, version: number, token: string | null): Promise<RoomView> {
   const me = findPlayer(room, token);
   const now = Date.now();
+  const { results } = await db()
+    .prepare('SELECT player_id, seen_at FROM presence WHERE code = ?')
+    .bind(room.code)
+    .all<{ player_id: string; seen_at: number }>();
+  const seen = new Map(results.map((row) => [row.player_id, row.seen_at]));
+  if (me && now - (seen.get(me.id) || 0) > SEEN_EVERY_MS) {
+    await db()
+      .prepare('INSERT OR REPLACE INTO presence (code, player_id, seen_at) VALUES (?, ?, ?)')
+      .bind(room.code, me.id, now)
+      .run();
+    seen.set(me.id, now);
+  }
   return {
     code: room.code,
-    version: room.version,
+    version,
     phase: room.phase,
     wrongGuess: room.wrongGuess,
     turn: room.turn,
@@ -158,7 +141,7 @@ export function viewRoom(code: string, token: string | null): RoomView {
       id,
       name,
       team,
-      online: now - (store.lastSeen.get(id) || 0) < ONLINE_MS,
+      online: now - (seen.get(id) || 0) < ONLINE_MS,
     })),
     me: me ? { id: me.id, name: me.name, team: me.team } : null,
     board: room.board,
@@ -170,11 +153,11 @@ export function viewRoom(code: string, token: string | null): RoomView {
   };
 }
 
-function deal(room: Room) {
+function deal(room: Room, family: Person[]) {
   for (const team of ['blue', 'red'] as Team[]) {
     if (!room.players.some((p) => p.team === team)) throw new GameError('Both teams need at least one player.');
   }
-  const people = shuffle(listPeople()).slice(0, BOARD_SIZE);
+  const people = shuffle(family).slice(0, BOARD_SIZE);
   if (people.length < MIN_PEOPLE) throw new GameError(`Add at least ${MIN_PEOPLE} family photos first.`);
 
   room.board = people;
@@ -188,26 +171,25 @@ function deal(room: Room) {
 }
 
 /** Adds a player and returns the private token their device uses from then on. */
-export function joinRoom(code: string, rawName: unknown, team: unknown) {
-  const room = getRoom(code);
+export async function joinRoom(code: string, rawName: unknown, team: unknown) {
   const name = cleanName(rawName, 20);
   if (!name) throw new GameError('Type your name first.', 400);
   if (!isTeam(team)) throw new GameError('Pick a team.', 400);
-  if (room.players.length >= MAX_PLAYERS) throw new GameError('This game is full.');
-  const player: Player = {
-    id: crypto.randomBytes(6).toString('hex'),
-    token: crypto.randomBytes(24).toString('hex'),
-    name,
-    team,
-  };
-  room.players.push(player);
-  store.lastSeen.set(player.id, Date.now());
-  changed(room);
-  return player.token;
+  const player: Player = { id: randomHex(6), token: randomHex(24), name, team };
+  const { room, version } = await changeRoom(code, (current) => {
+    if (current.players.length >= MAX_PLAYERS) throw new GameError('This game is full.');
+    current.players.push(player);
+  });
+  return { room: await view(room, version, player.token), token: player.token };
 }
 
-export function act(code: string, token: string | null, action: any) {
-  const room = getRoom(code);
+export async function act(code: string, token: string | null, action: any) {
+  const family = action?.type === 'start' ? await listPeople() : [];
+  const { room, version } = await changeRoom(code, (current) => applyAction(current, token, action, family));
+  return { room: await view(room, version, token), token };
+}
+
+function applyAction(room: Room, token: string | null, action: any, family: Person[]) {
   const me = findPlayer(room, token);
   if (!me) throw new GameError('Join the game first.', 403);
 
@@ -237,7 +219,7 @@ export function act(code: string, token: string | null, action: any) {
 
     case 'start':
       requirePhase('lobby', 'over');
-      deal(room);
+      deal(room, family);
       break;
 
     case 'toLobby':
@@ -252,7 +234,6 @@ export function act(code: string, token: string | null, action: any) {
 
     case 'leave':
       room.players = room.players.filter((p) => p !== me);
-      store.lastSeen.delete(me.id);
       break;
 
     case 'flip': {
@@ -311,5 +292,4 @@ export function act(code: string, token: string | null, action: any) {
     default:
       throw new GameError('Unknown action.', 400);
   }
-  changed(room);
 }
