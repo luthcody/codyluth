@@ -26,6 +26,7 @@ export default function RootLayout({
                     </div>
                     <div className="col-12 col-md-8 align-self-middle text-center text-md-end">
                     {/* <a href="https://github.com/luthcody" target="_blank" className={styles.link}>{'Recipe Wallet'}</a> */}
+                    <Link href="/games" className={styles.link}>{'{ Games }'}</Link>
                     <a href="https://github.com/luthcody" target="_blank" className={styles.link}>{'{ GitHub }'}</a>
                     </div>
                 </div>
