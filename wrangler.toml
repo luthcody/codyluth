@@ -8,5 +8,5 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "GAMES_DB"
 database_name = "codyluth-games"
-database_id = "308d7448-cef8-4fe1-912e-1c6c2f83b70c"
+database_id = "e5d7aa9f-c666-4c64-88d9-a6144cdad474"
 migrations_dir = "migrations"
