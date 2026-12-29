@@ -756,7 +756,135 @@ const pendulums: Scene = {
   },
 };
 
+const COLUMNS = 6;
+const ROWS = 3;
+const SHOTS = 3;
+
+/** One of you at the bottom, shooting at rows of the others as they march down. Nobody shoots back. */
+const blaster: Scene = {
+  name: 'blaster',
+  seconds: 45,
+  card: 'top',
+  cast(people) {
+    const [hero] = some(people, 1);
+    const others = people.filter((person) => person !== hero.person);
+    return [hero, ...crowd(others.length ? others : people, COLUMNS * ROWS + SHOTS)];
+  },
+  start(stage) {
+    const { u, w, h } = stage;
+    const [hero, ...rest] = stage.sprites;
+    const shots = rest.slice(0, SHOTS);
+    const crowded = rest.slice(SHOTS);
+    const across = 11 * u;
+    const down = 9.5 * u;
+    const room = w - (COLUMNS - 1) * across - 12 * u;
+    let side = 0; // how far the rows have marched across
+    let drop = -h; // and down
+    let heading = 1;
+    let target: Sprite | undefined;
+    let reload = 1.5;
+    let nextWave = 0;
+    let quiet = 5;
+
+    resize(hero, 9 * u);
+    dress(hero, 'cannon');
+    hero.x = w / 2;
+    hero.y = h - 7 * u;
+    hero.z = 5;
+    shots.forEach((shot) => {
+      resize(shot, 5 * u);
+      dress(shot, 'shot');
+      shot.alpha = 0;
+      shot.z = 4;
+    });
+    // n: 1 while standing, and when it was hit
+    crowded.forEach((s) => {
+      resize(s, 7.4 * u);
+      s.n = [1, 0];
+    });
+    stage.say(`${hero.person.name} against everyone!`);
+
+    return (dt, t) => {
+      if (quiet && t > quiet) {
+        quiet = 0;
+        stage.say('');
+      }
+      const standing = crowded.filter((s) => s.n[0]);
+
+      // The rows march faster as they thin out, and step down at each edge.
+      if (drop < 0) drop = Math.min(0, drop + 40 * u * dt);
+      else {
+        side += heading * (5 + (crowded.length - standing.length) * 0.9) * u * dt;
+        if (side > room || side < 0) {
+          side = clamp(side, 0, room);
+          heading = -heading;
+          drop += 2.2 * u;
+        }
+      }
+      crowded.forEach((s, i) => {
+        const column = i % COLUMNS;
+        const row = Math.floor(i / COLUMNS);
+        s.x = 6 * u + column * across + side;
+        s.y = 9 * u + row * down + drop + Math.sin(t * 4 + column) * 0.6 * u;
+        s.rot = Math.sin(t * 4 + i) * 8;
+        const gone = s.n[0] ? 0 : clamp((t - s.n[1]) / 0.25, 0, 1);
+        s.scale = 1 + gone * 0.6;
+        s.alpha = 1 - gone;
+      });
+
+      // A new wave once they are all gone, or if they get too close.
+      const lowest = Math.max(0, ...standing.map((s) => s.y));
+      if (!nextWave && (!standing.length || lowest > h - 19 * u)) {
+        nextWave = t + 2.5;
+        quiet = t + 2.5;
+        if (standing.length) stage.say('Too close! Again!');
+        else {
+          stage.say(`${hero.person.name} got them all!`);
+          stage.party();
+        }
+      }
+      if (nextWave && t > nextWave) {
+        nextWave = 0;
+        side = rand(0, room);
+        drop = -h;
+        crowded.forEach((s) => (s.n = [1, 0]));
+      }
+
+      // The hero slides under whoever they are aiming at, a little ahead of where that face is now.
+      if (!target?.n[0]) target = standing.length ? pick(standing) : undefined;
+      const lead = target && drop >= 0 ? (heading * 5 * u * (hero.y - target.y)) / (75 * u) : 0;
+      const wanted = target ? target.x + lead : w / 2 + Math.sin(t) * 10 * u;
+      const most = 34 * u * dt;
+      hero.x = clamp(hero.x + clamp(wanted - hero.x, -most, most), 5 * u, w - 5 * u);
+      hero.rot = clamp((wanted - hero.x) / u, -10, 10);
+      hero.scale = Math.max(1, hero.scale - dt * 1.5);
+
+      reload -= dt;
+      const free = shots.find((shot) => !shot.alpha);
+      if (free && target && drop >= 0 && reload <= 0 && Math.abs(wanted - hero.x) < 1.5 * u) {
+        reload = rand(0.45, 0.9);
+        free.alpha = 1;
+        free.x = hero.x;
+        free.y = hero.y - 6 * u;
+        hero.scale = 1.15;
+        target = undefined;
+      }
+      shots.forEach((shot) => {
+        if (!shot.alpha) return;
+        shot.y -= 75 * u * dt;
+        const hit = standing.find((s) => s.n[0] && Math.hypot(s.x - shot.x, s.y - shot.y) < s.size / 2 + u);
+        if (hit) {
+          hit.n = [0, t];
+          stage.pop(hit.x, hit.y, 16);
+        }
+        if (hit || shot.y < -shot.size) shot.alpha = 0;
+      });
+    };
+  },
+};
+
 export const scenes: Scene[] = [
+  blaster,
   bounce,
   conga,
   pile,

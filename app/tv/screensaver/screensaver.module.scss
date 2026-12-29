@@ -186,6 +186,37 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   background: $hot;
 }
 
+// Something to shoot with, pointing up from the top of the head.
+[data-role='cannon'] .deco {
+  display: block;
+  top: -0.3em;
+  left: 50%;
+  width: 0.18em;
+  height: 0.4em;
+  margin-left: -0.09em;
+  border-radius: 0.05em 0.05em 0 0;
+  background: var(--ring);
+}
+
+// What it shoots: no face, just a bolt.
+[data-role='shot'] {
+  .pic {
+    display: none;
+  }
+
+  .deco {
+    display: block;
+    top: 0;
+    left: 50%;
+    width: 0.16em;
+    height: 100%;
+    margin-left: -0.08em;
+    border-radius: 0.08em;
+    background: $accent;
+    box-shadow: 0 0 0.3em $accent;
+  }
+}
+
 // A bat for face pong.
 [data-role^='paddle'] .deco {
   display: block;
