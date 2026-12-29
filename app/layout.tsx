@@ -5,6 +5,7 @@ import 'react-toastify/dist/ReactToastify.css';
 import { Metadata, Viewport } from 'next';
 import '../static/global.scss'
 import { Arrive, Dots } from './dots';
+import { Fresh } from './fresh';
 
 export const metadata: Metadata = {
     title: 'Cody Luth',
@@ -40,6 +41,7 @@ export default function RootLayout({
                     <Arrive>{children}</Arrive>
                 </main>
                 <ToastContainer theme="dark" />
+                <Fresh />
             </div>
             </Dots>
         </body>

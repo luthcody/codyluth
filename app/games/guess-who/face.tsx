@@ -21,7 +21,8 @@ function Picture({ person, lazy }: Props) {
   const latest = Math.max(person.version || 0, live?.version || 0);
   const [shown, setShown] = useState(latest);
   const [missing, setMissing] = useState(false);
-  const { x, y, zoom } = person.focus;
+  // A phone can hold a person saved by an older version of the site, without a focus.
+  const { x, y, zoom } = person.focus || { x: 50, y: 50, zoom: 1 };
   const position = `${x}% ${y}%`;
 
   // Load a new picture before changing to it, so the face is never blank.

@@ -23,7 +23,15 @@ const CHANGED = 'games-who';
 function read(): Who[] {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || '[]');
-    return Array.isArray(saved) ? saved.filter((who) => who?.person?.id || typeof who?.guest === 'string') : [];
+    if (!Array.isArray(saved)) return [];
+    // Whatever an older version of the site saved here must not be able to crash this one.
+    return saved.flatMap((who): Who[] => {
+      if (typeof who?.guest === 'string' && who.guest.trim()) return [{ guest: who.guest }];
+      const person = who?.person;
+      if (typeof person?.id !== 'string') return [];
+      const focus = { x: Number(person.focus?.x ?? 50) || 0, y: Number(person.focus?.y ?? 50) || 0, zoom: Number(person.focus?.zoom) || 1 };
+      return [{ person: { id: person.id, name: String(person.name || '?'), focus, version: Number(person.version) || 1 } }];
+    });
   } catch {
     return [];
   }
