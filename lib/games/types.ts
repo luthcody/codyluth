@@ -4,7 +4,17 @@ export type WrongGuessRule = 'turn' | 'game';
 /** Which part of the photo to show: x/y are percentages, zoom is a multiplier. */
 export type Focus = { x: number; y: number; zoom: number };
 
-export type Person = { id: string; name: string; focus: Focus };
+/** `version` goes up whenever the picture changes. Pass the whole person to <Face> so it shows the latest one. */
+export type Person = { id: string; name: string; focus: Focus; version?: number };
+
+/** waiting: not drawn yet. working: being drawn now. off: someone chose to keep the photo. */
+export type CartoonStatus = 'waiting' | 'working' | 'done' | 'failed' | 'off';
+
+/** What the photo page knows about someone, on top of what the games need. */
+export type PoolPerson = Person & { cartoon: CartoonStatus; hasOriginal: boolean };
+
+/** The name people have until someone types one. */
+export const UNNAMED = 'New person';
 
 export type LogEntry =
   | { kind: 'question'; team: Team; by: string; text: string; answer: 'yes' | 'no' | null }
