@@ -3,12 +3,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'react-toastify';
-import { LogEntry, Person, RoomView, Team, otherTeam } from '../../../lib/games/types';
+import { LogEntry, Person, PlayerInfo, RoomView, Suggestion, Team, otherTeam } from '../../../lib/games/types';
 import styles from '../games.module.scss';
 import { ApiError, api, sendJson, showError } from './api';
 import { burst, dealCards, slumpCards, tellDots, waveCards } from './effects';
 import Face from './face';
-import { Dots, LogText, TEAMS, TEAM_NAMES } from './parts';
+import { Dots, LogText, TEAMS, TEAM_NAMES, captainName } from './parts';
 import { Moment, Show, celebrate, useMoments } from './show';
 
 // Cloudflare's free plan has a daily request limit, so check less often when nothing is
@@ -95,7 +95,7 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
     }
   });
 
-  const playing = room?.phase === 'ask' || room?.phase === 'answer';
+  const playing = room?.phase === 'ask' || room?.phase === 'answer' || room?.phase === 'flip';
   const mood = playing ? room.turn : room?.phase === 'over' ? room.winner : null;
   useEffect(() => {
     tellDots({ type: 'tint', color: mood && `--team-${mood}` });
@@ -134,7 +134,8 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
   };
 
   const leave = async () => {
-    if (room?.phase !== 'lobby' && !window.confirm('Leave this game?')) return;
+    const everyone = room && room.mine.length > 1 ? ` That's everyone on this device: ${listNames(room.mine)}.` : '';
+    if ((room?.phase !== 'lobby' || everyone) && !window.confirm(`Leave this game?${everyone}`)) return;
     if (await act({ type: 'leave' })) {
       localStorage.removeItem(tokenKey(code));
       onExit();
@@ -177,7 +178,10 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
   );
 }
 
+const listNames = (players: { name: string }[]) => players.map((p) => p.name).join(', ');
+
 function TeamLists({ room }: { room: RoomView }) {
+  const playing = room.phase !== 'lobby' && room.phase !== 'over';
   return (
     <div className={styles.teams}>
       {TEAMS.map((team) => (
@@ -193,8 +197,11 @@ function TeamLists({ room }: { room: RoomView }) {
                   </span>
                   <span>
                     {p.name}
-                    {p.id === room.me?.id && ' (you)'}
+                    {room.mine.some((mine) => mine.id === p.id) && (room.mine.length > 1 ? ' (this device)' : ' (you)')}
                     {!p.online && ' (away)'}
+                    {playing && room.captains[team] === p.id && (
+                      <em className={styles.captain}>{room.turn === team ? 'Captain' : 'Captain next'}</em>
+                    )}
                   </span>
                 </li>
               ))}
@@ -203,6 +210,60 @@ function TeamLists({ room }: { room: RoomView }) {
         </section>
       ))}
     </div>
+  );
+}
+
+/** Adds people without their own phone or tablet to this one. */
+function Sharing({ room, act, busy }: { room: RoomView; act: Act; busy: boolean }) {
+  const [name, setName] = useState('');
+  const shared = room.mine.length > 1;
+
+  const remove = (player: PlayerInfo) => {
+    if (room.phase !== 'lobby' && !window.confirm(`Take ${player.name} out of the game?`)) return;
+    act({ type: 'leave', as: player.id });
+  };
+
+  return (
+    <section className={styles.sharing}>
+      <h2>Sharing this device?</h2>
+      <p>
+        {shared
+          ? 'Everyone here gets their own turn as captain.'
+          : `Add anyone without their own phone. They'll play on the ${TEAM_NAMES[room.me!.team].toLowerCase()} with you.`}
+      </p>
+      {shared && (
+        <ul>
+          {room.mine.map((player) => (
+            <li key={player.id}>
+              {player.name}
+              <button aria-label={`Remove ${player.name}`} disabled={busy} onClick={() => remove(player)}>
+                &times;
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className={styles.inline}
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (await act({ type: 'addPlayer', name })) setName('');
+        }}
+      >
+        <input
+          className={styles.input}
+          aria-label="Name of another player on this device"
+          placeholder="Their name"
+          value={name}
+          maxLength={20}
+          autoComplete="off"
+          onChange={(event) => setName(event.target.value)}
+        />
+        <button className={styles.secondary} disabled={busy || !name.trim()}>
+          Add player
+        </button>
+      </form>
+    </section>
   );
 }
 
@@ -270,6 +331,7 @@ function Lobby({ room, act, busy }: { room: RoomView; act: Act; busy: boolean })
         </button>
       </div>
       <TeamLists room={room} />
+      <Sharing room={room} act={act} busy={busy} />
       <fieldset className={styles.rule}>
         <legend>If a team guesses the wrong person</legend>
         {(
@@ -304,6 +366,10 @@ function Lobby({ room, act, busy }: { room: RoomView; act: Act; busy: boolean })
         {!ready && <span className={styles.hint}>Both teams need at least one player.</span>}
       </div>
       <p className={styles.hint}>
+        Each turn, one player is their team&apos;s captain. They ask the question and flip the faces, while teammates
+        suggest which ones. The captain changes every turn, and everyone has to agree before a team guesses.
+      </p>
+      <p className={styles.hint}>
         Got a TV? Open <strong>{window.location.host.replace(/^www\./, '')}/tv</strong> on it to show the game to the room.
       </p>
     </div>
@@ -323,14 +389,29 @@ function Game({
   boardRef: React.RefObject<HTMLDivElement | null>;
   showing: boolean;
 }) {
-  const me = room.me!;
+  // People sharing a device say who is tapping. It starts from the captain again every turn.
+  const [picked, setPicked] = useState<string | null>(null);
+  const me = room.mine.find((p) => p.id === picked) || room.me!;
+  useEffect(() => setPicked(null), [room.turn, room.phase]);
   const over = room.phase === 'over';
-  const canGuess = room.phase === 'ask' && room.turn === me.team;
+  const myTurn = room.turn === me.team;
+  const captain = room.captains[me.team] === me.id;
+  const flipping = room.phase === 'flip' && myTurn;
+  const canGuess = room.phase === 'ask' && myTurn && captain && !room.proposal;
+  const pickTapper = flipping && room.mine.length > 1;
   const [guessing, setGuessing] = useState(false);
   const [guess, setGuess] = useState<string | null>(null);
   // Cards move as soon as they're tapped, before the server has replied.
   const [tapped, setTapped] = useState<Record<string, boolean>>({});
   const isDown = (id: string) => tapped[id] ?? room.down.includes(id);
+  const [suggested, setSuggested] = useState<Record<string, Idea>>({});
+  const suggestionsFor = (id: string) => {
+    const saved = room.suggestions.filter((s) => s.personId === id);
+    if (!(id in suggested)) return saved;
+    const others = saved.filter((s) => s.by !== me.id);
+    const down = suggested[id];
+    return down === null ? others : [...others, { by: me.id, personId: id, down }];
+  };
 
   // Drop out of guessing when the turn ends, for example if a teammate asked something.
   useEffect(() => {
@@ -343,9 +424,15 @@ function Game({
   const find = (id: string | null) => room.board.find((p) => p.id === id);
   const mine = find(room.mySecret)!;
   const guessed = find(guess);
+  const teammates = room.players.filter((p) => p.team === me.team && p.id !== me.id);
 
   const pick = async ({ id }: Person, card: HTMLElement) => {
     if (guessing) return setGuess(id);
+    if (!flipping) {
+      const when = myTurn ? 'once your question is answered' : "on your team's turn";
+      return void toast.info(`You can flip faces ${when}.`, { toastId: 'not-yet' });
+    }
+    if (!captain) return suggest(id);
     const down = !isDown(id);
     if (down) {
       const box = card.getBoundingClientRect();
@@ -356,6 +443,15 @@ function Game({
     setTapped((now) => ({ ...now, [id]: down }));
     await act({ type: 'flip', personId: id, down });
     setTapped(({ [id]: latest, ...rest }) => (latest === undefined || latest === down ? rest : { ...rest, [id]: latest }));
+  };
+
+  // Each tap moves on to the next idea: flip it, keep it, no opinion.
+  const suggest = async (id: string) => {
+    const now = suggestionsFor(id).find((s) => s.by === me.id)?.down ?? null;
+    const down = now === null ? !isDown(id) : now ? false : null;
+    setSuggested((all) => ({ ...all, [id]: down }));
+    await act({ type: 'suggest', as: me.id, personId: id, down });
+    setSuggested(({ [id]: latest, ...rest }) => (latest === undefined || latest === down ? rest : { ...rest, [id]: latest }));
   };
 
   return (
@@ -376,7 +472,7 @@ function Game({
                   setGuess(null);
                 }}
               >
-                Final answer
+                {teammates.some((p) => p.online) ? 'Ask my team' : 'Final answer'}
               </button>
               <button
                 className={styles.secondary}
@@ -390,7 +486,25 @@ function Game({
             </div>
           </div>
         ) : (
-          <Turn room={room} act={act} busy={busy} onGuess={() => setGuessing(true)} />
+          <Turn
+            room={room}
+            me={me}
+            act={act}
+            busy={busy}
+            saving={Object.keys(tapped).length > 0}
+            onGuess={() => setGuessing(true)}
+          />
+        )}
+        {pickTapper && (
+          <div className={styles.tappers} role="group" aria-label="Who is tapping">
+            <span>Tapping:</span>
+            {room.mine.map((player) => (
+              <button key={player.id} aria-pressed={player.id === me.id} onClick={() => setPicked(player.id)}>
+                {player.name}
+                {player.id === room.captains[me.team] && ' (captain)'}
+              </button>
+            ))}
+          </div>
         )}
       </div>
 
@@ -398,14 +512,22 @@ function Game({
         <div ref={boardRef} className={`${styles.board} ${styles[me.team]} ${guessing ? styles.guessing : ''}`}>
           {room.board.map((person) => {
             const down = isDown(person.id);
+            const ideas = flipping ? suggestionsFor(person.id) : [];
+            const proposed = room.proposal?.personId === person.id;
             return (
               <button
                 key={person.id}
-                className={`${styles.card} ${down ? styles.down : ''} ${guess === person.id ? styles.selected : ''}`}
+                className={`${styles.card} ${down ? styles.down : ''} ${
+                  guess === person.id || proposed ? styles.selected : ''
+                } ${over || guessing || flipping ? '' : styles.waiting}`}
                 onClick={(event) => pick(person, event.currentTarget)}
                 disabled={over}
                 aria-pressed={guessing ? guess === person.id : down}
-                aria-label={guessing ? `Guess ${person.name}` : `${person.name}, ${down ? 'flipped down' : 'still up'}`}
+                aria-label={
+                  guessing
+                    ? `Guess ${person.name}`
+                    : `${person.name}, ${down ? 'flipped down' : 'still up'}${describe(room, ideas)}`
+                }
               >
                 <span className={styles.flipper}>
                   <span className={styles.back}>
@@ -416,6 +538,7 @@ function Game({
                     <span className={styles.name}>{person.name}</span>
                   </span>
                 </span>
+                <Ideas room={room} ideas={ideas} />
               </button>
             );
           })}
@@ -443,8 +566,38 @@ function Game({
         </aside>
       </div>
       <TeamLists room={room} />
+      <Sharing room={room} act={act} busy={busy} />
       <p className={styles.hint}>Game code {room.code}. Latecomers can still join.</p>
     </div>
+  );
+}
+
+/** Whether to flip a face, or null for no opinion. */
+type Idea = boolean | null;
+
+const nameOf = (room: RoomView, id: string) => room.players.find((p) => p.id === id)?.name || '?';
+
+const describe = (room: RoomView, ideas: Suggestion[]) =>
+  ideas.map((idea) => `. ${nameOf(room, idea.by)} says ${idea.down ? 'flip' : 'keep'}`).join('');
+
+/** What teammates think about one face, with their initials. */
+function Ideas({ room, ideas }: { room: RoomView; ideas: Suggestion[] }) {
+  return (
+    <span className={styles.ideas} aria-hidden="true">
+      {[true, false].map((down) => {
+        const by = ideas.filter((idea) => idea.down === down).map((idea) => idea.by);
+        return (
+          by.length > 0 && (
+            <span
+              key={String(down)}
+              className={`${down ? styles.flipIdea : styles.keepIdea} ${by.some((id) => room.mine.some((p) => p.id === id)) ? styles.myIdea : ''}`}
+            >
+              {down ? 'Flip' : 'Keep'} <b key={by.length}>{by.length > 2 ? by.length : by.map((id) => Array.from(nameOf(room, id))[0]).join(' ')}</b>
+            </span>
+          )
+        );
+      })}
+    </span>
   );
 }
 
@@ -464,11 +617,29 @@ function Score({ label, team, left, total }: { label: string; team: Team; left: 
   );
 }
 
-function Turn({ room, act, busy, onGuess }: { room: RoomView; act: Act; busy: boolean; onGuess: () => void }) {
+function Turn({
+  room,
+  me,
+  act,
+  busy,
+  saving,
+  onGuess,
+}: {
+  room: RoomView;
+  me: PlayerInfo;
+  act: Act;
+  busy: boolean;
+  saving: boolean;
+  onGuess: () => void;
+}) {
   const [text, setText] = useState('');
-  const me = room.me!;
+  const shared = room.mine.length > 1;
   const myTurn = room.turn === me.team;
   const them = TEAM_NAMES[otherTeam(me.team)];
+  const captain = room.players.find((p) => p.id === room.captains[room.turn]);
+  const leading = captain?.id === me.id;
+  const next = room.mine.find((p) => p.id === room.captains[me.team]);
+  const alone = !room.players.some((p) => p.team === me.team && p.id !== me.id);
   const last = room.log[room.log.length - 1];
   const question = last?.kind === 'question' ? last : null;
   const quoted = question?.text ? `"${question.text}"` : 'They asked out loud.';
@@ -509,29 +680,96 @@ function Turn({ room, act, busy, onGuess }: { room: RoomView; act: Act; busy: bo
   }
 
   const previous = last && <Previous entry={last} />;
+  const takeOver = myTurn && !leading && !captain?.online && (
+    <div className={styles.inline}>
+      <span>{captain?.name} is away.</span>
+      {room.mine.map((player) => (
+        <button
+          key={player.id}
+          className={styles.secondary}
+          disabled={busy}
+          onClick={() => act({ type: 'takeOver', as: player.id })}
+        >
+          {shared ? `Make ${player.name} captain` : 'Take over as captain'}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (room.phase === 'flip') {
+    if (!myTurn)
+      return (
+        <div>
+          <h2 key="they-flip">
+            {them} is flipping faces <Dots />
+          </h2>
+          {previous}
+          {question?.answer && (
+            <button
+              className={styles.textButton}
+              disabled={busy}
+              onClick={() => act({ type: 'fixAnswer', yes: question.answer === 'no' })}
+            >
+              Oops, change our answer to {question.answer === 'no' ? 'yes' : 'no'}
+            </button>
+          )}
+        </div>
+      );
+    if (!leading)
+      return (
+        <div>
+          <h2 key="suggest">Help {captain?.name} decide</h2>
+          {previous}
+          <p>Tap a face once to say flip, twice to say keep.</p>
+          {takeOver}
+        </div>
+      );
+    return (
+      <div>
+        <h2 key="flip">{shared ? `${me.name}, flip` : 'Flip'} everyone it can&apos;t be</h2>
+        {previous}
+        {!alone && <p>Your team&apos;s suggestions show on the faces. You decide.</p>}
+        {/* Locking in before the last tap is saved would lose it. */}
+        <button className={styles.primary} disabled={busy || saving} onClick={() => act({ type: 'lockIn' })}>
+          Lock in
+        </button>
+      </div>
+    );
+  }
   if (!myTurn)
     return (
       <div>
         <h2 key="theirs">
-          {them}&apos;s turn <Dots />
+          {room.agreeing ? `${them} is agreeing on a guess` : `${captain?.name || them} is asking for ${them.toLowerCase()}`}{' '}
+          <Dots />
         </h2>
         {previous || <p>They&apos;re thinking of a question.</p>}
+        {next && !alone && <p>{shared ? `${next.name} is` : "You're"} the captain next.</p>}
+      </div>
+    );
+
+  if (room.proposal) return <Agree room={room} act={act} busy={busy} takeOver={takeOver} />;
+
+  const refused = room.refused && (
+    <p>
+      <strong>{room.refused.by}</strong> doesn&apos;t think it&apos;s {room.refused.personName}.
+    </p>
+  );
+  if (!leading)
+    return (
+      <div>
+        <h2 key="teammate-asks">
+          {captain?.name} is asking for your team <Dots />
+        </h2>
+        {refused || previous || <p>Help them think of a good question.</p>}
+        {takeOver}
       </div>
     );
 
   return (
     <div>
-      <h2 key="ours">Your team&apos;s turn</h2>
-      {previous}
-      {question && question.answer && (
-        <button
-          className={styles.textButton}
-          disabled={busy}
-          onClick={() => act({ type: 'fixAnswer', yes: question.answer === 'no' })}
-        >
-          Oops, change our answer to {question.answer === 'no' ? 'yes' : 'no'}
-        </button>
-      )}
+      <h2 key="ours">{alone ? 'Your turn to ask' : `${shared ? `${me.name}, you're` : "You're"} the captain. Ask a question`}</h2>
+      {refused || previous}
       <form
         className={styles.inline}
         onSubmit={async (event) => {
@@ -559,6 +797,85 @@ function Turn({ room, act, busy, onGuess }: { room: RoomView; act: Act; busy: bo
   );
 }
 
+/** The captain has named somebody. It only becomes the team's guess once every teammate who is around agrees. */
+function Agree({ room, act, busy, takeOver }: { room: RoomView; act: Act; busy: boolean; takeOver: React.ReactNode }) {
+  const me = room.me!;
+  const { personId, agreed } = room.proposal!;
+  const person = room.board.find((p) => p.id === personId)!;
+  const captainId = room.captains[me.team];
+  const leading = captainId === me.id;
+  const undecided = room.players.filter((p) => p.team === me.team && p.id !== captainId && !agreed.includes(p.id));
+  const waitingFor = undecided.filter((p) => p.online).map((p) => p.name);
+  // People sharing a device answer one at a time.
+  const voter = room.mine.find((p) => undecided.some((other) => other.id === p.id));
+  const shared = room.mine.length > 1;
+  const answer = (player: PlayerInfo, yes: boolean) => act({ type: 'agree', as: player.id, personId, yes });
+  const wait = waitingFor.length ? (
+    <>
+      Waiting for {waitingFor.join(', ')} <Dots />
+    </>
+  ) : (
+    'Everyone here agrees.'
+  );
+
+  return (
+    <div className={styles.agree}>
+      <Face person={person} />
+      <div>
+        <h2 key={personId}>{leading ? `Is it ${person.name}?` : `${captainName(room, me.team)} thinks it's ${person.name}`}</h2>
+        {voter && (
+          <>
+            <p>
+              {shared ? (
+                <>
+                  <strong>{voter.name}</strong>, do you agree?
+                </>
+              ) : (
+                'Everyone has to agree before you guess.'
+              )}
+            </p>
+            <div className={`${styles.inline} ${styles.vote}`}>
+              <button className={styles.primary} disabled={busy} onClick={() => answer(voter, true)}>
+                Agree
+              </button>
+              <button className={styles.secondary} disabled={busy} onClick={() => answer(voter, false)}>
+                Not them
+              </button>
+            </div>
+          </>
+        )}
+        {leading ? (
+          <>
+            {!voter && <p>{wait}</p>}
+            <div className={styles.inline}>
+              {!waitingFor.length && (
+                <button className={styles.primary} disabled={busy} onClick={() => act({ type: 'guess', personId })}>
+                  Final answer
+                </button>
+              )}
+              <button className={styles.secondary} disabled={busy} onClick={() => act({ type: 'cancelGuess' })}>
+                Take it back
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            {!voter && (
+              <>
+                <p>You agreed. {wait}</p>
+                <button className={styles.textButton} disabled={busy} onClick={() => answer(me, false)}>
+                  Change that to no
+                </button>
+              </>
+            )}
+            {takeOver}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Previous({ entry }: { entry: LogEntry }) {
   return (
     <p>
@@ -568,7 +885,7 @@ function Previous({ entry }: { entry: LogEntry }) {
 }
 
 function Log({ log }: { log: LogEntry[] }) {
-  if (!log.length) return <p className={styles.hint}>Tap a face to flip it down. Your whole team shares this board.</p>;
+  if (!log.length) return <p className={styles.hint}>Your whole team shares this board. Faces get flipped after each answer.</p>;
   return (
     <ol className={styles.log} aria-label="Questions so far, newest first">
       {log

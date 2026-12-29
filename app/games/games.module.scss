@@ -509,6 +509,7 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 
 .card {
+  position: relative;
   perspective: 600px;
   // Stops a double tap from zooming the page.
   touch-action: manipulation;
@@ -578,11 +579,11 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 
 @media (hover: hover) {
-  .card:hover:not(:disabled) .front {
+  .card:hover:not(:disabled):not(.waiting) .front {
     transform: rotateX(-7deg) translateY(-3px);
   }
 
-  .down.card:hover:not(:disabled) .front {
+  .down.card:hover:not(:disabled):not(.waiting) .front {
     transform: rotateX(62deg);
   }
 }
@@ -865,6 +866,138 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
 
   strong {
     display: block;
+  }
+}
+
+.captain {
+  display: block;
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--team);
+}
+
+// Nothing to flip yet, so the faces don't invite a tap.
+.waiting {
+  cursor: default;
+}
+
+// Who is tapping, on a device several people share.
+.tappers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 16px;
+
+  button {
+    min-height: 44px;
+    padding: 6px 14px;
+    border: 2px solid $line;
+    border-radius: 22px;
+    background: none;
+    color: $strong;
+    font-weight: 700;
+  }
+
+  [aria-pressed='true'] {
+    border-color: var(--team);
+    background: var(--team);
+    color: $on-accent;
+  }
+}
+
+.sharing {
+  max-width: 520px;
+  margin: 24px 0;
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    padding-left: 14px;
+    border: 2px solid $line;
+    border-radius: 24px;
+    color: $strong;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  li button {
+    width: 44px;
+    height: 44px;
+    border: none;
+    background: none;
+    color: $muted;
+    font-size: 24px;
+    line-height: 1;
+  }
+}
+
+.vote {
+  margin-bottom: 10px;
+}
+
+// Teammates' suggestions, along the top of a face.
+.ideas {
+  position: absolute;
+  top: -6px;
+  left: 2px;
+  right: 2px;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.flipIdea,
+.keepIdea {
+  padding: 1px 7px;
+  border: 2px solid $ground;
+  border-radius: 12px;
+  background: $hot;
+  color: $on-accent;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 18px;
+  white-space: nowrap;
+  animation: popIn 0.4s $spring;
+}
+
+.keepIdea {
+  background: $accent;
+}
+
+.myIdea {
+  border-color: $strong;
+}
+
+.agree {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+
+  > .face {
+    flex: none;
+    width: 92px;
+    border: 4px solid var(--team);
+    border-radius: 12px;
+  }
+
+  > div {
+    flex: 1;
+    min-width: 0;
   }
 }
 
