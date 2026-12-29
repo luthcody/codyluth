@@ -1,17 +1,15 @@
-@import "../node_modules/bootstrap/scss/mixins";
-@import "../node_modules/bootstrap/scss/functions";
-@import "../node_modules/bootstrap/scss/variables";
+// Site colours and type. The colours are CSS variables set in global.scss, so every page
+// follows the device's dark or light setting: "Blackout" in dark, "Paper" in light.
+$ground: var(--ground);
+$panel: var(--panel);
+$panel-hover: var(--panel-hover);
+$strong: var(--strong); // headings and anything that must stand out
+$text: var(--text);
+$muted: var(--muted);
+$line: var(--line);
+$accent: var(--accent);
+$on-accent: var(--on-accent); // text on the accent and team colours
+$hot: var(--hot);
 
-$light-grey: #bababa;
-$dark-grey: #353535;
-$charcol: #212121;
-$blue: #3aafa9;
-
-$header-font: 'Rhodium Libre', serif;
-
-$font-size-h1: 50px;
-$font-size-h2: 40px;
-$font-size-h3: 30px;
-$font-size-h4: 25px;
-$font-size-h5: 20px;
-$font-size-h6: 15px;
+$display-font: 'Unbounded', 'Arial Black', 'Helvetica Neue', Arial, sans-serif;
+$body-font: 'Manrope', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
