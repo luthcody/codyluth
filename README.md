@@ -23,6 +23,8 @@ Instead of asking, the captain can name the secret person. That only counts once
 
 `/tv` shows the games in play on a TV: one fills the screen, two sit side by side, and three or four each take a quarter. It finds them by itself, needs the family code once, and is never sent anything secret, such as either Guess Who team's person, until a game is over. Its QR codes sign a phone in and take it straight into a game, with nothing to type.
 
+While no game is running, `/tv` is a screensaver: the family's faces in short scenes picked at random (`app/tv/screensaver/scenes.ts`), with the QR code to start a game always on the screen. `/tv?scene=pong` plays one scene over and over.
+
 Whoever starts a game is its game master. They can pause it, help it along, take a player out or end it, but can't change who wins. At most four games run at once.
 
 ### Adding a game
