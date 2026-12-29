@@ -1,24 +1,7 @@
 @import '../static/variables.scss';
 
-.stage {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  background: $ground;
-  overflow: hidden;
-}
-
-.canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  touch-action: none;
-  cursor: crosshair;
-  -webkit-tap-highlight-color: transparent;
-}
-
 .plainName {
-  position: absolute;
+  position: fixed;
   inset: 0;
   display: grid;
   place-content: center;
@@ -32,7 +15,8 @@
 }
 
 .controls {
-  position: absolute;
+  position: fixed;
+  z-index: 2;
   left: 0;
   right: 0;
   bottom: max(10px, env(safe-area-inset-bottom, 0px));

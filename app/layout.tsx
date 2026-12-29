@@ -4,6 +4,7 @@ import styles from './layout.module.scss'
 import 'react-toastify/dist/ReactToastify.css';
 import { Metadata, Viewport } from 'next';
 import '../static/global.scss'
+import { Arrive, Dots } from './dots';
 
 export const metadata: Metadata = {
     title: 'Cody Luth',
@@ -26,6 +27,7 @@ export default function RootLayout({
     return (
       <html lang="en">
         <body>
+            <Dots>
             <div className={styles.main}>
                 <nav className={styles.menu} aria-label="Site">
                     <Link href="/" className={styles.name}>Cody Luth</Link>
@@ -35,10 +37,11 @@ export default function RootLayout({
                     </div>
                 </nav>
                 <main>
-                    {children}
+                    <Arrive>{children}</Arrive>
                 </main>
                 <ToastContainer theme="dark" />
             </div>
+            </Dots>
         </body>
       </html>
     )

@@ -28,6 +28,7 @@ export class GameError extends Error {
 const ROOM_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const SEEN_EVERY_MS = 20 * 1000; // how often to note that a player is still here
 const ONLINE_MS = 45 * 1000;
+const CURRENT_MS = 2 * 60 * 60 * 1000; // how long after its last move a game can still go on the TV
 const MAX_RETRIES = 10;
 const MAX_ROOMS = 200;
 const MAX_PLAYERS = 40;
@@ -78,6 +79,18 @@ export async function createRoom() {
       .run();
     if (meta.changes) return code;
   }
+}
+
+/** The newest game in use, for the TV. A game nobody has joined yet can't take the TV from one with players. */
+export async function currentRoom() {
+  const row = await db()
+    .prepare(
+      `SELECT code FROM rooms WHERE updated_at > ?
+       ORDER BY json_array_length(state, '$.players') > 0 DESC, rowid DESC LIMIT 1`
+    )
+    .bind(Date.now() - CURRENT_MS)
+    .first<{ code: string }>();
+  return row ? row.code : null;
 }
 
 async function loadRoom(code: string) {
@@ -146,9 +159,14 @@ async function view(room: Room, version: number, token: string | null): Promise<
     me: me ? { id: me.id, name: me.name, team: me.team } : null,
     board: room.board,
     down: me ? room.down[me.team] : [],
+    left: {
+      blue: room.board.length - room.down.blue.length,
+      red: room.board.length - room.down.red.length,
+    },
     opponentUp: me ? room.board.length - room.down[otherTeam(me.team)].length : room.board.length,
     mySecret: me ? room.secrets[me.team] : null,
     theirSecret: me && room.phase === 'over' ? room.secrets[otherTeam(me.team)] : null,
+    reveal: room.phase === 'over' ? room.secrets : null,
     log: room.log,
   };
 }

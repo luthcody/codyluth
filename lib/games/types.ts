@@ -23,8 +23,12 @@ export type RoomView = {
   board: Person[];
   down: string[];
   opponentUp: number;
+  /** How many people each team still has standing. */
+  left: Record<Team, number>;
   mySecret: string | null;
   theirSecret: string | null;
+  /** Both teams' people, for anyone watching. Null until the game is over. */
+  reveal: Record<Team, string | null> | null;
   log: LogEntry[];
 };
 

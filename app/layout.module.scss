@@ -1,6 +1,8 @@
 @import '../static/variables.scss';
 
 .main {
+  position: relative; // sits above the dots
+  z-index: 1;
   max-width: 1240px;
   margin: 0 auto;
   padding: 0 max(16px, 4vw) 24px;
@@ -61,4 +63,9 @@
 .link:focus-visible {
   outline: 3px solid $strong;
   outline-offset: 3px;
+}
+
+// The TV screen fills the whole display.
+:global([data-tv]) .menu {
+  display: none;
 }

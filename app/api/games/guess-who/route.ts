@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireFamily } from '../../../../lib/games/auth';
-import { GameError, createRoom } from '../../../../lib/games/rooms';
+import { GameError, createRoom, currentRoom } from '../../../../lib/games/rooms';
+
+/** Which game a TV should show. The code is null when nobody is playing. */
+export async function GET(req: NextRequest) {
+  return (
+    (await requireFamily(req)) ||
+    NextResponse.json({ code: await currentRoom() }, { headers: { 'Cache-Control': 'no-store' } })
+  );
+}
 
 export async function POST(req: NextRequest) {
   const denied = await requireFamily(req);

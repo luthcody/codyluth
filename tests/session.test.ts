@@ -91,6 +91,7 @@ it('keeps everything behind the family code', async () => {
     ['PATCH', '/people/abc'],
     ['DELETE', '/people/abc'],
     ['GET', '/people/abc/photo'],
+    ['GET', '/guess-who'],
     ['POST', '/guess-who'],
     ['GET', '/guess-who/ABCD'],
     ['POST', '/guess-who/ABCD'],

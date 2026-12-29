@@ -258,3 +258,36 @@ describe('coming and going', () => {
     expect((await call('/guess-who', { method: 'POST' })).status).toBe(503);
   });
 });
+
+describe('watching on a TV', () => {
+  const onTv = async () => (await (await call('/guess-who')).json()).code;
+  const watch = async (code: string): Promise<RoomView> => (await (await call(`/guess-who/${code}`)).json()).room;
+
+  it('picks the newest game with players, and drops it two hours after its last move', async () => {
+    expect(await onTv()).toBeNull();
+    const empty = await newGame();
+    expect(await onTv()).toBe(empty);
+    const played = await newGame();
+    await Player.join(played, 'Ann', 'blue');
+    await newGame();
+    expect(await onTv()).toBe(played);
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 2 * HOUR + 60_000);
+    expect(await onTv()).toBeNull();
+  });
+
+  it('shows how many faces are left, and both secrets only once the game is over', async () => {
+    const { code, first, second } = await startGame();
+    const { right, wrong } = await guesses(first);
+    await first.does('flip', { personId: wrong, down: true });
+    expect(await watch(code)).toMatchObject({
+      left: { [first.team]: 3, [second.team]: 4 },
+      mySecret: null,
+      theirSecret: null,
+      reveal: null,
+    });
+    expect(await first.sees()).toMatchObject({ reveal: null, theirSecret: null });
+    await first.does('guess', { personId: right });
+    expect((await watch(code)).reveal).toEqual(await secrets(code));
+  });
+});
