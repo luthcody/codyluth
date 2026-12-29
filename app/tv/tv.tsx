@@ -1,26 +1,84 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { renderSVG } from 'uqr';
-import { RoomView, Team, otherTeam } from '../../lib/games/types';
+import { RunningGame } from '../../lib/games/kit/types';
 import games from '../games/games.module.scss';
-import { dealCards, tellDots, waveCards } from '../games/guess-who/effects';
-import Face from '../games/guess-who/face';
+import { ApiError } from '../games/guess-who/api';
 import FamilyCode from '../games/guess-who/family-code';
 import { Hero, Title } from '../games/guess-who/hero';
-import { Dots, LogText, TEAMS, TEAM_NAMES, captainName } from '../games/guess-who/parts';
-import { Moment, Show, celebrate, useMoments } from '../games/guess-who/show';
+import { JoinQr } from '../games/kit/qr';
+import { TvSize } from '../games/kit/types';
+import { get } from '../games/kit/use-game';
+import { cardOf, entryOf } from '../games/registry';
+import GuessWhoPane from './guess-who-pane';
+import KitPane from './kit-pane';
+import { PaneContext } from './pane';
 import styles from './tv.module.scss';
-import { useCurrentGame } from './use-current-game';
 
-const GAME_PATH = '/games/guess-who';
 const siteName = () => window.location.host.replace(/^www\./, '');
+const LOOK_EVERY_MS = 4000;
+const QUIET_LOOK_MS = 15000; // a TV can be left on for days with nothing to show
 
-/** A screen for the whole room. It only watches: everything is played from the phones. */
+/** Keeps the list of games in play. They stay in the order they started, so each keeps its place on the screen. */
+function useRunning() {
+  const [status, setStatus] = useState<'loading' | 'locked' | 'ready'>('loading');
+  const [running, setRunning] = useState<RunningGame[]>([]);
+  const [offline, setOffline] = useState(false);
+  const locked = status === 'locked';
+
+  useEffect(() => {
+    if (locked) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let any = false;
+    let emptySince = Date.now();
+
+    const look = async () => {
+      clearTimeout(timer);
+      try {
+        const { games: next }: { games: RunningGame[] } = await get('/play');
+        if (stopped) return;
+        any = next.length > 0;
+        if (any) emptySince = Date.now();
+        // Only a real change redraws the screen.
+        setRunning((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
+        setStatus('ready');
+        setOffline(false);
+      } catch (error) {
+        if (stopped) return;
+        if ((error as ApiError).status === 401) {
+          setRunning([]);
+          return setStatus('locked');
+        }
+        setOffline(true);
+      }
+      const quiet = !any && Date.now() - emptySince > 10 * 60 * 1000;
+      if (!document.hidden) timer = setTimeout(look, quiet ? QUIET_LOOK_MS : LOOK_EVERY_MS);
+    };
+
+    const onVisible = () => {
+      if (!document.hidden) look();
+    };
+    look();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [locked]);
+
+  return { status, running, offline, unlock: () => setStatus('loading') };
+}
+
+/**
+ * A screen for the whole room. It only watches: everything is played from the phones.
+ * One game fills it, two sit side by side, and three or four each take a quarter.
+ */
 export default function Tv() {
-  const { status, room, offline, unlock } = useCurrentGame();
-  useWakeLock(!!room);
+  const { status, running, offline, unlock } = useRunning();
+  useWakeLock(running.length > 0);
 
   useEffect(() => {
     document.documentElement.dataset.tv = 'on';
@@ -29,18 +87,25 @@ export default function Tv() {
     };
   }, []);
 
-  if (status === 'loading' && !room) return offline ? <p>Can&apos;t reach the game. Trying again...</p> : null;
+  if (status === 'loading') return offline ? <p>Can&apos;t reach the games. Trying again...</p> : null;
+
+  const size: TvSize = running.length <= 1 ? 'full' : running.length === 2 ? 'half' : 'quarter';
 
   // In the body, so the page's own width and fade-in don't apply.
   return createPortal(
     <div className={`${games.page} ${styles.screen}`}>
       {status === 'locked' ? (
         <div className={styles.locked}>
-          <Title text="Family Guess Who" />
+          <Title text="Family games" />
           <FamilyCode onDone={unlock} />
         </div>
-      ) : room ? (
-        <Watch key={room.code} room={room} />
+      ) : running.length ? (
+        <>
+          {running.map((game, i) => (
+            <Pane key={game.code} game={game} size={size} place={i} solo={running.length === 1} />
+          ))}
+          {running.length === 3 && <Spare />}
+        </>
       ) : (
         <Waiting />
       )}
@@ -50,6 +115,72 @@ export default function Tv() {
       </div>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * One game's part of the screen. Every pane is laid out as a whole screen and then shrunk
+ * to fit its place, so a game looks the same at any size and its effects can't spill out.
+ */
+function Pane({ game, size, place, solo }: { game: RunningGame; size: TvSize; place: number; solo: boolean }) {
+  const [element, setElement] = useState<HTMLElement | null>(null);
+  const context = useMemo(() => ({ element, solo }), [element, solo]);
+  const card = cardOf(game.kind);
+  const entry = entryOf(game.kind);
+
+  return (
+    <div
+      ref={setElement}
+      className={`${styles.pane} ${styles[size]}`}
+      data-place={place}
+      style={card?.accent ? ({ '--game': card.accent } as React.CSSProperties) : undefined}
+    >
+      <PaneContext.Provider value={context}>
+        <header className={styles.frame}>
+          <strong>{card?.name || 'A game'}</strong>
+          {game.paused && <em>Paused</em>}
+          <span className={styles.late}>
+            <span>
+              Join in: scan, or type <b>{game.code}</b> at {siteName()}/games
+            </span>
+            <JoinQr code={game.code} className={styles.frameQr} />
+          </span>
+        </header>
+        <div className={styles.body}>
+          {game.kind === 'guess-who' ? (
+            <GuessWhoPane code={game.code} size={size} />
+          ) : entry ? (
+            <KitPane code={game.code} size={size} entry={entry} />
+          ) : (
+            <p>Reload this page to see this game.</p>
+          )}
+          {game.paused && (
+            <div className={styles.paused} role="status">
+              <span aria-hidden="true">
+                <i />
+                <i />
+              </span>
+              <strong>Paused</strong>
+            </div>
+          )}
+        </div>
+      </PaneContext.Provider>
+    </div>
+  );
+}
+
+/** The empty quarter when three games are running. */
+function Spare() {
+  return (
+    <div className={`${styles.pane} ${styles.quarter}`} data-place={3}>
+      <div className={styles.spare}>
+        <JoinQr code={null} className={styles.qr} />
+        <div>
+          <h2>Room for one more</h2>
+          <p>Scan to start another game.</p>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -96,263 +227,21 @@ function FullScreen() {
   );
 }
 
-function QrCode({ path }: { path: string }) {
-  const svg = renderSVG(window.location.origin + path, { border: 3, ecc: 'M' });
-  return (
-    // eslint-disable-next-line @next/next/no-img-element -- drawn here, nothing to download
-    <img className={styles.qr} alt="Code to scan with a phone" src={`data:image/svg+xml,${encodeURIComponent(svg)}`} />
-  );
-}
-
 function Waiting() {
   return (
     <div className={styles.waiting}>
-      <Title text="Family Guess Who" />
+      <Title text="Family games" />
       <Hero />
       <div className={styles.scan}>
-        <QrCode path={GAME_PATH} />
+        <JoinQr code={null} className={styles.qr} />
         <div>
           <h2>Scan to start a game</h2>
           <p>
-            Or open <strong>{siteName()}/games</strong> on a phone. The game shows up here by itself.
+            You&apos;ll be signed in, with nothing to type. Or open <strong>{siteName()}/games</strong> on a phone. Games
+            show up here by themselves, up to four at once.
           </p>
         </div>
       </div>
-    </div>
-  );
-}
-
-function Watch({ room }: { room: RoomView }) {
-  const board = useRef<HTMLDivElement>(null);
-  const stopConfetti = useRef<(() => void) | null>(null);
-  const { moment, skip } = useMoments(
-    room,
-    (done: Moment) => {
-      if (done.kind === 'deal') dealCards(board.current);
-      if (done.kind === 'turn') waveCards(board.current);
-      if (done.kind === 'over') stopConfetti.current = celebrate(done.team);
-    },
-    true,
-  );
-
-  const over = room.phase === 'over';
-  const mood = room.phase === 'lobby' ? null : over ? room.winner : room.turn;
-  useEffect(() => {
-    tellDots({ type: 'tint', color: mood && `--team-${mood}` });
-  }, [mood]);
-  useEffect(
-    () => () => {
-      stopConfetti.current?.();
-      tellDots({ type: 'tint', color: null });
-    },
-    [],
-  );
-
-  return (
-    <>
-      <div className={`${games.glow} ${mood ? games[mood] : ''}`} aria-hidden="true" />
-      <Show moment={moment} skip={skip} big />
-      {room.phase === 'lobby' ? (
-        <Lobby room={room} />
-      ) : over ? (
-        <Result key={moment ? 'waiting' : 'shown'} room={room} />
-      ) : (
-        <Table room={room} boardRef={board} />
-      )}
-    </>
-  );
-}
-
-function Lobby({ room }: { room: RoomView }) {
-  const missing = TEAMS.filter((team) => !room.players.some((p) => p.team === team));
-  return (
-    <div className={styles.lobby}>
-      <section className={styles.join}>
-        <h1>Join the game</h1>
-        <strong className={styles.code} role="img" aria-label={Array.from(room.code).join(' ')}>
-          {Array.from(room.code).map((letter, i) => (
-            <span key={i} aria-hidden="true">
-              {letter}
-            </span>
-          ))}
-        </strong>
-        <div className={styles.scan}>
-          <QrCode path={`${GAME_PATH}?room=${room.code}`} />
-          <p>
-            Scan with your phone, or open <strong>{siteName()}/games</strong> and type the code.
-          </p>
-        </div>
-      </section>
-      <section>
-        {TEAMS.map((team) => (
-          <div key={team} className={`${styles.team} ${games[team]}`}>
-            <h2>{TEAM_NAMES[team]}</h2>
-            <Players room={room} team={team} />
-          </div>
-        ))}
-        <p className={styles.next}>
-          {missing.length === 2
-            ? 'Waiting for players'
-            : missing.length
-              ? `Waiting for someone on the ${TEAM_NAMES[missing[0]].toLowerCase()}`
-              : "Everyone in? Tap Start game on anyone's phone"}
-        </p>
-      </section>
-    </div>
-  );
-}
-
-const MOST_SHOWN = 6; // on each team, so a big family still fits
-
-function Players({ room, team }: { room: RoomView; team: Team }) {
-  // During a game the captain goes first, so a big team can't push them off the list.
-  const captain = room.phase === 'lobby' ? null : room.captains[team];
-  const players = room.players.filter((p) => p.team === team);
-  players.sort((a, b) => Number(b.id === captain) - Number(a.id === captain));
-  const extra = players.length - MOST_SHOWN;
-  return (
-    <ul className={styles.players}>
-      {players.slice(0, MOST_SHOWN).map((p) => (
-        <li
-          key={p.id}
-          className={`${p.online ? '' : styles.away} ${p.id === captain && room.turn === team ? styles.captain : ''}`}
-        >
-          {p.name}
-        </li>
-      ))}
-      {extra > 0 && <li className={styles.away}>and {extra} more</li>}
-      {!players.length && <li className={styles.away}>Nobody yet</li>}
-    </ul>
-  );
-}
-
-function Table({ room, boardRef }: { room: RoomView; boardRef: React.RefObject<HTMLDivElement> }) {
-  const { columns, size } = fit(room.board.length);
-  const last = room.log[room.log.length - 1];
-  // The newest line is already in the headline.
-  const earlier = room.log.slice(0, -1).slice(-2).reverse();
-  return (
-    <div className={`${styles.table} ${games[room.turn]}`}>
-      <Side room={room} team="blue" />
-      <main>
-        <header key={`${room.log.length}-${room.phase}-${room.agreeing}`} className={styles.headline}>
-          {room.phase === 'answer' && last?.kind === 'question' ? (
-            <>
-              <h1 className={games[otherTeam(room.turn)]}>
-                {TEAM_NAMES[otherTeam(room.turn)]}, yes or no? <Dots />
-              </h1>
-              <p className={`${styles.question} ${last.text.length > 80 ? styles.long : ''}`}>
-                {last.text ? `${last.by}: "${last.text}"` : `${last.by} asked out loud`}
-              </p>
-            </>
-          ) : room.phase === 'flip' ? (
-            <>
-              <h1>
-                {TEAM_NAMES[room.turn]} is flipping <Dots />
-              </h1>
-              <p>{last && <LogText entry={last} />}</p>
-            </>
-          ) : room.agreeing ? (
-            <>
-              <h1>
-                {TEAM_NAMES[room.turn]} has a guess <Dots />
-              </h1>
-              <p>The whole team has to agree on it first.</p>
-            </>
-          ) : (
-            <>
-              <h1>
-                {TEAM_NAMES[room.turn]}&apos;s turn <Dots />
-              </h1>
-              <p>
-                <strong>{captainName(room, room.turn)}</strong> is the captain. {last && <LogText entry={last} />}
-              </p>
-            </>
-          )}
-        </header>
-        <div
-          ref={boardRef}
-          className={styles.board}
-          style={{ '--columns': columns, '--size': size } as React.CSSProperties}
-        >
-          {room.board.map((person) => (
-            <div key={person.id} className={styles.card}>
-              <Face person={person} />
-              <span className={styles.name}>{person.name}</span>
-            </div>
-          ))}
-        </div>
-        <ol className={styles.log} aria-label="Earlier questions, newest first">
-          {earlier.map((entry, i) => (
-            <li key={room.log.length - i} className={games[entry.team]}>
-              <LogText entry={entry} />
-            </li>
-          ))}
-        </ol>
-      </main>
-      <Side room={room} team="red" />
-      <p className={styles.late}>
-        Join late at <strong>{siteName()}/games</strong> with code <strong>{room.code}</strong>
-      </p>
-    </div>
-  );
-}
-
-// The space for the board, in the screen's own units (see tv.module.scss).
-const BOARD = { width: 60, height: 29, gap: 0.8, name: 2 };
-
-/** The arrangement that makes the faces as large as possible. */
-function fit(count: number) {
-  let best = { columns: 1, size: 0 };
-  for (let columns = 1; columns <= count; columns++) {
-    const rows = Math.ceil(count / columns);
-    const wide = (BOARD.width - BOARD.gap * (columns - 1)) / columns;
-    const tall = (BOARD.height - BOARD.gap * (rows - 1)) / rows - BOARD.name;
-    const size = Math.min(wide, tall, 14);
-    if (size > best.size) best = { columns, size };
-  }
-  return best;
-}
-
-/** One team's players, and how many faces they have left. */
-function Side({ room, team }: { room: RoomView; team: Team }) {
-  const left = room.left[team];
-  return (
-    <aside className={`${styles.side} ${games[team]} ${room.turn === team ? styles.active : ''}`}>
-      <h2>{TEAM_NAMES[team]}</h2>
-      <p className={styles.left}>
-        <strong key={left}>{left}</strong> left
-      </p>
-      <div className={styles.pips} aria-hidden="true">
-        {room.board.map((person, i) => (
-          <i key={person.id} className={i < left ? undefined : styles.pipDown} />
-        ))}
-      </div>
-      <Players room={room} team={team} />
-    </aside>
-  );
-}
-
-function Result({ room }: { room: RoomView }) {
-  const winner = room.winner!;
-  return (
-    <div className={`${styles.result} ${games[winner]}`}>
-      <h1>{TEAM_NAMES[winner]} wins!</h1>
-      <div className={styles.reveal}>
-        {TEAMS.map((team) => {
-          const person = room.board.find((p) => p.id === room.reveal?.[team]);
-          return (
-            person && (
-              <figure key={team} className={games[team]}>
-                <figcaption>{TEAM_NAMES[team]}&apos;s person</figcaption>
-                <Face person={person} />
-                <strong>{person.name}</strong>
-              </figure>
-            )
-          );
-        })}
-      </div>
-      <p>Tap Play again on anyone&apos;s phone for a rematch.</p>
     </div>
   );
 }

@@ -1,0 +1,270 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { GameView, KitPlayer } from '../../../lib/games/kit/types';
+import games from '../games.module.scss';
+import { entryOf } from '../registry';
+import { FamilyGate } from './gate';
+import styles from './kit.module.scss';
+import { MasterPanel, Paused } from './master';
+import { JoinQr } from './qr';
+import { GameEntry } from './types';
+import { Game, saveDeviceToken, useGame } from './use-game';
+
+const NAME_KEY = 'games:name';
+const savedName = () => {
+  try {
+    return localStorage.getItem(NAME_KEY) || '';
+  } catch {
+    return '';
+  }
+};
+
+/** The whole phone side of a game: getting in, the lobby, the game master, and the game's own screen in the middle. */
+export function GameShell({ code }: { code: string }) {
+  const game = useGame(code);
+  const router = useRouter();
+  const { room, problem, offline } = game;
+  const exit = () => router.push('/games');
+
+  let content: React.ReactNode;
+  if (problem)
+    content = (
+      <div className={games.narrow}>
+        <p>{problem}</p>
+        <button className={games.primary} onClick={exit}>
+          Back to the games
+        </button>
+      </div>
+    );
+  else if (!room) content = <p>{offline ? "Can't reach the game. Trying again..." : 'Loading...'}</p>;
+  else content = <Room game={game} room={room} onExit={exit} />;
+
+  return (
+    <div className={games.page}>
+      <FamilyGate signedOut={game.signedOut}>{content}</FamilyGate>
+    </div>
+  );
+}
+
+function Room({ game, room, onExit }: { game: Game; room: GameView; onExit: () => void }) {
+  const entry = entryOf(room.kind);
+  const { post, busy } = game;
+  const mine = room.players.filter((p) => room.mine.includes(p.id));
+  const [holder, setHolder] = useState<string | null>(null);
+  const me = mine.find((p) => p.id === holder) || mine[0];
+  const playing = room.phase === 'playing' || room.phase === 'over';
+
+  // The lobby is long on a phone, and the game starts at the top.
+  useEffect(() => {
+    if (playing) window.scrollTo(0, 0);
+  }, [playing]);
+
+  if (!entry) return <p>This game needs a newer version of the site. Reload the page.</p>;
+
+  if (room.phase === 'ended')
+    return (
+      <div className={games.narrow}>
+        <h1 className={games.title}>{entry.name}</h1>
+        <p>The game master has ended this game.</p>
+        <button className={games.primary} onClick={onExit}>
+          Back to the games
+        </button>
+      </div>
+    );
+
+  const leave = async () => {
+    const everyone = mine.length > 1 ? ` That's everyone on this device: ${mine.map((p) => p.name).join(', ')}.` : '';
+    if ((room.phase !== 'lobby' || everyone) && !window.confirm(`Leave this game?${everyone}`)) return;
+    if (await post({ type: 'leave' })) {
+      if (!room.isMaster) saveDeviceToken(room.code, null);
+      onExit();
+    }
+  };
+
+  const master = (
+    <MasterPanel
+      isMaster={room.isMaster}
+      masterName={room.masterName}
+      masterAway={room.masterAway}
+      joined={mine.length > 0}
+      paused={room.paused}
+      canPause={room.phase === 'playing'}
+      players={room.players}
+      extra={room.phase === 'playing' ? entry.masterActions : []}
+      busy={busy}
+      onAction={(type, playerId) => {
+        if (entry.masterActions?.some((action) => action.type === type)) post({ type: 'master', action: { type } });
+        else post({ type, playerId });
+      }}
+    />
+  );
+
+  return (
+    <div className={styles.room} style={entry.accent ? ({ '--game': entry.accent } as React.CSSProperties) : undefined}>
+      {game.offline && (
+        <p className={games.error} role="alert">
+          Connection lost. Trying again...
+        </p>
+      )}
+      {!playing || !me ? (
+        <Lobby room={room} entry={entry} game={game} mine={mine} />
+      ) : (
+        <>
+          <header className={styles.bar}>
+            <strong>{entry.name}</strong>
+            <span>{room.code}</span>
+          </header>
+          {mine.length > 1 && (
+            <div className={styles.holder} role="group" aria-label="Who is holding the phone">
+              <span>Playing as</span>
+              {mine.map((p) => (
+                <button key={p.id} className={p.id === me.id ? styles.holding : undefined} aria-pressed={p.id === me.id} onClick={() => setHolder(p.id)}>
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className={styles.stage}>
+            <entry.Phone view={room.game} room={room} me={me} mine={mine} isMaster={room.isMaster} send={(action, as) => game.send(action, as || me.id)} busy={busy} />
+            {room.paused && <Paused isMaster={room.isMaster} masterName={room.masterName} />}
+          </div>
+          {room.phase === 'over' && room.isMaster && (
+            <div className={styles.again}>
+              <button className={`${games.primary} ${games.ready}`} disabled={busy} onClick={() => post({ type: 'start' })}>
+                Play again
+              </button>
+              <button className={games.secondary} disabled={busy} onClick={() => post({ type: 'toLobby' })}>
+                Back to the lobby
+              </button>
+            </div>
+          )}
+          {room.phase === 'over' && !room.isMaster && <p className={games.hint}>{room.masterName || 'The game master'} can start another round.</p>}
+        </>
+      )}
+      {master}
+      {mine.length > 0 && (
+        <button className={games.textButton} onClick={leave} disabled={busy}>
+          Leave game
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Lobby({ room, entry, game, mine }: { room: GameView; entry: GameEntry; game: Game; mine: KitPlayer[] }) {
+  const { post, busy } = game;
+  const [name, setName] = useState(savedName);
+  const joined = mine.length > 0;
+  const missing = room.minPlayers - room.players.length;
+  const midGame = room.phase !== 'lobby';
+
+  const join = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!(await post({ type: 'join', name }))) return;
+    try {
+      if (!joined) localStorage.setItem(NAME_KEY, name.trim());
+    } catch {
+      // Private browsing: they'll type it again next time.
+    }
+    setName('');
+  };
+
+  return (
+    <div className={styles.lobby}>
+      <div className={styles.lobbyHead}>
+        {entry.Art && (
+          <span className={styles.art} aria-hidden="true">
+            <entry.Art />
+          </span>
+        )}
+        <h1>{entry.name}</h1>
+      </div>
+
+      <div className={styles.invite}>
+        <div>
+          <span className={styles.label}>Game code</span>
+          <strong className={styles.code} aria-label={Array.from(room.code).join(' ')}>
+            {Array.from(room.code).map((letter, i) => (
+              <span key={i} aria-hidden="true">
+                {letter}
+              </span>
+            ))}
+          </strong>
+        </div>
+        <div className={styles.scan}>
+          <JoinQr code={room.code} className={styles.qr} />
+          <span>Scan to join. No password to type.</span>
+        </div>
+      </div>
+
+      <form className={styles.join} onSubmit={join}>
+        <label htmlFor="player-name">
+          {joined ? 'Someone without a phone? Add them to this one' : midGame ? 'The game has started. Jump in with your name' : 'Your name'}
+        </label>
+        <div className={games.inline}>
+          <input
+            id="player-name"
+            className={games.input}
+            value={name}
+            maxLength={20}
+            autoComplete="off"
+            placeholder={joined ? 'Their name' : ''}
+            onChange={(event) => setName(event.target.value)}
+          />
+          <button className={joined ? games.secondary : games.primary} disabled={busy || !name.trim()}>
+            {joined ? 'Add player' : 'Join'}
+          </button>
+        </div>
+      </form>
+
+      <section className={styles.players} aria-label="Players">
+        <h2>
+          {room.players.length ? `${room.players.length} playing` : 'Nobody yet'}
+          {!midGame && missing > 0 && <small> needs {missing} more</small>}
+        </h2>
+        <ul>
+          {room.players.map((p, i) => {
+            const here = room.mine.includes(p.id);
+            return (
+              <li key={p.id} className={p.online || here ? undefined : styles.away} style={{ '--i': i } as React.CSSProperties}>
+                <span className={styles.avatar} aria-hidden="true">
+                  {Array.from(p.name)[0]}
+                </span>
+                <span>
+                  {p.name}
+                  {here && (mine.length > 1 ? ' (this device)' : ' (you)')}
+                </span>
+                {here && mine.length > 1 && (
+                  <button aria-label={`Remove ${p.name}`} disabled={busy} onClick={() => post({ type: 'leave', as: p.id })}>
+                    &times;
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      {entry.Settings && !midGame && (
+        <section className={styles.settings}>
+          <entry.Settings settings={room.settings} set={room.isMaster ? (settings) => post({ type: 'settings', settings }) : null} />
+        </section>
+      )}
+
+      {!midGame &&
+        (room.isMaster ? (
+          <button className={`${games.primary} ${missing > 0 ? '' : games.ready} ${styles.start}`} disabled={busy || missing > 0} onClick={() => post({ type: 'start' })}>
+            {missing > 0 ? `Waiting for ${missing} more` : 'Start the game'}
+          </button>
+        ) : (
+          joined && <p className={styles.waiting}>{room.masterName || 'The game master'} starts the game when everyone is in.</p>
+        ))}
+      <p className={games.hint}>
+        On a TV? Open <Link href="/tv">{typeof window === 'undefined' ? '' : window.location.host.replace(/^www\./, '')}/tv</Link> there to show every game that&apos;s running.
+      </p>
+    </div>
+  );
+}

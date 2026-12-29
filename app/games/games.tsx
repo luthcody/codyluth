@@ -1,0 +1,163 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { MAX_RUNNING_GAMES, RunningGame } from '../../lib/games/kit/types';
+import styles from './games.module.scss';
+import { api, showError } from './guess-who/api';
+import { FamilyGate } from './kit/gate';
+import kit from './kit/kit.module.scss';
+import { createGame, roomPath } from './kit/use-game';
+import { cardOf, cards } from './registry';
+
+const accent = (color?: string) => (color ? ({ '--game': color } as React.CSSProperties) : undefined);
+
+/** The family's games. Nothing shows until the device has the family code, or scanned a QR code from the TV. */
+export default function Games() {
+  return (
+    <div className={styles.page}>
+      <h1 className={styles.title}>Games</h1>
+      <FamilyGate>
+        <List />
+      </FamilyGate>
+    </div>
+  );
+}
+
+function List() {
+  const router = useRouter();
+  const [running, setRunning] = useState<RunningGame[]>([]);
+  const [kinds, setKinds] = useState<string[] | null>(null);
+  const [starting, setStarting] = useState('');
+  const [code, setCode] = useState('');
+
+  useEffect(() => {
+    let stopped = false;
+    const load = () =>
+      document.hidden ||
+      api('/play').then(
+        (result) => {
+          if (stopped) return;
+          setRunning(result.games);
+          setKinds(result.kinds);
+        },
+        () => undefined,
+      );
+    load();
+    const timer = setInterval(load, 8000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, []);
+
+  const full = running.length >= MAX_RUNNING_GAMES;
+
+  const start = async (kind: string) => {
+    setStarting(kind);
+    try {
+      router.push(await createGame(kind));
+    } catch (error) {
+      showError(error);
+      setStarting('');
+    }
+  };
+
+  const join = async (event: React.FormEvent) => {
+    event.preventDefault();
+    try {
+      const { kind } = await api(`/play?room=${code}`);
+      if (!kind) throw new Error("There's no game with that code.");
+      router.push(roomPath(kind, code));
+    } catch (error) {
+      showError(error);
+    }
+  };
+
+  return (
+    <>
+      {running.length > 0 && (
+        <>
+          <h2 className={kit.sub}>Going on now</h2>
+          <ul className={kit.running}>
+            {running.map((game) => {
+              const card = cardOf(game.kind);
+              return (
+                <li key={game.code}>
+                  <Link href={roomPath(game.kind, game.code)} style={accent(card?.accent)}>
+                    <span className={kit.live} aria-hidden="true" />
+                    <span>
+                      <strong>{card?.name || 'A game'}</strong>
+                      <br />
+                      {game.players} playing{game.paused ? ', paused' : game.phase === 'lobby' ? ', not started yet' : ''}
+                    </span>
+                    <b>{game.code}</b>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+
+      <h2 className={kit.sub}>{full ? 'Four games are going, which is the most at once' : 'Start a game'}</h2>
+      <div className={kit.list}>
+        {cards
+          .filter((card) => !kinds || kinds.includes(card.kind))
+          .map((card, i) => (
+            <button
+              key={card.kind}
+              className={kit.card}
+              style={{ ...accent(card.accent), '--i': i } as React.CSSProperties}
+              disabled={full || !!starting}
+              onClick={() => start(card.kind)}
+            >
+              <span className={kit.cardArt} aria-hidden="true">
+                {card.Art && <card.Art />}
+              </span>
+              <span>
+                <strong>{card.name}</strong>
+                <small>{card.blurb}</small>
+              </span>
+              <em>{starting === card.kind ? 'Starting...' : 'New game'}</em>
+            </button>
+          ))}
+      </div>
+
+      <div className={kit.more}>
+        <section>
+          <h2>Join with a code</h2>
+          <form className={styles.inline} onSubmit={join}>
+            <input
+              className={`${styles.input} ${styles.codeInput}`}
+              aria-label="Game code"
+              placeholder="Code"
+              value={code}
+              maxLength={4}
+              autoComplete="off"
+              onChange={(event) => setCode(event.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
+            />
+            <button className={styles.primary} disabled={code.length !== 4}>
+              Join
+            </button>
+          </form>
+        </section>
+        <section>
+          <h2>Show it on a TV</h2>
+          <p>Up to four games at once, each with a QR code to scan. Whoever starts a game is its game master.</p>
+          <Link className={styles.secondary} href="/tv">
+            Open the TV screen
+          </Link>
+        </section>
+        <section>
+          <h2>Family photos</h2>
+          <p>Every game uses the same pool of family faces.</p>
+          <Link className={styles.secondary} href="/games/guess-who?view=photos">
+            Add or edit photos
+          </Link>
+        </section>
+      </div>
+    </>
+  );
+}

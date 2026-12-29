@@ -1,0 +1,573 @@
+@import '../../../static/variables.scss';
+
+$spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+
+// Everything a game highlights reads its colour from --game, set from the game's registry entry.
+.room {
+  --game: #{$accent};
+  --team: var(--game);
+}
+
+// ---- the game's own screen
+
+.bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  font-size: 15px;
+
+  strong {
+    font-family: $display-font;
+    font-weight: 800;
+    color: $strong;
+  }
+
+  span {
+    letter-spacing: 0.18em;
+    color: $muted;
+  }
+}
+
+.holder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 15px;
+  color: $muted;
+
+  button {
+    min-height: 40px;
+    padding: 6px 14px;
+    border: 2px solid $line;
+    border-radius: 999px;
+    background: none;
+    color: $text;
+    font-weight: 700;
+    transition: transform 0.3s $spring, background-color 0.15s, border-color 0.15s;
+  }
+
+  .holding {
+    border-color: var(--game);
+    background: var(--game);
+    color: $on-accent;
+    transform: scale(1.06);
+  }
+}
+
+.stage {
+  position: relative;
+  min-height: 240px;
+  margin-bottom: 24px;
+}
+
+.again {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+// ---- paused
+
+.paused {
+  position: absolute;
+  inset: -8px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  border-radius: 20px;
+  background: color-mix(in srgb, #{$ground} 86%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  text-align: center;
+  animation: fadeIn 0.3s both;
+
+  strong {
+    font-family: $display-font;
+    font-size: clamp(30px, 9vw, 54px);
+    font-weight: 900;
+    line-height: 1;
+    color: $strong;
+  }
+}
+
+.pauseBars {
+  display: flex;
+  gap: 12px;
+
+  i {
+    width: 16px;
+    height: 54px;
+    border-radius: 6px;
+    background: var(--game, #{$accent});
+    animation: breathe 1.6s ease-in-out infinite;
+
+    &:last-child {
+      animation-delay: -0.8s;
+    }
+  }
+}
+
+// ---- game master
+
+.crown {
+  display: inline-block;
+  width: 22px;
+  height: 16px;
+  margin-right: 8px;
+  vertical-align: -1px;
+  background: var(--game, #{$accent});
+  clip-path: polygon(0 100%, 0 20%, 27% 58%, 50% 0, 73% 58%, 100% 20%, 100% 100%);
+}
+
+.masterNote {
+  font-size: 16px;
+  color: $muted;
+
+  button {
+    display: inline;
+    padding: 0;
+  }
+}
+
+.master {
+  margin: 8px 0 16px;
+  padding: 4px 16px;
+  border: 2px solid $line;
+  border-radius: 16px;
+  background: $panel;
+
+  &[open] {
+    padding-bottom: 16px;
+    border-color: var(--game, #{$accent});
+  }
+
+  summary {
+    min-height: 44px;
+    padding: 10px 0;
+    font-weight: 800;
+    color: $strong;
+    cursor: pointer;
+  }
+
+  select {
+    appearance: auto;
+  }
+}
+
+.masterButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+// ---- lobby
+
+.lobby {
+  max-width: 720px;
+}
+
+.lobbyHead {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 4vw, 24px);
+  margin-bottom: 24px;
+
+  h1 {
+    margin: 0;
+    font-size: clamp(30px, 8vw, 58px);
+    font-weight: 900;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: $strong;
+    animation: rise 0.6s $spring both;
+  }
+}
+
+.art {
+  position: relative;
+  flex: none;
+  width: clamp(72px, 20vw, 112px);
+  height: clamp(72px, 20vw, 112px);
+  border-radius: 24px;
+  background: $panel;
+  overflow: hidden;
+  animation: popIn 0.6s $spring both;
+}
+
+.invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 32px;
+  margin-bottom: 26px;
+}
+
+.label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: $muted;
+}
+
+.code {
+  display: flex;
+  gap: 6px;
+  font-family: $display-font;
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1;
+
+  span {
+    display: grid;
+    place-items: center;
+    min-width: 1.35em;
+    height: 1.45em;
+    border-radius: 10px;
+    background: var(--game);
+    color: $on-accent;
+    animation: popIn 0.6s $spring backwards;
+
+    @for $i from 2 through 4 {
+      &:nth-child(#{$i}) {
+        animation-delay: #{($i - 1) * 0.1}s;
+      }
+    }
+  }
+}
+
+.scan {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 260px;
+  font-size: 15px;
+  color: $muted;
+}
+
+.qr {
+  display: block;
+  flex: none;
+  width: 92px;
+  height: 92px;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.join {
+  max-width: 520px;
+  margin-bottom: 26px;
+
+  label {
+    display: block;
+    margin-bottom: 8px;
+  }
+}
+
+.players {
+  margin-bottom: 26px;
+
+  small {
+    font-weight: 500;
+    color: $muted;
+  }
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px 6px 6px;
+    border-radius: 999px;
+    background: $panel;
+    color: $strong;
+    font-weight: 700;
+    animation: popIn 0.55s $spring backwards;
+    animation-delay: calc(var(--i) * 0.05s);
+  }
+
+  button {
+    width: 30px;
+    height: 30px;
+    margin-right: -8px;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    color: $muted;
+    font-size: 20px;
+    line-height: 1;
+  }
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--game);
+  color: $on-accent;
+  font-family: $display-font;
+  font-size: 15px;
+  font-weight: 800;
+  text-transform: uppercase;
+  animation: bob 2.6s ease-in-out infinite;
+  animation-delay: calc(var(--i) * -0.4s);
+}
+
+.away {
+  opacity: 0.6;
+
+  .avatar {
+    background: $muted;
+    animation: none;
+  }
+}
+
+.settings {
+  margin-bottom: 22px;
+}
+
+.start {
+  width: 100%;
+  max-width: 520px;
+  margin-bottom: 18px;
+  font-size: 20px;
+}
+
+.waiting {
+  font-weight: 700;
+  color: $strong;
+}
+
+// ---- countdown
+
+.countdown {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.2em;
+  height: 2.2em;
+  padding: 0 0.4em;
+  border-radius: 999px;
+  background: $panel;
+  color: $strong;
+  font-family: $display-font;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+
+  span {
+    display: block;
+    animation: tick 0.35s $spring both;
+  }
+}
+
+.urgent {
+  background: $hot;
+  color: $on-accent;
+}
+
+// ---- the games page
+
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+  margin-bottom: 40px;
+}
+
+.card {
+  --game: #{$accent};
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border: 2px solid $line;
+  border-radius: 22px;
+  background: $panel;
+  color: $text;
+  text-align: left;
+  cursor: pointer;
+  animation: rise 0.6s $spring backwards;
+  animation-delay: calc(var(--i) * 0.07s);
+  transition: transform 0.3s $spring, border-color 0.2s, background-color 0.2s;
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      transform: translateY(-4px) rotate(-0.6deg);
+      border-color: var(--game);
+      background: $panel-hover;
+    }
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  strong {
+    display: block;
+    margin-bottom: 4px;
+    font-family: $display-font;
+    font-size: 21px;
+    font-weight: 800;
+    line-height: 1.2;
+    color: $strong;
+  }
+
+  small {
+    display: block;
+    font-size: 16px;
+  }
+
+  em {
+    align-self: flex-start;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: var(--game);
+    color: $on-accent;
+    font-size: 15px;
+    font-style: normal;
+    font-weight: 800;
+  }
+}
+
+.cardArt {
+  position: relative;
+  height: 120px;
+  border-radius: 14px;
+  background: $ground;
+  overflow: hidden;
+}
+
+.running {
+  display: grid;
+  gap: 10px;
+  max-width: 680px;
+  margin-bottom: 36px;
+  padding: 0;
+  list-style: none;
+
+  a {
+    --game: #{$accent};
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+    border: 2px solid var(--game);
+    border-radius: 16px;
+    background: $panel;
+    color: $text;
+    text-decoration: none;
+    animation: rise 0.5s $spring backwards;
+  }
+
+  strong {
+    color: $strong;
+  }
+
+  b {
+    margin-left: auto;
+    font-family: $display-font;
+    letter-spacing: 0.12em;
+    color: $strong;
+  }
+}
+
+.live {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--game);
+  animation: breathe 1.4s ease-in-out infinite;
+}
+
+.sub {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: $muted;
+}
+
+.more {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 28px;
+  max-width: 900px;
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes bob {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+    transform: scale(0.86);
+  }
+}
+
+@keyframes tick {
+  from {
+    transform: scale(1.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .room *,
+  .card,
+  .running a,
+  .live {
+    animation: none !important;
+    transition: none !important;
+  }
+}

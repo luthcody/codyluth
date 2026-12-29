@@ -13,7 +13,7 @@ export type Database = {
   batch(statements: Statement[]): Promise<Result<any>[]>;
 };
 
-type Env = { GAMES_DB?: Database; GAMES_FAMILY_CODE?: string };
+type Env = { GAMES_DB?: Database; GAMES_FAMILY_CODE?: string; GAMES_DEMO?: string };
 
 // This is what getRequestContext() from @cloudflare/next-on-pages reads. That package
 // needs a newer Next than this site uses, so installing it would break npm install.
@@ -22,6 +22,8 @@ function env(): Env {
 }
 
 export const familyCode = () => (env().GAMES_FAMILY_CODE || '').trim();
+/** Switches on the example game, for trying things out on your own machine. */
+export const demoMode = () => !!env().GAMES_DEMO;
 export const isConfigured = () => familyCode() !== '' && !!env().GAMES_DB;
 
 export function db() {
