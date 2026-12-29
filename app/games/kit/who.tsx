@@ -56,9 +56,40 @@ export function useWho() {
   return [who, write] as const;
 }
 
+/** Keeps only the people who are still in the family photos, with their latest names and pictures. */
+function current(who: Who[], people: Person[]) {
+  return who.flatMap((one): Who[] => {
+    if (!('person' in one)) return [one];
+    const latest = people.find((p) => p.id === one.person.id);
+    return latest ? [{ person: slim(latest) }] : [];
+  });
+}
+
+/**
+ * Checks this phone's people against the family photos once per page. Someone who has been
+ * removed from the photos comes off the phone too, wherever they were removed from.
+ */
+function useCurrentWho() {
+  const [who, setWho] = useWho();
+  const checked = useRef(false);
+  const hasPeople = !!who?.some((one) => 'person' in one);
+  useEffect(() => {
+    if (!who || !hasPeople || checked.current) return;
+    checked.current = true;
+    api('/people').then(
+      ({ people }: { people: Person[] }) => {
+        const next = current(read(), people);
+        if (JSON.stringify(next) !== JSON.stringify(read())) write(next);
+      },
+      () => undefined, // not signed in, or offline: try again on the next page
+    );
+  }, [who, hasPeople]);
+  return [who, setWho] as const;
+}
+
 /** Shows "Who's on this phone?" until someone has been picked, then its children. */
 export function WhoGate({ children }: { children: React.ReactNode }) {
-  const [who, setWho] = useWho();
+  const [who, setWho] = useCurrentWho();
   if (!who) return null;
   if (!who.length) return <WhoPicker who={who} onDone={setWho} />;
   return <>{children}</>;
@@ -114,7 +145,15 @@ export function WhoPicker({ who, onDone }: { who: Who[]; onDone: (who: Who[]) =>
   const [picked, setPicked] = useState<Who[]>(who);
   const [mode, setMode] = useState<'pick' | 'selfie' | 'guest'>('pick');
 
-  const load = useCallback(() => api('/people').then(setPool, showError), []);
+  const load = useCallback(
+    () =>
+      api('/people').then((next: Pool) => {
+        setPool(next);
+        // Anyone removed from the family photos can't be tapped off, so they come off by themselves.
+        setPicked((now) => current(now, next.people));
+      }, showError),
+    [],
+  );
   useEffect(() => {
     load();
   }, [load]);
@@ -125,12 +164,7 @@ export function WhoPicker({ who, onDone }: { who: Who[]; onDone: (who: Who[]) =>
   const toggle = (person: Person) =>
     setPicked((now) => (has(person.id) ? now.filter((one) => !('person' in one) || one.person.id !== person.id) : [...now, { person }]));
 
-  const done = () =>
-    onDone(
-      picked
-        .map((one) => ('person' in one ? { person: people.find((p) => p.id === one.person.id) || one.person } : one))
-        .map((one) => ('person' in one ? { person: slim(one.person) } : one)),
-    );
+  const done = () => onDone(pool ? current(picked, people) : picked);
 
   if (mode === 'selfie')
     return (
@@ -138,6 +172,8 @@ export function WhoPicker({ who, onDone }: { who: Who[]; onDone: (who: Who[]) =>
         cartoons={!!pool?.cartoonsReady}
         onCancel={() => setMode('pick')}
         onAdded={(person) => {
+          // Into the list straight away, so they count as one of the family before it has been fetched again.
+          setPool((now) => now && { ...now, people: [...now.people, { ...person, cartoon: 'waiting', hasOriginal: false }] });
           setPicked((now) => [...now, { person }]);
           setMode('pick');
           load();

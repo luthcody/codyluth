@@ -220,8 +220,11 @@ function apply(room: Room, rules: GameDefinition, token: string | null, body: an
       room.clock = { behind: 0, pausedAt: null };
       // Pictures and names may have changed since people joined, such as a selfie becoming a cartoon.
       for (const player of room.players) {
-        const latest = player.person && ctx.people.find((p) => p.id === player.person!.id);
+        if (!player.person) continue;
+        const latest = ctx.people.find((p) => p.id === player.person!.id);
+        // Someone removed from the family photos keeps playing under their name, as a guest.
         if (latest) Object.assign(player, { person: latest, name: latest.name });
+        else player.person = null;
       }
       room.game = rules.start({ ...context(room, seen, ctx.people), now: gameNow(room) });
       room.phase = 'playing';
