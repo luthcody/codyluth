@@ -353,15 +353,8 @@ const slots: Scene = {
     const spin = (t: number) => {
       told = false;
       winner = [];
-      const jackpot = Math.random() < 0.4;
-      const star = pick(reels[0]).person.id;
-      const landing = reels.map((reel, r) => {
-        if (jackpot) return reel.findIndex((s) => s.person.id === star);
-        const index = Math.floor(rand(0, ON_A_REEL));
-        // Without a jackpot, the last reel must not match the first two.
-        return r === 2 && reel[index].person.id === star ? (index + 1) % ON_A_REEL : index;
-      });
-      if (!jackpot) landing[0] = reels[0].findIndex((s) => s.person.id === star);
+      // Every reel lands by chance, so with five faces a jackpot comes up about once in 25 spins.
+      const landing = reels.map(() => Math.floor(rand(0, ON_A_REEL)));
       target = landing.map((index) => wrap(-index * cell));
       // Each reel turns a little longer than planned, so it carries on smoothly from where it was.
       stops = target.map((to, r) => {
@@ -397,7 +390,8 @@ const slots: Scene = {
           stage.say(`JACKPOT! Three ${middle[0].person.name}s!`);
           stage.party();
         } else {
-          stage.say(pick(['So close...', 'Spin again!', 'Nearly!', 'Not this time']));
+          const pair = new Set(middle.map((s) => s.person.id)).size === 2;
+          stage.say(pair ? pick(['So close...', 'Two the same. Nearly!']) : pick(['Spin again!', 'Not this time', 'No luck']));
         }
       }
       winner.forEach((s) => {
