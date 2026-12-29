@@ -102,11 +102,15 @@ export default function Tv({ view, room, size }: TvProps<BingoView, BingoSetting
               />
               <i className={styles.order}>{view.calls.length}</i>
             </span>
-            <p className={styles.name} aria-live="polite" aria-label={current.name}>
-              {Array.from(current.name).map((letter, i) => (
-                <i key={i} style={{ '--i': i } as React.CSSProperties} aria-hidden="true">
-                  {letter === ' ' ? '\u00a0' : letter}
-                </i>
+            <p className={styles.name} style={{ fontSize: `calc(var(--u) * ${nameSize(current.name)})` }} aria-live="polite" aria-label={current.name}>
+              {letterWords(current.name).map((word, w) => (
+                <span key={w}>
+                  {word.map(({ letter, i }) => (
+                    <i key={i} style={{ '--i': i } as React.CSSProperties} aria-hidden="true">
+                      {letter}
+                    </i>
+                  ))}
+                </span>
               ))}
             </p>
             <p className={styles.goal}>Playing for {goalText(view.stage)}</p>
@@ -116,7 +120,7 @@ export default function Tv({ view, room, size }: TvProps<BingoView, BingoSetting
         {showing === 'shout' && (
           <div className={styles.cheer}>
             <Tiles lively />
-            <p className={styles.headline}>{listNames(stageWinners.map((w) => names(w.playerId)))}!</p>
+            <p className={styles.headline} style={crowded(listNames(stageWinners.map((w) => names(w.playerId))))}>{listNames(stageWinners.map((w) => names(w.playerId)))}!</p>
             <p className={styles.goal}>
               Anyone else? <b key={shoutLeft}>{shoutLeft}</b>
             </p>
@@ -127,7 +131,7 @@ export default function Tv({ view, room, size }: TvProps<BingoView, BingoSetting
         {showing === 'party' && (
           <div className={styles.cheer}>
             <p className={styles.kicker}>{winText('line')}</p>
-            <p className={styles.headline}>{listNames(lineWinners.map((w) => names(w.playerId)))}</p>
+            <p className={styles.headline} style={crowded(listNames(lineWinners.map((w) => names(w.playerId))))}>{listNames(lineWinners.map((w) => names(w.playerId)))}</p>
             <WinningCards winners={lineWinners} />
             <p className={styles.goal}>Now for the whole card...</p>
           </div>
@@ -136,7 +140,7 @@ export default function Tv({ view, room, size }: TvProps<BingoView, BingoSetting
         {showing === 'over' && (
           <div className={styles.cheer}>
             <Tiles lively />
-            <p className={styles.headline}>{listNames(stageWinners.map((w) => names(w.playerId)))} won!</p>
+            <p className={styles.headline} style={crowded(listNames(stageWinners.map((w) => names(w.playerId))))}>{listNames(stageWinners.map((w) => names(w.playerId)))} won!</p>
             <WinningCards winners={stageWinners} />
             {view.goal === 'both' && lineWinners.length > 0 && (
               <p className={styles.goal}>First line: {listNames(lineWinners.map((w) => names(w.playerId)))}</p>
@@ -187,6 +191,21 @@ export default function Tv({ view, room, size }: TvProps<BingoView, BingoSetting
     </div>
   );
 }
+
+/** Long names get smaller letters, so the longest word still fits on one line. */
+function nameSize(name: string) {
+  const longest = Math.max(...name.split(' ').map((word) => word.length));
+  return Math.min(5.6, 40 / Math.max(1, longest)).toFixed(2);
+}
+
+/** The name's letters grouped into words, each letter numbered so they can pop in one after another. */
+function letterWords(name: string) {
+  let i = 0;
+  return name.split(' ').filter(Boolean).map((word) => Array.from(word).map((letter) => ({ letter, i: i++ })));
+}
+
+/** Smaller type when several people share a win. */
+const crowded = (text: string) => (text.length > 20 ? { fontSize: 'calc(var(--u) * 2.7)' } : undefined);
 
 /** Small copies of the cards that won, with the winning squares stamped. */
 function WinningCards({ winners }: { winners: BingoView['winners'] }) {

@@ -25,7 +25,8 @@ export default function Phone({ view, room, me, mine, send }: PhoneProps<BingoVi
 
   // Forget local stamps once the server has them, or when a new round is dealt.
   const firstFace = view.pool[0]?.id;
-  useEffect(() => setInked([]), [firstFace, view.calls.length === 0]);
+  const notStarted = view.calls.length === 0;
+  useEffect(() => setInked([]), [firstFace, notStarted]);
 
   // A little kick in the background dots for every new face.
   useEffect(() => {

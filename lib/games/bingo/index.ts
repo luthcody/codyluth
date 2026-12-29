@@ -5,7 +5,7 @@
 // The calling order is fixed when the round is dealt and never leaves the server, so the game
 // master can hurry the caller along without having any say in who gets called.
 
-import { GameError } from '../kit/engine';
+import { GameError } from '../kit/store';
 import { Ctx, GameDefinition } from '../kit/types';
 import { Person } from '../types';
 
@@ -198,7 +198,10 @@ const cardOf = (state: BingoState, playerId: string) => {
   return card;
 };
 
-const bingo: GameDefinition<BingoState, BingoView, BingoSettings> = {
+/** One row of the family leaderboard: a point for a line, three for a whole card. */
+export type BingoResult = { playerId: string; points: number; won: boolean };
+
+const bingo: GameDefinition<BingoState, BingoView, BingoSettings> & { results(state: BingoState): BingoResult[] } = {
   kind: 'bingo',
   minPlayers: 1,
   defaultSettings: DEFAULTS,
@@ -284,6 +287,18 @@ const bingo: GameDefinition<BingoState, BingoView, BingoSettings> = {
   },
 
   isOver: (state) => state.phase === 'over',
+
+  /** For the leaderboards. Whoever won the last thing played for has won the game. */
+  results(state) {
+    return Object.keys(state.cards).map((playerId) => {
+      const wins = state.winners.filter((w) => w.playerId === playerId);
+      return {
+        playerId,
+        points: wins.reduce((sum, w) => sum + (w.stage === 'full' ? 3 : 1), 0),
+        won: wins.some((w) => w.stage === state.stage),
+      };
+    });
+  },
 
   view(state, viewers) {
     const byId = new Map(state.order.map((person) => [person.id, person]));

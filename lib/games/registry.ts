@@ -1,11 +1,12 @@
 // Every game the site can run. To add one, import its rules and put them in the list.
 // (Guess Who is older than this and runs on its own code in rooms.ts.)
 
+import bingo from './bingo';
 import { demoMode } from './cloudflare';
 import demo from './demo';
 import { GameDefinition } from './kit/types';
 
-const games: GameDefinition[] = [];
+const games: GameDefinition[] = [bingo];
 
 /** A tiny game for trying the kit out. Only there when GAMES_DEMO is set, so never on the real site. */
 const all = () => (demoMode() ? [...games, demo] : games);
