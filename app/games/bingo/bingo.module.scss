@@ -1,0 +1,1290 @@
+@import '../../../static/variables.scss';
+
+// Family Bingo's own look: chunky letter tiles, glass balls and wet ink.
+$spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+$ink: var(--hot);
+
+// ---- shared pieces
+
+.tiles {
+  display: inline-flex;
+  gap: 0.14em;
+  font-family: $display-font;
+  font-weight: 900;
+  line-height: 1;
+
+  i {
+    display: grid;
+    place-items: center;
+    width: 1.5em;
+    height: 1.5em;
+    border-radius: 0.3em;
+    font-style: normal;
+    color: $on-accent;
+    background: $accent;
+    transform: rotate(calc((var(--i) - 2) * 3deg));
+    box-shadow: 0 0.12em 0 var(--shadow);
+
+    &:nth-child(2n) {
+      background: $ink;
+      color: #fff;
+    }
+
+    &:nth-child(3) {
+      background: $strong;
+      color: $ground;
+    }
+  }
+
+  &.lively i {
+    animation: tileHop 0.9s $spring infinite;
+    animation-delay: calc(var(--i) * 0.09s);
+  }
+}
+
+@keyframes tileHop {
+  0%,
+  55%,
+  100% {
+    transform: rotate(calc((var(--i) - 2) * 3deg));
+  }
+  25% {
+    transform: translateY(-0.45em) rotate(calc((2 - var(--i)) * 6deg)) scale(1.08);
+  }
+}
+
+// A blot of ink with a star punched out of it.
+.stamp {
+  position: absolute;
+  inset: 7%;
+  display: grid;
+  place-items: center;
+  background: $ink;
+  opacity: 0.8;
+  transform: rotate(var(--turn));
+  animation: stampDown 0.34s $spring backwards;
+  pointer-events: none;
+
+  svg {
+    width: 58%;
+    fill: #fff;
+    opacity: 0.92;
+  }
+
+  &.still {
+    animation: none;
+  }
+}
+
+@keyframes stampDown {
+  0% {
+    transform: rotate(calc(var(--turn) - 40deg)) scale(2.6);
+    opacity: 0;
+  }
+  60% {
+    transform: rotate(var(--turn)) scale(0.86);
+    opacity: 0.95;
+  }
+  100% {
+    transform: rotate(var(--turn)) scale(1);
+  }
+}
+
+// A ring that empties until the next face.
+.ring {
+  position: absolute;
+  inset: -6%;
+  width: 112%;
+  height: 112%;
+  transform: rotate(-90deg);
+  pointer-events: none;
+
+  circle {
+    fill: none;
+    stroke: $accent;
+    stroke-width: 5;
+    stroke-linecap: round;
+    stroke-dasharray: 100;
+    stroke-dashoffset: 0;
+    animation: ringEmpty var(--length) linear var(--done) forwards;
+  }
+
+  &.stopped circle {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes ringEmpty {
+  to {
+    stroke-dashoffset: 100;
+  }
+}
+
+.drain {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 6px;
+  background: $ink;
+  transform-origin: left;
+  animation: drain linear forwards;
+}
+
+@keyframes drain {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+// ---- the phone
+
+.phone {
+  position: relative;
+  max-width: 560px;
+  margin: 0 auto;
+  padding-bottom: 48px;
+  color: $text;
+
+  p {
+    margin: 0;
+  }
+}
+
+.note {
+  padding: 24px 0;
+  text-align: center;
+  color: $muted;
+}
+
+.big {
+  font-family: $display-font;
+  font-weight: 900;
+  font-size: 24px;
+  line-height: 1.15;
+  color: $strong;
+}
+
+.count {
+  display: inline-block;
+  min-width: 1.2em;
+  font-family: $display-font;
+  color: $ink;
+  animation: pop 0.3s $spring;
+}
+
+.caller {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 96px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 2px solid $line;
+  border-radius: 22px;
+  background: $panel;
+  box-shadow: 0 10px 30px var(--shadow);
+  overflow: hidden;
+
+  &.shouted {
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    border-color: $ink;
+    text-align: center;
+    animation: pop 0.4s $spring;
+
+    .tiles {
+      font-size: 22px;
+    }
+  }
+
+  > p:only-child,
+  > .big + p {
+    text-align: center;
+  }
+
+  &:not(.shouted):has(> .big) {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+  }
+}
+
+// On a shared phone: one button for each person's card. It stays under the caller, and shows
+// a number when that card has faces waiting for a stamp.
+.jump {
+  position: sticky;
+  top: 116px;
+  z-index: 5;
+  display: flex;
+  gap: 8px;
+  margin: -6px 0 14px;
+  padding: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  button {
+    position: relative;
+    flex: 1 0 auto;
+    min-height: 44px;
+    max-width: 60%;
+    padding: 6px 16px;
+    border: 2px solid $line;
+    border-radius: 99px;
+    font-weight: 800;
+    color: $strong;
+    background: $panel;
+    box-shadow: 0 6px 18px var(--shadow);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .calls {
+    border-color: $accent;
+    animation: wiggle 0.9s ease-in-out infinite;
+  }
+
+  b {
+    display: inline-grid;
+    place-items: center;
+    min-width: 24px;
+    height: 24px;
+    margin-left: 8px;
+    border-radius: 50%;
+    font-size: 14px;
+    color: $on-accent;
+    background: $accent;
+    animation: pop 0.35s $spring;
+  }
+}
+
+.card {
+  scroll-margin-top: 176px;
+}
+
+.ball {
+  position: relative;
+  flex: none;
+  width: 68px;
+  height: 68px;
+  margin: 4px;
+  border-radius: 50%;
+  animation: ballIn 0.6s $spring backwards;
+
+  > :first-child {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    overflow: hidden;
+  }
+}
+
+@keyframes ballIn {
+  0% {
+    transform: translateX(-140px) rotate(-300deg) scale(0.4);
+    opacity: 0;
+  }
+  70% {
+    transform: translateX(6px) rotate(8deg) scale(1.06);
+    opacity: 1;
+  }
+}
+
+.calling {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+
+  small {
+    font-size: 13px;
+    color: $muted;
+  }
+
+  .hit {
+    font-weight: 800;
+    color: $ink;
+    animation: pop 0.35s $spring;
+    transform-origin: left;
+  }
+
+  strong {
+    font-family: $display-font;
+    font-weight: 900;
+    font-size: clamp(20px, 6.4vw, 30px);
+    line-height: 1.1;
+    color: $strong;
+    overflow-wrap: anywhere;
+    animation: nameIn 0.5s $spring backwards 0.15s;
+  }
+}
+
+@keyframes nameIn {
+  from {
+    transform: translateY(14px) scale(0.8);
+    opacity: 0;
+  }
+}
+
+.recent {
+  display: flex;
+  flex: none;
+
+  i {
+    width: 30px;
+    height: 30px;
+    margin-left: -8px;
+    border: 2px solid $panel;
+    border-radius: 50%;
+    overflow: hidden;
+    opacity: 0.75;
+
+    > * {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  }
+
+  @media (max-width: 380px) {
+    display: none;
+  }
+}
+
+.card {
+  position: relative;
+  margin-bottom: 22px;
+  padding: 12px;
+  border: 2px solid $line;
+  border-radius: 24px;
+  background: $panel;
+  animation: cardIn 0.6s $spring backwards;
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    margin-bottom: 10px;
+  }
+
+  &.close {
+    border-color: $ink;
+    animation: heartbeat 1s ease-in-out infinite;
+  }
+
+  &.winner {
+    border-color: $accent;
+  }
+}
+
+@keyframes cardIn {
+  from {
+    transform: translateY(60px) rotate(-4deg) scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes heartbeat {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--hot) 35%, transparent);
+  }
+}
+
+.cardTiles {
+  font-size: 13px;
+}
+
+.owner {
+  flex: 1;
+  min-width: 0;
+  font-family: $display-font;
+  font-size: 16px;
+  color: $strong;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip {
+  margin-left: auto;
+  padding: 4px 12px;
+  border-radius: 99px;
+  font-size: 14px;
+  font-weight: 800;
+  color: $on-accent;
+  background: $accent;
+  white-space: nowrap;
+  animation: pop 0.35s $spring;
+
+  .close & {
+    background: $ink;
+    color: #fff;
+  }
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.6);
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(var(--size), 1fr);
+  gap: 8px;
+}
+
+.square {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: var(--face);
+  color: $strong;
+  overflow: hidden;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: transform 0.25s $spring;
+
+  &:active {
+    transform: scale(0.93);
+  }
+
+  &:focus-visible {
+    outline: 3px solid $strong;
+    outline-offset: 2px;
+  }
+
+  // The face has been called and is waiting for a stamp.
+  &.ready {
+    z-index: 1;
+    box-shadow: 0 0 0 4px $accent;
+    animation: wiggle 0.9s ease-in-out infinite;
+
+    .label {
+      background: $accent;
+      color: $on-accent;
+    }
+  }
+
+  &.marked .photo {
+    filter: saturate(0.6);
+  }
+
+  // Part of a finished line: the squares hop one after another.
+  &.lined {
+    box-shadow: 0 0 0 4px $accent;
+    animation: lineHop 1.1s $spring infinite;
+    animation-delay: calc(var(--step) * 90ms);
+  }
+
+  &.free {
+    cursor: default;
+    align-items: center;
+    justify-content: center;
+
+    &::before {
+      content: '';
+      display: block;
+      padding-top: 100%;
+    }
+
+    .stamp {
+      inset: 16% 9%;
+    }
+  }
+}
+
+@keyframes wiggle {
+  0%,
+  100% {
+    transform: rotate(-2.5deg) scale(1.03);
+  }
+  50% {
+    transform: rotate(2.5deg) scale(1.07);
+  }
+}
+
+@keyframes lineHop {
+  0%,
+  45%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translateY(-9px) scale(1.05);
+  }
+}
+
+// A square photo. The padding keeps it square on browsers without aspect-ratio.
+.photo {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding-top: 100%;
+  transition: filter 0.3s;
+
+  > :first-child {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.label {
+  display: block;
+  padding: 3px 4px 4px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  background: $panel-hover;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background-color 0.2s;
+}
+
+.grid[style*='--size: 5'] .label,
+.grid[style*='--size:5'] .label {
+  font-size: 10px;
+}
+
+.shout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 18px 10px 14px;
+  border: 0;
+  border-radius: 20px;
+  font-size: 30px;
+  color: $ground;
+  background: $strong;
+  cursor: pointer;
+  touch-action: manipulation;
+  animation: shoutIn 0.5s $spring, shoutPulse 0.8s ease-in-out 0.5s infinite;
+
+  span {
+    font-size: 16px;
+    font-weight: 800;
+  }
+
+  &:active {
+    transform: scale(0.95);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+  }
+}
+
+@keyframes shoutIn {
+  from {
+    transform: scale(0.3) rotate(-8deg);
+    opacity: 0;
+  }
+}
+
+@keyframes shoutPulse {
+  50% {
+    transform: scale(1.04);
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+  padding: 22px 14px;
+  border: 2px solid $line;
+  border-radius: 24px;
+  background: $panel;
+  text-align: center;
+  animation: cardIn 0.6s $spring backwards;
+
+  .tiles {
+    font-size: 26px;
+    margin-bottom: 8px;
+  }
+
+  &.mineWon {
+    border-color: $accent;
+  }
+}
+
+// ---- the tumbler
+
+.tumbler {
+  position: relative;
+  width: 100%;
+}
+
+.glass {
+  position: relative;
+  width: 100%;
+  padding-top: 100%;
+  border: calc(var(--u, 4px) * 0.5) solid $line;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--strong) 14%, transparent), transparent 60%);
+  overflow: hidden;
+}
+
+.tumbling {
+  position: absolute;
+  left: calc(50% - var(--ball) * 50%);
+  top: calc(50% - var(--ball) * 50%);
+  width: calc(var(--ball) * 100%);
+  height: calc(var(--ball) * 100%);
+  border: calc(var(--u, 4px) * 0.3) solid $strong;
+  border-radius: 50%;
+  overflow: hidden;
+  will-change: transform;
+
+  > * {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.shine {
+  position: absolute;
+  left: 14%;
+  top: 10%;
+  width: 26%;
+  height: 14%;
+  border-radius: 50%;
+  background: $strong;
+  opacity: 0.18;
+  transform: rotate(-32deg);
+}
+
+.stand {
+  display: block;
+  width: 46%;
+  height: calc(var(--u, 4px) * 2.2);
+  margin: calc(var(--u, 4px) * -0.4) auto 0;
+  border-radius: 0 0 calc(var(--u, 4px) * 2) calc(var(--u, 4px) * 2);
+  background: $accent;
+}
+
+// ---- the TV. Everything is measured in --u, which the TV frame sets: the pane is 100 wide and
+// 50 tall, or 106 tall when two games share the screen side by side.
+
+.tv {
+  position: relative;
+  width: calc(var(--u) * 100);
+  height: calc(var(--u) * 50);
+  font-size: calc(var(--u) * 2.2);
+  line-height: 1.2;
+  color: $text;
+  overflow: hidden;
+
+  p {
+    margin: 0;
+  }
+
+  &[data-size='half'] {
+    height: calc(var(--u) * 106);
+  }
+}
+
+.machine {
+  position: absolute;
+  left: calc(var(--u) * 3);
+  top: calc(var(--u) * 4.6);
+  width: calc(var(--u) * 25);
+  text-align: center;
+
+  [data-crowd='big'] & {
+    left: calc(var(--u) * 4);
+    width: calc(var(--u) * 23);
+  }
+
+  [data-size='half'] & {
+    left: calc(var(--u) * 4);
+    top: calc(var(--u) * 47);
+    width: calc(var(--u) * 36);
+  }
+}
+
+.left {
+  margin-top: calc(var(--u) * 0.8) !important;
+  font-weight: 800;
+  color: $muted;
+
+  b {
+    display: inline-block;
+    font-family: $display-font;
+    color: $strong;
+    animation: pop 0.4s $spring;
+  }
+}
+
+.spot {
+  position: absolute;
+  left: calc(var(--u) * 30);
+  top: 0;
+  width: calc(var(--u) * 44);
+  height: calc(var(--u) * 41);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+
+  [data-crowd='big'] & {
+    height: calc(var(--u) * 39);
+  }
+
+  [data-size='half'] & {
+    left: 0;
+    width: 100%;
+    height: calc(var(--u) * 46);
+  }
+
+  .tiles {
+    font-size: calc(var(--u) * 4.2);
+  }
+}
+
+.eyes,
+.call,
+.cheer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.headline {
+  font-family: $display-font;
+  font-weight: 900;
+  font-size: calc(var(--u) * 4.6);
+  line-height: 1.1;
+  color: $strong;
+  margin-top: calc(var(--u) * 1.6) !important;
+  overflow-wrap: anywhere;
+  animation: nameIn 0.5s $spring backwards;
+}
+
+.kicker {
+  font-family: $display-font;
+  font-weight: 900;
+  font-size: calc(var(--u) * 3);
+  color: $ink;
+  animation: pop 0.4s $spring;
+}
+
+.number {
+  font-family: $display-font;
+  font-weight: 900;
+  font-size: calc(var(--u) * 12);
+  line-height: 1;
+  color: $accent;
+  animation: countIn 0.5s $spring;
+}
+
+@keyframes countIn {
+  from {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+.bigBall {
+  position: relative;
+  width: calc(var(--u) * 23);
+  height: calc(var(--u) * 23);
+  border-radius: 50%;
+  // It shoots across from the tumbler, lands and wobbles.
+  animation: shootIn 0.8s $spring backwards;
+
+  [data-size='half'] & {
+    animation-name: dropIn;
+  }
+
+  > :first-child {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    overflow: hidden;
+    box-shadow: 0 calc(var(--u) * 1) calc(var(--u) * 3) var(--shadow);
+  }
+}
+
+@keyframes shootIn {
+  0% {
+    transform: translate(calc(var(--u) * -34), calc(var(--u) * 6)) rotate(-420deg) scale(0.2);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  65% {
+    transform: translate(calc(var(--u) * 1.5), 0) rotate(10deg) scale(1.1, 0.94);
+  }
+  82% {
+    transform: rotate(-4deg) scale(0.97, 1.04);
+  }
+}
+
+@keyframes dropIn {
+  0% {
+    transform: translateY(calc(var(--u) * 50)) rotate(-300deg) scale(0.2);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  65% {
+    transform: translateY(calc(var(--u) * -1.5)) rotate(8deg) scale(1.08, 0.95);
+  }
+}
+
+// Which call this is, on a little ball of its own.
+.order {
+  position: absolute;
+  right: calc(var(--u) * -1);
+  bottom: calc(var(--u) * -0.4);
+  display: grid;
+  place-items: center;
+  min-width: calc(var(--u) * 6);
+  height: calc(var(--u) * 6);
+  border-radius: 50%;
+  font-family: $display-font;
+  font-style: normal;
+  font-weight: 900;
+  font-size: calc(var(--u) * 2.6);
+  color: #fff;
+  background: $ink;
+  animation: pop 0.4s $spring backwards 0.6s;
+}
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+  margin-top: calc(var(--u) * 2) !important;
+  font-family: $display-font;
+  font-weight: 900;
+  font-size: calc(var(--u) * 5.6);
+  line-height: 1.05;
+  color: $strong;
+
+  i {
+    display: inline-block;
+    font-style: normal;
+    animation: letterIn 0.45s $spring backwards;
+    animation-delay: calc(var(--i) * 45ms + 450ms);
+  }
+}
+
+@keyframes letterIn {
+  from {
+    transform: translateY(calc(var(--u) * 3)) rotate(14deg) scale(0.4);
+    opacity: 0;
+  }
+}
+
+.goal {
+  margin-top: calc(var(--u) * 0.8) !important;
+  font-weight: 700;
+  color: $muted;
+
+  b {
+    display: inline-block;
+    font-family: $display-font;
+    color: $ink;
+    animation: pop 0.3s $spring;
+  }
+}
+
+.cheer .drain {
+  position: static;
+  width: calc(var(--u) * 30);
+  height: calc(var(--u) * 0.8);
+  margin-top: calc(var(--u) * 1.4);
+  border-radius: 99px;
+}
+
+.proof {
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--u) * 2);
+  margin-top: calc(var(--u) * 1.6);
+}
+
+.mini {
+  display: grid;
+  grid-template-columns: repeat(var(--size), calc(var(--u) * 14 / var(--size)));
+  grid-auto-rows: calc(var(--u) * 14 / var(--size));
+  gap: calc(var(--u) * 0.5);
+  padding: calc(var(--u) * 0.8);
+  border-radius: calc(var(--u) * 1.4);
+  background: $panel;
+  animation: cardIn 0.6s $spring backwards 0.2s;
+
+  i {
+    position: relative;
+    border-radius: calc(var(--u) * 0.7);
+    background: var(--face);
+    overflow: hidden;
+
+    > :first-child:not(.stamp) {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    &.lined {
+      animation: lineHop 1.1s $spring infinite;
+      animation-delay: calc(var(--step) * 90ms);
+    }
+  }
+}
+
+.race {
+  position: absolute;
+  right: calc(var(--u) * 2);
+  top: calc(var(--u) * 1.5);
+  width: calc(var(--u) * 23);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  [data-size='half'] & {
+    right: calc(var(--u) * 4);
+    top: calc(var(--u) * 48);
+    width: calc(var(--u) * 50);
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--u) * 1);
+    height: calc(var(--u) * 4.6);
+    margin-bottom: calc(var(--u) * 0.9);
+    padding: 0 calc(var(--u) * 1.4);
+    border-radius: calc(var(--u) * 1.4);
+    background: $panel;
+    transition: background-color 0.3s;
+  }
+
+  strong {
+    flex: 1;
+    min-width: 0;
+    color: $strong;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hot {
+    color: #fff;
+    background: $ink;
+    animation: nudge 0.7s ease-in-out infinite;
+
+    strong {
+      color: #fff;
+    }
+  }
+
+  .done {
+    color: $on-accent;
+    background: $accent;
+
+    strong {
+      color: $on-accent;
+    }
+  }
+
+  .more {
+    background: none;
+    color: $muted;
+    font-size: 0.85em;
+  }
+}
+
+@keyframes nudge {
+  50% {
+    transform: translateX(calc(var(--u) * -0.8)) scale(1.03);
+  }
+}
+
+.pips {
+  display: flex;
+  flex: none;
+  gap: calc(var(--u) * 0.5);
+
+  i {
+    width: calc(var(--u) * 1.3);
+    height: calc(var(--u) * 1.3);
+    border-radius: 50%;
+    border: calc(var(--u) * 0.25) solid $muted;
+  }
+
+  b {
+    font-size: 0.8em;
+    white-space: nowrap;
+  }
+}
+
+// Every face in the round along the bottom. The ones that have been called light up.
+.board {
+  position: absolute;
+  left: calc(var(--u) * 2);
+  bottom: calc(var(--u) * 0.8);
+  width: calc(var(--u) * 96);
+  height: calc(var(--u) * 6.4);
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+
+  > span {
+    flex: none;
+    width: calc(var(--u) * 94 / var(--count) - var(--u) * 0.5);
+    height: calc(var(--u) * 94 / var(--count) - var(--u) * 0.5);
+    max-width: calc(var(--u) * 5.6);
+    max-height: calc(var(--u) * 5.6);
+    margin: 0 calc(var(--u) * 0.25);
+    border-radius: 50%;
+    overflow: hidden;
+
+    > * {
+      display: block;
+      width: 100%;
+      height: 100%;
+      opacity: 0.28;
+      filter: grayscale(1);
+    }
+  }
+
+  .out,
+  .newest {
+    > * {
+      opacity: 1;
+      filter: none;
+    }
+
+    box-shadow: 0 0 0 calc(var(--u) * 0.3) $accent;
+  }
+
+  .newest {
+    box-shadow: 0 0 0 calc(var(--u) * 0.4) $ink;
+    animation: boardHop 0.7s $spring 0.6s backwards;
+  }
+
+  // Two rows when there are many faces, or when the pane is the tall one.
+  [data-crowd='big'] &,
+  [data-size='half'] & {
+    flex-wrap: wrap;
+    align-content: flex-end;
+
+    > span {
+      width: calc(var(--u) * 190 / var(--count) - var(--u) * 0.6);
+      height: calc(var(--u) * 190 / var(--count) - var(--u) * 0.6);
+      max-width: calc(var(--u) * 4.1);
+      max-height: calc(var(--u) * 4.1);
+      margin: calc(var(--u) * 0.25);
+    }
+  }
+
+  [data-crowd='big'] & {
+    height: calc(var(--u) * 9.4);
+  }
+
+  [data-size='half'] & {
+    height: calc(var(--u) * 13);
+
+    > span {
+      max-width: calc(var(--u) * 5.6);
+      max-height: calc(var(--u) * 5.6);
+    }
+  }
+}
+
+@keyframes boardHop {
+  0% {
+    transform: translateY(calc(var(--u) * -8)) scale(1.8);
+    opacity: 0;
+  }
+}
+
+.voice {
+  position: absolute;
+  left: calc(var(--u) * 2);
+  top: calc(var(--u) * 1);
+  padding: calc(var(--u) * 0.4) calc(var(--u) * 1.2);
+  border: calc(var(--u) * 0.2) solid $line;
+  border-radius: 99px;
+  font-size: calc(var(--u) * 1.5);
+  font-weight: 700;
+  color: $muted;
+  background: none;
+  cursor: pointer;
+  opacity: 0.7;
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+    color: $strong;
+  }
+
+  [data-size='half'] & {
+    left: auto;
+    right: calc(var(--u) * 2);
+    top: calc(var(--u) * 1);
+    bottom: auto;
+  }
+}
+
+// ---- lobby options and the games page picture
+
+.options {
+  display: grid;
+  gap: 14px;
+
+  fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    float: none;
+    width: auto;
+    margin-bottom: 6px;
+    font-size: 15px;
+    font-weight: 800;
+    color: $strong;
+  }
+
+  small {
+    display: block;
+    margin-top: 6px;
+    color: $muted;
+  }
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  button {
+    min-height: 44px;
+    padding: 6px 14px;
+    border: 2px solid $line;
+    border-radius: 12px;
+    font-weight: 700;
+    color: $strong;
+    background: none;
+    cursor: pointer;
+    transition: transform 0.25s $spring, background-color 0.15s;
+
+    &[aria-pressed='true'] {
+      border-color: $accent;
+      color: $on-accent;
+      background: $accent;
+      transform: rotate(-1.5deg);
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.55;
+    }
+  }
+}
+
+.art {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8%;
+  width: 100%;
+  height: 100%;
+  padding: 10%;
+
+  i {
+    position: relative;
+    border-radius: 22%;
+    background: var(--face);
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 12%;
+      border-radius: 47% 53% 56% 44% / 52% 45% 55% 48%;
+      background: $ink;
+      transform: scale(0);
+      animation: artStamp 5.4s $spring infinite;
+      animation-delay: calc(var(--i) * 0.6s);
+    }
+  }
+}
+
+@keyframes artStamp {
+  0%,
+  4% {
+    transform: scale(0) rotate(-40deg);
+  }
+  9%,
+  80% {
+    transform: scale(1) rotate(8deg);
+  }
+  88%,
+  100% {
+    transform: scale(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone,
+  .tv,
+  .art {
+    *,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+
+    &.art i:nth-child(4n + 1)::after {
+      animation: none;
+      transform: none;
+    }
+
+    // The countdown ring is information, not decoration, so it keeps moving.
+    .ring circle,
+    .drain {
+      animation-duration: var(--length, 6s) !important;
+    }
+  }
+}
