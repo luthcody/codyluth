@@ -45,6 +45,17 @@ const entries: GameEntry[] = [
       { type: 'shuffle', label: 'Shuffle teams' },
     ],
   },
+  {
+    kind: 'bingo',
+    name: 'Family Bingo',
+    blurb: 'Stamp the family faces as the TV calls them. Easy enough for the little ones.',
+    accent: 'var(--hot)',
+    Phone: dynamic(() => import('./bingo/phone')),
+    Tv: dynamic(() => import('./bingo/tv')),
+    Settings: dynamic(() => import('./bingo/settings')),
+    Art: dynamic(() => import('./bingo/art')),
+    masterActions: [{ type: 'next', label: 'Next face now' }],
+  },
   // An example to copy. The server only offers it when GAMES_DEMO is set, so it never shows on the real site.
   {
     kind: 'demo',
