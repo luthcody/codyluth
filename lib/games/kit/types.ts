@@ -7,8 +7,11 @@ import { Person } from '../types';
 
 export type Phase = 'lobby' | 'playing' | 'over' | 'ended';
 
-/** One person in a game. Several people can share a device, and each is their own player. */
-export type KitPlayer = { id: string; name: string; online: boolean };
+/**
+ * One person in a game. Several people can share a device, and each is their own player.
+ * `person` is the family member they picked when joining, or null for a guest who typed a name.
+ */
+export type KitPlayer = { id: string; name: string; online: boolean; person: Person | null };
 
 /** Handed to every rule function. */
 export type Ctx<Settings = any> = {
@@ -64,6 +67,13 @@ export type GameDefinition<State = any, View = any, Settings = any> = {
 
   /** Return true once there's a final result. The kit then shows "Play again" to the game master. */
   isOver?(state: State): boolean;
+
+  /**
+   * How everyone did, for the leaderboard. The kit asks once, at the moment `isOver` first
+   * turns true, and keeps each family member's games, wins and points. Guests are skipped,
+   * and nothing is kept when the game master ends a game early.
+   */
+  results?(state: State, ctx: Ctx<Settings>): { playerId: string; points: number; won: boolean }[];
 
   /**
    * What one device may see. `viewers` are the ids of the players on that device;

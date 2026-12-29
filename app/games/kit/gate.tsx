@@ -9,7 +9,17 @@ import FamilyCode from '../guess-who/family-code';
  * Keeps a page for the family only: it shows the family code form until this device
  * has signed in, then its children. Scanning a QR code from the TV signs a device in too.
  */
-export function FamilyGate({ children, signedOut = false }: { children: React.ReactNode; signedOut?: boolean }) {
+export function FamilyGate({
+  children,
+  signedOut = false,
+  onSignedIn,
+}: {
+  children: React.ReactNode;
+  /** Set when a request found out the device isn't signed in after all. */
+  signedOut?: boolean;
+  /** Called once the family code has been typed, so whatever was refused can be asked for again. */
+  onSignedIn?: () => void;
+}) {
   const [session, setSession] = useState<{ configured: boolean; signedIn: boolean } | null>(null);
   const [failed, setFailed] = useState('');
 
@@ -30,6 +40,14 @@ export function FamilyGate({ children, signedOut = false }: { children: React.Re
         settings, to a code only your family knows, then deploy again.
       </p>
     );
-  if (!session.signedIn) return <FamilyCode onDone={() => setSession({ configured: true, signedIn: true })} />;
+  if (!session.signedIn)
+    return (
+      <FamilyCode
+        onDone={() => {
+          setSession({ configured: true, signedIn: true });
+          onSignedIn?.();
+        }}
+      />
+    );
   return <>{children}</>;
 }
