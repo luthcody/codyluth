@@ -38,8 +38,18 @@ const DOODLES: Op[][] = [
 
 /** The moving picture on the games page: dots gathering into a doodle, again and again. */
 export default function SketchArt() {
+  const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
+    // The pad is square whatever shape the box is, so the doodles aren't stretched.
+    const fit = () => {
+      const { width, height } = box.current!.getBoundingClientRect();
+      const side = `${Math.floor(Math.min(width, height))}px`;
+      canvas.current!.style.width = side;
+      canvas.current!.style.height = side;
+    };
+    fit();
+    window.addEventListener('resize', fit);
     const ink = createInk(canvas.current!);
     let n = 0;
     const next = () => {
@@ -50,8 +60,13 @@ export default function SketchArt() {
     const timer = setInterval(next, 6500);
     return () => {
       clearInterval(timer);
+      window.removeEventListener('resize', fit);
       ink.destroy();
     };
   }, []);
-  return <canvas ref={canvas} className={styles.art} aria-hidden="true" />;
+  return (
+    <div ref={box} className={styles.art} aria-hidden="true">
+      <canvas ref={canvas} />
+    </div>
+  );
 }
