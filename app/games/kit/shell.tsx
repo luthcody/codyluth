@@ -9,7 +9,7 @@ import { entryOf } from '../registry';
 import { tellDots } from '../guess-who/effects';
 import { FamilyGate } from './gate';
 import styles from './kit.module.scss';
-import { MasterPanel, Paused } from './master';
+import { ConfirmButton, MasterPanel, Paused } from './master';
 import { JoinQr } from './qr';
 import { GameEntry } from './types';
 import { Leaderboard, PlayerFace } from './faces';
@@ -77,9 +77,8 @@ function Room({ game, room, onExit }: { game: Game; room: GameView; onExit: () =
       </div>
     );
 
+  const everyone = mine.length > 1 ? ` That's everyone on this device: ${mine.map((p) => p.name).join(', ')}.` : '';
   const leave = async () => {
-    const everyone = mine.length > 1 ? ` That's everyone on this device: ${mine.map((p) => p.name).join(', ')}.` : '';
-    if ((room.phase !== 'lobby' || everyone) && !window.confirm(`Leave this game?${everyone}`)) return;
     if (await post({ type: 'leave' })) {
       if (!room.isMaster) saveDeviceToken(room.code, null);
       onExit();
@@ -148,9 +147,9 @@ function Room({ game, room, onExit }: { game: Game; room: GameView; onExit: () =
       )}
       {master}
       {mine.length > 0 && (
-        <button className={games.textButton} onClick={leave} disabled={busy}>
+        <ConfirmButton className={games.textButton} disabled={busy} question={`Leave this game?${everyone}`} yes="Leave" sure={room.phase !== 'lobby' || !!everyone} onConfirm={leave}>
           Leave game
-        </button>
+        </ConfirmButton>
       )}
     </div>
   );

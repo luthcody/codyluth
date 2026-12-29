@@ -8,6 +8,7 @@ import * as leaderboard from '../app/api/games/leaderboard/route';
 import * as cartoon from '../app/api/games/people/[id]/cartoon/route';
 import * as photo from '../app/api/games/people/[id]/photo/route';
 import * as person from '../app/api/games/people/[id]/route';
+import * as changes from '../app/api/games/people/changes/route';
 import * as link from '../app/api/games/people/link/route';
 import * as people from '../app/api/games/people/route';
 import * as play from '../app/api/games/play/route';
@@ -93,6 +94,7 @@ export async function call(path: string, options: Options = {}): Promise<Respons
   else if (root === 'guess-who' && id) [route, context] = [game, params({ code: id })];
   else if (root === 'guess-who') route = games;
   else if (root === 'people' && id === 'link') route = link;
+  else if (root === 'people' && id === 'changes') route = changes;
   else if (root === 'people' && last === 'cartoon') [route, context] = [cartoon, params({ id })];
   else if (root === 'people' && last === 'photo') [route, context] = [photo, params({ id })];
   else if (root === 'people' && id) [route, context] = [person, params({ id })];

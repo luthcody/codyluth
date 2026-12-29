@@ -1,0 +1,223 @@
+@import '../../../static/variables.scss';
+
+$spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+
+.cropper {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  border: none;
+  background: $ground;
+  color: $text;
+  overflow: hidden;
+  outline: none;
+
+  &[open] {
+    display: flex;
+    flex-direction: column;
+    animation: open 0.35s ease-out;
+  }
+
+  header,
+  footer {
+    flex: none;
+    width: 100%;
+    max-width: 620px;
+    margin: 0 auto;
+    padding: 10px 16px;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+
+    h2 {
+      margin: 0;
+    }
+
+    button {
+      flex: none;
+    }
+  }
+}
+
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 12px;
+  container-type: size;
+  cursor: grab;
+  // Dragging and pinching move the photo, not the page.
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &:focus-visible {
+    outline: 3px solid $strong;
+    outline-offset: -3px;
+  }
+}
+
+.frame {
+  position: relative;
+  width: min(86cqw, 80cqh * 0.96);
+  aspect-ratio: 4 / 5;
+
+  > img {
+    position: absolute;
+    top: 0;
+    left: 0;
+    max-width: none;
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+}
+
+// Everything outside the frame is dimmed, with the site's accent on its corners.
+.window {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--ground) 74%, transparent);
+  pointer-events: none;
+
+  i {
+    position: absolute;
+    width: 34px;
+    height: 34px;
+    border: 5px solid $accent;
+    animation: corner 0.5s 0.1s $spring backwards;
+  }
+
+  i:nth-child(1) {
+    top: -5px;
+    left: -5px;
+    border-right: none;
+    border-bottom: none;
+    border-top-left-radius: 18px;
+  }
+
+  i:nth-child(2) {
+    top: -5px;
+    right: -5px;
+    border-left: none;
+    border-bottom: none;
+    border-top-right-radius: 18px;
+  }
+
+  i:nth-child(3) {
+    bottom: -5px;
+    left: -5px;
+    border-top: none;
+    border-right: none;
+    border-bottom-left-radius: 18px;
+  }
+
+  i:nth-child(4) {
+    bottom: -5px;
+    right: -5px;
+    border-top: none;
+    border-left: none;
+    border-bottom-right-radius: 18px;
+  }
+}
+
+// A flash each time someone is cut out.
+.snip::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  background: $accent;
+  opacity: 0;
+  animation: flash 0.45s ease-out;
+}
+
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  font-size: 16px;
+
+  input {
+    flex: 1;
+    min-width: 0;
+    accent-color: $accent;
+  }
+}
+
+.tray {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+  overflow-x: auto;
+
+  img {
+    flex: none;
+    width: 48px;
+    border-radius: 8px;
+    box-shadow: 0 0 0 2px $accent;
+    margin: 2px;
+    animation: drop 0.5s $spring;
+  }
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+
+  button {
+    flex: 1 1 auto;
+  }
+}
+
+.extras {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 24px;
+}
+
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+@keyframes corner {
+  from {
+    opacity: 0;
+    transform: scale(2);
+  }
+}
+
+@keyframes flash {
+  from {
+    opacity: 0.8;
+  }
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-60px) scale(1.8);
+  }
+}

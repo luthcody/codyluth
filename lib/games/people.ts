@@ -77,10 +77,10 @@ export async function addPerson(name: string, photo: ArrayBuffer, isCartoon: boo
   };
   const { meta } = await db()
     .prepare(
-      `INSERT INTO people (id, name, focus, photo, cartoon)
-       SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM people) < ?`
+      `INSERT INTO people (id, name, focus, photo, cartoon, cartoon_at)
+       SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM people) < ?`
     )
-    .bind(person.id, person.name, JSON.stringify(person.focus), photo, person.cartoon, MAX_PEOPLE)
+    .bind(person.id, person.name, JSON.stringify(person.focus), photo, person.cartoon, Date.now(), MAX_PEOPLE)
     .run();
   return meta.changes ? person : null;
 }
@@ -105,6 +105,9 @@ export async function removePerson(id: string) {
 }
 
 export async function readPhoto(id: string) {
-  const row = await db().prepare('SELECT photo FROM people WHERE id = ?').bind(id).first<{ photo: number[] }>();
-  return row && new Uint8Array(row.photo);
+  const row = await db()
+    .prepare('SELECT photo, version FROM people WHERE id = ?')
+    .bind(id)
+    .first<{ photo: number[]; version: number }>();
+  return row && { photo: new Uint8Array(row.photo), version: row.version };
 }
