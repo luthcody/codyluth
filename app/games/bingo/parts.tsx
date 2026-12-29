@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { GameView, KitPlayer } from '../../../lib/games/kit/types';
 import { BingoStage } from '../../../lib/games/bingo';
 import styles from './bingo.module.scss';
@@ -46,12 +46,11 @@ export function Stamp({ index, still = false }: { index: number; still?: boolean
  * paused, and doesn't depend on the phone's own clock being right.
  */
 export function useGameNow(room: Pick<GameView, 'now' | 'paused'>) {
-  const anchor = useRef({ now: room.now, at: 0 });
-  if (anchor.current.now !== room.now || !anchor.current.at) {
-    anchor.current = { now: room.now, at: typeof performance === 'undefined' ? 0 : performance.now() };
-  }
-  const paused = room.paused;
-  return () => (paused ? anchor.current.now : anchor.current.now + performance.now() - anchor.current.at);
+  const { now, paused } = room;
+  // Reading the clock here is on purpose: it notes when this update arrived, and only a new one may change that.
+  // eslint-disable-next-line react-hooks/purity, react-hooks/exhaustive-deps
+  const arrived = useMemo(() => performance.now(), [now, paused]);
+  return () => (paused ? now : now + performance.now() - arrived);
 }
 
 /** Whole seconds until a moment on the game clock, counting down on its own. Null when there's nothing to wait for. */
@@ -68,12 +67,9 @@ export function useSecondsLeft(now: () => number, until: number | null) {
 /** A ring that empties as a moment gets closer. Driven by CSS, so it stays smooth between updates. */
 export function Ring({ until, length, now, paused }: { until: number | null; length: number; now: number; paused: boolean }) {
   // Worked out once for each wait: the animation keeps its own time after that.
-  const start = useRef({ until, done: 0 });
-  if (start.current.until !== until || !start.current.done) {
-    start.current = { until, done: until ? Math.max(1, Math.min(length, length - (until - now))) : 0 };
-  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const done = useMemo(() => (until ? Math.max(1, Math.min(length, length - (until - now))) : 0), [until]);
   if (!until) return null;
-  const done = start.current.done;
   return (
     <svg
       key={until}

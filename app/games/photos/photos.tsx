@@ -161,13 +161,15 @@ function Photos() {
     add(links.map((url) => ({ label: 'that picture', name: '', load: () => fetchLink(url) })));
 
   // Pasting a copied picture or link anywhere on the page adds it.
-  const paste = useRef<(event: ClipboardEvent) => void>();
-  paste.current = (event) => {
-    if ((event.target as HTMLElement).closest?.('input, textarea')) return;
-    const files = Array.from(event.clipboardData?.files || []).filter((file) => file.type.startsWith('image/'));
-    if (files.length) addFiles(files.map((file) => new File([file], 'photo')));
-    else addLinks(linksIn(event.clipboardData?.getData('text') || ''));
-  };
+  const paste = useRef<((event: ClipboardEvent) => void) | null>(null);
+  useEffect(() => {
+    paste.current = (event) => {
+      if ((event.target as HTMLElement).closest?.('input, textarea')) return;
+      const files = Array.from(event.clipboardData?.files || []).filter((file) => file.type.startsWith('image/'));
+      if (files.length) addFiles(files.map((file) => new File([file], 'photo')));
+      else addLinks(linksIn(event.clipboardData?.getData('text') || ''));
+    };
+  });
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => paste.current?.(event);
     window.addEventListener('paste', onPaste);

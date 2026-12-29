@@ -2,8 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isSignedIn, signIn } from '../../../../lib/games/auth';
 import { isConfigured } from '../../../../lib/games/cloudflare';
 
-export const runtime = 'edge';
-
 export async function GET(req: NextRequest) {
   return NextResponse.json({ configured: isConfigured(), signedIn: await isSignedIn(req) });
 }

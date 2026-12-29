@@ -4,32 +4,37 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node_modules/next/dist/bin/next build",
-    "start": "node_modules/next/dist/bin/next start",
-    "lint": "next lint"
+    "build": "opennextjs-cloudflare build && opennextjs-cloudflare populateCache local",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "preview": "npm run build && wrangler dev",
+    "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@azure/arm-containerinstance": "^9.1.0",
-    "@azure/identity": "^4.0.1",
-    "@azure/keyvault-secrets": "^4.8.0",
-    "axios": "^1.6.7",
-    "bootstrap": "^5.3.3",
-    "circletype": "^2.3.0",
-    "next": "^14.1.3",
-    "next-auth": "^4.24.7",
-    "react": "18.2.0",
-    "react-bootstrap": "^2.10.1",
-    "react-dom": "18.2.0",
-    "react-toastify": "^10.0.4",
-    "sass": "^1.71.1",
-    "three": "^0.162.0",
-    "typed.js": "^2.1.0",
+    "@azure/identity": "^4.14.1",
+    "@azure/keyvault-secrets": "^4.12.0",
+    "@opennextjs/cloudflare": "^1.21.2",
+    "bootstrap": "^5.3.9",
+    "next": "^16.5.3",
+    "next-auth": "^4.24.15",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-toastify": "^11.2.0",
+    "sass": "^1.109.0",
     "uqr": "^0.1.3"
   },
   "devDependencies": {
-    "@types/node": "20.11.25",
-    "eslint": "8.57.0",
-    "eslint-config-next": "14.1.3",
-    "typescript": "5.4.2"
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^10.17.0",
+    "eslint-config-next": "^16.5.3",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  },
+  "overrides": {
+    "terser": "^5.51.3"
   }
 }

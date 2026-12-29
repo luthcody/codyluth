@@ -155,7 +155,7 @@ function Players({ room, team }: { room: RoomView; team: Team }) {
   );
 }
 
-function Table({ room, boardRef, size: pane }: { room: RoomView; boardRef: React.RefObject<HTMLDivElement>; size: TvSize }) {
+function Table({ room, boardRef, size: pane }: { room: RoomView; boardRef: React.RefObject<HTMLDivElement | null>; size: TvSize }) {
   const { columns, size } = fit(room.board.length, pane === 'half' ? TALL_BOARD : BOARD);
   const last = room.log[room.log.length - 1];
   // The newest line is already in the headline.

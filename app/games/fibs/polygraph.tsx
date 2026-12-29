@@ -12,7 +12,9 @@ import styles from './fibs.module.scss';
 export default function Polygraph({ nerves = 0.15, jolt = 0, className = '' }: { nerves?: number; jolt?: number; className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef({ nerves, kick: 0 });
-  live.current.nerves = nerves;
+  useEffect(() => {
+    live.current.nerves = nerves;
+  }, [nerves]);
 
   useEffect(() => {
     if (jolt) live.current.kick = 1;

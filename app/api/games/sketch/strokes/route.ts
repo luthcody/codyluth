@@ -2,8 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireFamily } from '../../../../../lib/games/auth';
 import { addStrokes, cleanOps, readStrokes } from '../../../../../lib/games/sketch/strokes';
 
-export const runtime = 'edge';
-
 const refuse = (error: string, status: number) => NextResponse.json({ error }, { status });
 
 /** The drawing so far: ?sheet=NAME&after=SEQ. Any signed-in family device may watch. */

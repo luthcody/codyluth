@@ -55,7 +55,9 @@ export function useLayer<T extends HTMLElement>(unit?: () => number) {
   const host = useRef<T>(null);
   const layer = useRef<Layer | null>(null);
   const measure = useRef(unit);
-  measure.current = unit;
+  useEffect(() => {
+    measure.current = unit;
+  }, [unit]);
   useEffect(() => {
     if (!host.current) return;
     const made = createLayer(host.current, () => measure.current?.() ?? 10);
@@ -72,7 +74,9 @@ export function useLayer<T extends HTMLElement>(unit?: () => number) {
 export function useChange<T>(value: T, effect: (before: T) => void) {
   const before = useRef(value);
   const run = useRef(effect);
-  run.current = effect;
+  useEffect(() => {
+    run.current = effect;
+  }, [effect]);
   useEffect(() => {
     const old = before.current;
     before.current = value;

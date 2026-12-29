@@ -34,7 +34,9 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
   const [busy, setBusy] = useState(false);
   const token = useRef<string | null>(null);
   const signedOut = useRef(onSignedOut);
-  signedOut.current = onSignedOut;
+  useEffect(() => {
+    signedOut.current = onSignedOut;
+  });
 
   // Updates can arrive out of order, so never step back to an older one.
   const receive = useCallback((next: RoomView) => {
@@ -443,7 +445,7 @@ function Game({
   room: RoomView;
   act: Act;
   busy: boolean;
-  boardRef: React.RefObject<HTMLDivElement>;
+  boardRef: React.RefObject<HTMLDivElement | null>;
   showing: boolean;
 }) {
   // People sharing a device say who is tapping. It starts from the captain again every turn.

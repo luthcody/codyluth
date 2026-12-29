@@ -1,6 +1,5 @@
-// Run with: npx tsx --test tests/sketch.test.ts
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import sketch from '../lib/games/sketch';
 import { cleanOps } from '../lib/games/sketch/strokes';
 import { PICK_MS, REVEAL_MS, STEAL_MS, Settings, State } from '../lib/games/sketch/types';

@@ -3,8 +3,6 @@ import { requireFamily } from '../../../../lib/games/auth';
 import { cartoonsReady } from '../../../../lib/games/cartoons';
 import { MAX_PEOPLE, MAX_PHOTO_BYTES, addPerson, cleanName, isJpeg, listPool } from '../../../../lib/games/people';
 
-export const runtime = 'edge';
-
 export async function GET(req: NextRequest) {
   const denied = await requireFamily(req);
   if (denied) return denied;

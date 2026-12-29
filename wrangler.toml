@@ -1,24 +1,18 @@
 # Settings for the "codyluth" Cloudflare Worker. "npx wrangler deploy" builds and publishes it.
 name = "codyluth"
-main = ".vercel/output/static/_worker.js/index.js"
-compatibility_date = "2024-09-23"
+main = ".open-next/worker.js"
+compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 keep_vars = true # don't erase variables that were set in the dashboard
 previews = {} # needed for branch builds; left empty so they can't reach the real photos
 
-# next-on-pages has already bundled the code, so upload its files as they are.
-no_bundle = true
-base_dir = ".vercel/output/static/_worker.js"
-rules = [{ type = "ESModule", globs = ["**/*.js"], fallthrough = true }]
-
 [build]
-command = "test -f .vercel/output/static/_worker.js/index.js || npx -y @cloudflare/next-on-pages@1"
+command = "test -f .open-next/worker.js || npm run build"
 
 [assets]
-directory = ".vercel/output/static"
+directory = ".open-next/assets"
 binding = "ASSETS"
-run_worker_first = true
 
 [[d1_databases]]
 binding = "GAMES_DB"

@@ -2,8 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireFamily } from '../../../../../lib/games/auth';
 import { LinkError, pictureFrom } from '../../../../../lib/games/links';
 
-export const runtime = 'edge';
-
 /** Fetches a picture from another site, which the browser isn't allowed to do, for it to shrink and add. */
 export async function POST(req: NextRequest) {
   const denied = await requireFamily(req);

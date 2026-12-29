@@ -20,8 +20,10 @@ export default function Tumbler({ people, paused, kick }: { people: Person[]; pa
   const glass = useRef<HTMLDivElement>(null);
   const balls = useRef(new Map<string, Ball>());
   const live = useRef({ paused, kick, kicked: kick });
-  live.current.paused = paused;
-  live.current.kick = kick;
+  useEffect(() => {
+    live.current.paused = paused;
+    live.current.kick = kick;
+  }, [paused, kick]);
 
   const shown = people.slice(0, MAX_BALLS);
   const size = Math.max(0.15, Math.min(0.3, 0.92 / Math.sqrt(shown.length + 2))); // each face's radius

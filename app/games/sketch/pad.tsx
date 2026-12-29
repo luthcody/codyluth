@@ -20,7 +20,9 @@ export function Pad({ code, pen, sheet, onLost }: Props) {
   const mine = useRef<number[]>([]);
   const nextId = useRef(1);
   const lost = useRef(onLost);
-  lost.current = onLost;
+  useEffect(() => {
+    lost.current = onLost;
+  }, [onLost]);
   const [color, setColor] = useState(0);
   const [size, setSize] = useState(1);
   const [count, setCount] = useState(0);

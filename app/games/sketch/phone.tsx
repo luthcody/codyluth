@@ -190,7 +190,9 @@ export default function Phone(props: Props) {
   const cheered = useRef(0);
   // The artist's phone slides the pad into view once, so the tools aren't off the bottom of the screen.
   const scrolled = useRef(false);
-  if (view.phase !== 'draw') scrolled.current = false;
+  useEffect(() => {
+    if (view.phase !== 'draw') scrolled.current = false;
+  }, [view.phase]);
 
   // The site's floating dots take the colour of the team that's up.
   useEffect(() => {
@@ -224,7 +226,11 @@ export default function Phone(props: Props) {
   else if (view.phase === 'draw' && view.pen && view.sheet) {
     body = (
       <div className={styles.stack}>
-        <div className={styles.secret} ref={(box) => box && !scrolled.current && ((scrolled.current = true), box.scrollIntoView({ block: 'start', behavior: 'smooth' }))}>
+        <div className={styles.secret} ref={(box) => {
+            if (!box || scrolled.current) return;
+            scrolled.current = true;
+            box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+          }}>
           <strong>{view.word}</strong>
           <small>No letters, no numbers</small>
         </div>

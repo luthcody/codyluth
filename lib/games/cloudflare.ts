@@ -1,3 +1,5 @@
+import { getCloudflareContext } from '@opennextjs/cloudflare';
+
 type Result<T> = { results: T[]; meta: { changes: number } };
 
 type Statement = {
@@ -24,9 +26,14 @@ type Env = {
 };
 type Context = { env?: Env; ctx?: { waitUntil(work: Promise<unknown>): void } };
 
-// This is what getRequestContext() from @cloudflare/next-on-pages reads. That package
-// needs a newer Next than this site uses, so installing it would break npm install.
-const context = (): Context => (globalThis as any)[Symbol.for('__cloudflare-request-context__')] || {};
+/** Empty when the site isn't running on Cloudflare, such as under "next dev". */
+function context(): Context {
+  try {
+    return getCloudflareContext() as Context;
+  } catch {
+    return {};
+  }
+}
 const env = () => context().env || {};
 
 /** Lets work finish (for up to 30 seconds) even if the phone that asked for it goes to sleep. */

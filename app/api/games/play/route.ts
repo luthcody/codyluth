@@ -5,8 +5,6 @@ import { respond } from '../../../../lib/games/kit/respond';
 import { createRoom as createGuessWho } from '../../../../lib/games/rooms';
 import { kinds } from '../../../../lib/games/registry';
 
-export const runtime = 'edge';
-
 /** The games in play right now (four at most), and the kinds of game there are. With ?room=CODE, which kind that game is. */
 export async function GET(req: NextRequest) {
   const room = req.nextUrl.searchParams.get('room');

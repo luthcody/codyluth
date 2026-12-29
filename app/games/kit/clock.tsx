@@ -9,6 +9,8 @@ type Timed = { now: number; paused: boolean };
  */
 export function useClock(room: Timed) {
   // How far this device's clock is from the game's, measured each time an update arrives.
+  // Reading the clock here is on purpose: only a new update may change the answer.
+  // eslint-disable-next-line react-hooks/purity
   const ahead = useMemo(() => Date.now() - room.now, [room]);
   const [, setBeat] = useState(0);
   useEffect(() => {

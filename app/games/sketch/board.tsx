@@ -28,7 +28,9 @@ export function Board({ sheet, live, quick = false, word = null, cheer = 0, chee
   const canvas = useRef<HTMLCanvasElement>(null);
   const ink = useRef<Ink | null>(null);
   const isLive = useRef(live);
-  isLive.current = live;
+  useEffect(() => {
+    isLive.current = live;
+  }, [live]);
 
   useEffect(() => {
     const made = createInk(canvas.current!);
