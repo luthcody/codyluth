@@ -13,7 +13,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     headers: {
       'Content-Type': 'image/jpeg',
       'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': 'private, max-age=604800, immutable',
+      // Without a version, the picture could be replaced by a cartoon at any time.
+      'Cache-Control': req.nextUrl.searchParams.has('v') ? 'private, max-age=604800, immutable' : 'private, max-age=60',
     },
   });
 }

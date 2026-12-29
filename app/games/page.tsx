@@ -22,6 +22,9 @@ export default function GamesPage() {
           <small>Two teams, everyone on their own phone. Family code needed.</small>
         </span>
       </Link>
+      <p className={styles.hint} style={{ marginTop: 24 }}>
+        <Link href="/games/photos">Add family photos</Link> for every game to use.
+      </p>
     </div>
   );
 }

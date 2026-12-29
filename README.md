@@ -17,6 +17,15 @@ Instead of asking, the captain can name the secret person. That only counts once
 
 `/tv` shows the live game on a TV. It finds the newest game by itself, needs the family code once, and is never sent either team's secret person until the game is over.
 
+### Family photos
+
+`/games/photos` is the one pool of people that every game uses. Photos can be added as files, by link, by dropping or by pasting.
+
+- Set `OPENAI_API_KEY` as a **secret** on the Worker to have each new photo redrawn as a cartoon. Without it, games use the photos as they are, and those can be drawn once it's set.
+- The first two cartoons in the pool are sent along as the style to match. Spending is limited in `lib/games/openai.ts`: 50 drawings a day and $20 a month, plus $2 a month for text that games ask for with `askText`.
+- The original photo is kept in the same database, so a cartoon can be redrawn or undone.
+- `lib/games/links.ts` only fetches ordinary public web addresses, and checks every redirect.
+
 To run it locally, put `GAMES_FAMILY_CODE=something` in `.dev.vars`, then:
 
 ```bash
