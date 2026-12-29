@@ -16,8 +16,49 @@
   font-display: swap;
 }
 
-html {
+:root {
   color-scheme: dark;
+  --ground: #0a0a0c;
+  --panel: #17171c;
+  --panel-hover: #212128;
+  --strong: #f4f4f0;
+  --text: #c9c9c4;
+  --muted: #8d8d95;
+  --line: rgba(244, 244, 240, 0.24);
+  --accent: #c6ff3d;
+  --on-accent: #0a0a0c;
+  --hot: #ff3d8b;
+  --team-blue: #6cc3ff;
+  --team-red: #ff6b57;
+  --field: #000;
+  --face: #2a2a31;
+  --grid: rgba(244, 244, 240, 0.09);
+  --shadow: rgba(0, 0, 0, 0.6);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --ground: #f2eee4;
+    --panel: #fffdf8;
+    --panel-hover: #ffffff;
+    --strong: #17152a;
+    --text: #3d3a52;
+    --muted: #6c6882;
+    --line: rgba(23, 21, 42, 0.24);
+    --accent: #2b25f5;
+    --on-accent: #ffffff;
+    --hot: #ff3b2f;
+    --team-blue: #1f6fe5;
+    --team-red: #d63a2a;
+    --field: #ffffff;
+    --face: #d9d4c6;
+    --grid: rgba(23, 21, 42, 0.1);
+    --shadow: rgba(23, 21, 42, 0.18);
+  }
+}
+
+html {
   font-size: 16px;
   -webkit-text-size-adjust: 100%;
 }
@@ -32,14 +73,14 @@ body {
   color: $text;
   background-color: $ground;
   // A faint field of dots, echoing the homepage.
-  background-image: radial-gradient(rgba($cobalt, 0.55) 1.5px, transparent 1.6px);
+  background-image: radial-gradient(var(--grid) 1.5px, transparent 1.6px);
   background-size: 28px 28px;
   overflow-x: clip;
 }
 
 // The homepage paints its own full-screen ground.
 body:has([data-home]) {
-  background: $cobalt;
+  background: $ground;
   overflow: hidden;
   overscroll-behavior: none;
 }
@@ -52,20 +93,20 @@ h5,
 h6 {
   font-family: $display-font;
   font-weight: 700;
-  color: $cream;
+  color: $strong;
 }
 
 a {
-  color: $yellow;
+  color: $strong;
 
   &:hover {
-    color: $cream;
+    color: $accent;
   }
 }
 
 ::selection {
-  background: $yellow;
-  color: $ink;
+  background: $accent;
+  color: $on-accent;
 }
 
 input,
@@ -80,17 +121,17 @@ button {
   border: none;
   border-radius: 10px;
   font-weight: 700;
-  background-color: $yellow;
-  color: $ink;
+  background-color: $accent;
+  color: $on-accent;
 
   &:hover,
   &:focus {
-    background-color: $cream;
-    color: $ink;
+    background-color: $strong;
+    color: $ground;
   }
 
   &:disabled {
     background-color: $muted;
-    color: $ink;
+    color: $on-accent;
   }
 }

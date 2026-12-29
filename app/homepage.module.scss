@@ -4,7 +4,7 @@
   position: fixed;
   inset: 0;
   z-index: 0;
-  background: $cobalt;
+  background: $ground;
   overflow: hidden;
 }
 
@@ -45,7 +45,7 @@
 .hint {
   margin: 0;
   padding: 0 16px;
-  color: $cream;
+  color: $strong;
   font-size: 15px;
   font-weight: 600;
   text-align: center;
@@ -75,7 +75,7 @@
     content: '';
     position: absolute;
     inset: 16px;
-    border: 2px solid $cream;
+    border: 2px solid $strong;
     border-radius: 50%;
     transition: background-color 0.2s, transform 0.2s;
   }
@@ -85,13 +85,13 @@
   }
 
   &[aria-pressed='true']::after {
-    background: $yellow;
-    border-color: $yellow;
+    background: $accent;
+    border-color: $accent;
     transform: scale(1.3);
   }
 
   &:focus-visible {
-    outline: 3px solid $yellow;
+    outline: 3px solid $strong;
     outline-offset: -6px;
   }
 }

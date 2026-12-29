@@ -22,12 +22,13 @@
   font-weight: 800;
   font-size: clamp(17px, 2.4vw, 22px);
   letter-spacing: -0.02em;
-  color: $cream;
+  color: $strong;
   text-decoration: none;
   padding: 10px 0;
 
   &:hover {
-    color: $yellow;
+    color: $strong;
+    opacity: 0.75;
   }
 }
 
@@ -41,23 +42,23 @@
   align-items: center;
   min-height: 44px;
   padding: 0 16px;
-  border: 2px solid rgba($cream, 0.35);
+  border: 2px solid $line;
   border-radius: 999px;
-  color: $cream;
+  color: $strong;
   font-weight: 700;
   font-size: 16px;
   text-decoration: none;
   transition: background-color 0.2s, color 0.2s, border-color 0.2s;
 
   &:hover {
-    background: $cream;
-    border-color: $cream;
-    color: $ink;
+    background: $strong;
+    border-color: $strong;
+    color: $ground;
   }
 }
 
 .name:focus-visible,
 .link:focus-visible {
-  outline: 3px solid $yellow;
+  outline: 3px solid $strong;
   outline-offset: 3px;
 }

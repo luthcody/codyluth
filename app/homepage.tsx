@@ -4,8 +4,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import styles from './homepage.module.scss';
 import { Field, Palette, SHAPE_NAMES, createField } from './particle-field';
 
-// Keep these in step with the colours in static/variables.scss.
-const PALETTE: Palette = { ground: '#2b25f5', dot: '#fff6e5', warm: '#ffe14a', hot: '#ff5a36' };
+// Keep these in step with the dark and light colours in static/global.scss.
+const DARK: Palette = { ground: '#0a0a0c', dot: '#f4f4f0', warm: '#c6ff3d', hot: '#ff3d8b' };
+const LIGHT: Palette = { ground: '#f2eee4', dot: '#17152a', warm: '#2b25f5', hot: '#ff3b2f' };
 
 export default function Homepage() {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -16,13 +17,19 @@ export default function Homepage() {
   const [state, setState] = useState<'starting' | 'on' | 'off'>('starting');
 
   useEffect(() => {
-    const started = createField(canvas.current!, PALETTE, (index, byTap) => {
+    const light = window.matchMedia('(prefers-color-scheme: light)');
+    const started = createField(canvas.current!, light.matches ? LIGHT : DARK, (index, byTap) => {
       setShape(index);
       if (byTap) setTapped(true);
     });
     field.current = started;
     setState(started ? 'on' : 'off');
-    return () => started?.destroy();
+    const onTheme = () => started?.setPalette(light.matches ? LIGHT : DARK);
+    light.addEventListener('change', onTheme);
+    return () => {
+      light.removeEventListener('change', onTheme);
+      started?.destroy();
+    };
   }, []);
 
   return (

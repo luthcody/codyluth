@@ -16,7 +16,7 @@ export type Palette = { ground: string; dot: string; warm: string; hot: string }
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
 
-export type Field = { goTo: (index: number) => void; destroy: () => void };
+export type Field = { goTo: (index: number) => void; setPalette: (palette: Palette) => void; destroy: () => void };
 
 const FONT = "Unbounded, 'Arial Black', Arial, sans-serif";
 const TAU = Math.PI * 2;
@@ -250,10 +250,13 @@ export function createField(
   const uRes = gl.getUniformLocation(program, 'uRes');
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  gl.uniform3f(gl.getUniformLocation(program, 'uDot'), ...rgb(palette.dot));
-  gl.uniform3f(gl.getUniformLocation(program, 'uWarm'), ...rgb(palette.warm));
-  gl.uniform3f(gl.getUniformLocation(program, 'uHot'), ...rgb(palette.hot));
-  gl.clearColor(...rgb(palette.ground), 1);
+  const paint = (colors: Palette) => {
+    gl.uniform3f(gl.getUniformLocation(program, 'uDot'), ...rgb(colors.dot));
+    gl.uniform3f(gl.getUniformLocation(program, 'uWarm'), ...rgb(colors.warm));
+    gl.uniform3f(gl.getUniformLocation(program, 'uHot'), ...rgb(colors.hot));
+    gl.clearColor(...rgb(colors.ground), 1);
+  };
+  paint(palette);
 
   let shape = 0;
   let targets = new Float32Array(n * 3);
@@ -441,6 +444,10 @@ export function createField(
 
   return {
     goTo: (index) => morph(index, w / 2, h / 2, true),
+    setPalette: (colors) => {
+      paint(colors);
+      if (still && started) draw(0);
+    },
     destroy: () => {
       stopped = true;
       cancelAnimationFrame(frame);

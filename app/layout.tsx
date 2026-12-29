@@ -2,13 +2,20 @@ import Link from 'next/link'
 import { ToastContainer } from 'react-toastify';
 import styles from './layout.module.scss'
 import 'react-toastify/dist/ReactToastify.css';
-import { Metadata } from 'next';
+import { Metadata, Viewport } from 'next';
 import '../static/global.scss'
 
 export const metadata: Metadata = {
     title: 'Cody Luth',
     description: "I'm a developer.",
     keywords: ['Developer', 'Azure', 'Shopify', 'Cody', 'Luth']
+  }
+
+export const viewport: Viewport = {
+    themeColor: [
+      { media: '(prefers-color-scheme: light)', color: '#f2eee4' },
+      { media: '(prefers-color-scheme: dark)', color: '#0a0a0c' },
+    ],
   }
 
 export default function RootLayout({

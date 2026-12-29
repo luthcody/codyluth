@@ -1,14 +1,15 @@
-// Site palette and type. Cobalt is the homepage ground; everything else sits on the night version of it.
-$ground: #0e0b2e;
-$cobalt: #2b25f5;
-$panel: #1b1750;
-$panel-hover: #251f6b;
-$cream: #fff6e5;
-$text: #cdc8ea;
-$muted: #9a94c4;
-$yellow: #ffe14a;
-$coral: #ff5a36;
-$ink: #0e0b2e;
+// Site colours and type. The colours are CSS variables set in global.scss, so every page
+// follows the device's dark or light setting: "Blackout" in dark, "Paper" in light.
+$ground: var(--ground);
+$panel: var(--panel);
+$panel-hover: var(--panel-hover);
+$strong: var(--strong); // headings and anything that must stand out
+$text: var(--text);
+$muted: var(--muted);
+$line: var(--line);
+$accent: var(--accent);
+$on-accent: var(--on-accent); // text on the accent and team colours
+$hot: var(--hot);
 
 $display-font: 'Unbounded', 'Arial Black', 'Helvetica Neue', Arial, sans-serif;
 $body-font: 'Manrope', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;

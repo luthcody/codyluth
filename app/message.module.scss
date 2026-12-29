@@ -17,7 +17,7 @@
   .big {
     font-size: clamp(96px, 28vw, 260px);
     line-height: 0.9;
-    color: $yellow;
+    color: $accent;
   }
 
   p {
@@ -32,19 +32,19 @@
   padding: 0 22px;
   border: none;
   border-radius: 12px;
-  background: $yellow;
-  color: $ink;
+  background: $accent;
+  color: $on-accent;
   font-weight: 700;
   text-decoration: none;
   cursor: pointer;
 
   &:hover {
-    background: $cream;
-    color: $ink;
+    background: $strong;
+    color: $ground;
   }
 
   &:focus-visible {
-    outline: 3px solid $cream;
+    outline: 3px solid $strong;
     outline-offset: 3px;
   }
 }

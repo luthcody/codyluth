@@ -1,13 +1,11 @@
 @import '../../static/variables.scss';
 
-$team-blue: #6cc3ff;
-$team-red: #ff6b57;
-$white: $cream;
-$line: rgba($cream, 0.22);
+$team-blue: var(--team-blue);
+$team-red: var(--team-red);
 
 // Everything that belongs to a team reads its color from --team.
 .page {
-  --team: #{$yellow};
+  --team: #{$accent};
   padding: 0 0 40px;
   font-size: 18px;
   line-height: 1.45;
@@ -16,7 +14,7 @@ $line: rgba($cream, 0.22);
     font-size: 19px;
     line-height: 1.25;
     margin: 0 0 10px;
-    color: $white;
+    color: $strong;
   }
 
   p {
@@ -24,7 +22,7 @@ $line: rgba($cream, 0.22);
   }
 
   code {
-    color: $white;
+    color: $strong;
     font-size: 0.85em;
   }
 
@@ -32,7 +30,7 @@ $line: rgba($cream, 0.22);
   a:focus-visible,
   input:focus-visible,
   label:focus-within {
-    outline: 3px solid $white;
+    outline: 3px solid $strong;
     outline-offset: 2px;
   }
 }
@@ -50,7 +48,7 @@ $line: rgba($cream, 0.22);
   font-weight: 900;
   line-height: 1.05;
   letter-spacing: -0.02em;
-  color: $white;
+  color: $strong;
   margin-bottom: 28px;
 }
 
@@ -111,21 +109,22 @@ $line: rgba($cream, 0.22);
 
 .primary {
   background: var(--team);
-  color: $ink;
+  color: $on-accent;
 
   &:hover:not(:disabled) {
-    background: $white;
-    border-color: $white;
+    background: $strong;
+    border-color: $strong;
+    color: $ground;
   }
 }
 
 .secondary {
   background: none;
   border-color: $line;
-  color: $white;
+  color: $strong;
 
   &:hover:not(:disabled) {
-    border-color: $white;
+    border-color: $strong;
   }
 }
 
@@ -139,7 +138,7 @@ $line: rgba($cream, 0.22);
   text-decoration: underline;
 
   &:hover {
-    color: $white;
+    color: $strong;
   }
 }
 
@@ -149,11 +148,11 @@ $line: rgba($cream, 0.22);
   padding: 10px 14px;
   border: 2px solid $line;
   border-radius: 12px;
-  background: #08061f;
-  color: $white;
+  background: var(--field);
+  color: $strong;
 
   &:focus {
-    border-color: $white;
+    border-color: $strong;
   }
 
   &::placeholder {
@@ -197,7 +196,7 @@ $line: rgba($cream, 0.22);
   &:hover {
     color: $text;
     background: $panel-hover;
-    border-color: $yellow;
+    border-color: $accent;
     transform: translateY(-3px);
   }
 
@@ -212,7 +211,7 @@ $line: rgba($cream, 0.22);
     font-weight: 800;
     line-height: 1.2;
     margin-bottom: 6px;
-    color: $white;
+    color: $strong;
   }
 
   small {
@@ -276,7 +275,7 @@ $line: rgba($cream, 0.22);
     font-weight: 800;
     line-height: 1;
     letter-spacing: 0.1em;
-    color: $white;
+    color: $strong;
   }
 }
 
@@ -317,7 +316,7 @@ $line: rgba($cream, 0.22);
   legend {
     font-size: 18px;
     float: none;
-    color: $white;
+    color: $strong;
   }
 
   label {
@@ -331,7 +330,7 @@ $line: rgba($cream, 0.22);
   input {
     width: 20px;
     height: 20px;
-    accent-color: $yellow;
+    accent-color: $accent;
   }
 }
 
@@ -342,7 +341,7 @@ $line: rgba($cream, 0.22);
   position: relative;
   aspect-ratio: 1;
   overflow: hidden;
-  background: #3a3570;
+  background: var(--face);
 
   img {
     display: block;
@@ -357,7 +356,7 @@ $line: rgba($cream, 0.22);
   place-items: center;
   height: 100%;
   font-size: 32px;
-  color: $white;
+  color: $strong;
 }
 
 .name {
@@ -385,13 +384,15 @@ $line: rgba($cream, 0.22);
   padding: 0;
   border: none;
   border-radius: 10px;
-  color: $ink;
+  color: $on-accent;
   background: none;
 }
 
 .photoCard {
   overflow: hidden;
-  background: $white;
+  background: $panel;
+  color: $strong;
+  box-shadow: inset 0 0 0 1px $line;
 }
 
 .card {
@@ -403,11 +404,11 @@ $line: rgba($cream, 0.22);
 }
 
 .selected {
-  box-shadow: 0 0 0 4px $white;
+  box-shadow: 0 0 0 4px $strong;
 }
 
 .photoCard.selected {
-  box-shadow: 0 0 0 4px $yellow;
+  box-shadow: 0 0 0 4px $accent;
 }
 
 .flipper {
@@ -481,7 +482,7 @@ $line: rgba($cream, 0.22);
 
   input {
     width: 100%;
-    accent-color: $yellow;
+    accent-color: $accent;
   }
 }
 
@@ -496,7 +497,7 @@ $line: rgba($cream, 0.22);
   border-top: 5px solid var(--team);
   border-radius: 0 0 16px 16px;
   background: $panel;
-  box-shadow: 0 10px 30px rgba(#05041a, 0.6);
+  box-shadow: 0 10px 30px var(--shadow);
   overflow-wrap: anywhere;
 
   p {
@@ -504,7 +505,7 @@ $line: rgba($cream, 0.22);
   }
 
   strong {
-    color: $white;
+    color: $strong;
   }
 }
 
@@ -537,7 +538,7 @@ $line: rgba($cream, 0.22);
 
   strong {
     display: block;
-    color: $white;
+    color: $strong;
     font-size: 22px;
   }
 }
@@ -558,7 +559,7 @@ $line: rgba($cream, 0.22);
   }
 
   strong {
-    color: $white;
+    color: $strong;
   }
 }
 
