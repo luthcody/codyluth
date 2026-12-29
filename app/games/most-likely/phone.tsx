@@ -40,7 +40,7 @@ export default function Phone(props: Props) {
   const screen = { ...props, now, layer };
   return (
     <div ref={host} className={styles.screen}>
-      {view.phase === 'ask' && <Ask key={view.round} {...screen} />}
+      {view.phase === 'ask' && (props.mine.length > 1 ? <SharedAsk key={view.round} {...screen} /> : <Ask key={view.round} {...screen} />)}
       {view.phase === 'reveal' && <Reveal key={view.round} {...screen} />}
       {view.phase === 'awards' && <Awards {...screen} />}
       {view.phase !== 'awards' && <WriteIn {...screen} />}
@@ -75,18 +75,10 @@ function Question({ view }: { view: View }) {
 
 // ---- voting
 
-function Ask({ view, room, me, mine, send, now, layer }: ScreenProps) {
+function Ask({ view, room, me, send, now, layer }: ScreenProps) {
   // Show the pick the moment it's tapped. The server's answer replaces it.
   const [tapped, setTapped] = useState<{ player: string; person: string } | null>(null);
   const picked = (tapped?.player === me.id ? tapped.person : null) ?? view.myVotes[me.id] ?? null;
-  const left = view.deadline === null ? null : Math.max(0, view.deadline - now);
-  const seconds = left === null ? null : Math.ceil(left / 1000);
-  const hurry = seconds !== null && seconds <= 5;
-
-  useChange(seconds, () => {
-    if (hurry && seconds! > 0 && !picked) buzz(30);
-  });
-
   const vote = async (personId: string, event: React.MouseEvent<HTMLElement>) => {
     if (picked === personId) return;
     setTapped({ player: me.id, person: personId });
@@ -97,40 +89,16 @@ function Ask({ view, room, me, mine, send, now, layer }: ScreenProps) {
   };
 
   const waiting = room.players.filter((p) => p.online && !view.voted.includes(p.id) && !(p.id === me.id && picked));
-  const handOn = mine.filter((p) => p.id !== me.id && !view.voted.includes(p.id));
-  const columns = view.lineup.length <= 4 ? 2 : view.lineup.length <= 9 ? 3 : 4;
 
   return (
     <>
       <div className={styles.top}>
         <Progress view={view} />
-        <Ring className={styles.timer} fraction={left === null ? 0 : left / (view.seconds * 1000)} urgent={hurry}>
-          <span aria-label={seconds === null ? 'No time limit' : `${seconds} seconds left`}>{seconds ?? '∞'}</span>
-        </Ring>
+        <Timer view={view} now={now} onHurry={() => !picked && buzz(30)} />
       </div>
       <Question view={view} />
 
-      <div className={join(styles.lineup, picked && styles.decided)} style={{ '--columns': columns } as React.CSSProperties}>
-        {view.lineup.map((person, i) => (
-          <button
-            key={person.id}
-            className={join(styles.choice, picked === person.id && styles.picked)}
-            style={{ '--i': i } as React.CSSProperties}
-            aria-pressed={picked === person.id}
-            onClick={(event) => vote(person.id, event)}
-          >
-            <Medal person={person} className={styles.choiceMedal}>
-              <span className={styles.halo} aria-hidden="true" />
-              {picked === person.id && (
-                <span className={styles.stamp} aria-hidden="true">
-                  ✓
-                </span>
-              )}
-            </Medal>
-            <span className={styles.choiceName}>{person.name}</span>
-          </button>
-        ))}
-      </div>
+      <Choices view={view} picked={picked} onPick={vote} />
 
       <div className={styles.status} role="status">
         {picked ? (
@@ -142,12 +110,178 @@ function Ask({ view, room, me, mine, send, now, layer }: ScreenProps) {
             <strong>{me.name}</strong>, tap whoever fits. Nobody sees your pick until the reveal.
           </p>
         )}
-        {handOn.length > 0 && picked && <p className={styles.handOn}>Pass the phone on: {listNames(handOn.map((p) => p.name))} still to vote.</p>}
       </div>
 
       <Voters players={room.players} voted={picked ? [...view.voted, me.id] : view.voted} />
       {picked && waiting.length > 0 && <p className={styles.hint}>Waiting for {listNames(waiting.map((p) => p.name))}.</p>}
     </>
+  );
+}
+
+function Choices({ view, picked, onPick }: { view: View; picked: string | null; onPick: (personId: string, event: React.MouseEvent<HTMLElement>) => void }) {
+  const columns = view.lineup.length <= 4 ? 2 : view.lineup.length <= 9 ? 3 : 4;
+  return (
+    <div className={join(styles.lineup, picked && styles.decided)} style={{ '--columns': columns } as React.CSSProperties}>
+      {view.lineup.map((person, i) => (
+        <button
+          key={person.id}
+          className={join(styles.choice, picked === person.id && styles.picked)}
+          style={{ '--i': i } as React.CSSProperties}
+          aria-pressed={picked === person.id}
+          onClick={(event) => onPick(person.id, event)}
+        >
+          <Medal person={person} className={styles.choiceMedal}>
+            <span className={styles.halo} aria-hidden="true" />
+            {picked === person.id && (
+              <span className={styles.stamp} aria-hidden="true">
+                ✓
+              </span>
+            )}
+          </Medal>
+          <span className={styles.choiceName}>{person.name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Timer({ view, now, onHurry }: { view: View; now: number; onHurry?: () => void }) {
+  const left = view.deadline === null ? null : Math.max(0, view.deadline - now);
+  const seconds = left === null ? null : Math.ceil(left / 1000);
+  const hurry = seconds !== null && seconds <= 5;
+  useChange(seconds, () => {
+    if (hurry && seconds! > 0) onHurry?.();
+  });
+  return (
+    <Ring className={styles.timer} fraction={left === null ? 0 : left / (view.seconds * 1000)} urgent={hurry}>
+      <span aria-label={seconds === null ? 'No time limit' : `${seconds} seconds left`}>{seconds ?? '∞'}</span>
+    </Ring>
+  );
+}
+
+/**
+ * Voting when several people share this phone. Each of them gets the phone in turn,
+ * behind a cover with their name on it, and their pick disappears the moment it's locked
+ * in, so the next person never sees it.
+ */
+function SharedAsk({ view, room, mine, send, busy, now, layer }: ScreenProps) {
+  const [sent, setSent] = useState<string[]>([]);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [changing, setChanging] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null); // whose turn has been uncovered
+  const [choice, setChoice] = useState<string | null>(null);
+
+  const voted = (id: string) => sent.includes(id) || view.voted.includes(id);
+  const waiting = mine.filter((p) => !voted(p.id));
+  const turn = mine.find((p) => p.id === changing) || waiting.find((p) => !skipped.includes(p.id)) || waiting[0] || null;
+  const uncovered = !!turn && open === turn.id;
+  const others = room.players.filter((p) => p.online && !view.voted.includes(p.id) && !mine.some((m) => m.id === p.id));
+
+  const pick = (personId: string, event: React.MouseEvent<HTMLElement>) => {
+    setChoice(personId);
+    buzz(14);
+    layer.current?.burst(event.currentTarget, SPARKS, 14, 20);
+  };
+
+  const lockIn = async (event: React.MouseEvent<HTMLElement>) => {
+    if (!turn || !choice) return;
+    layer.current?.burst(event.currentTarget, SPARKS, 22, 30);
+    tellDots({ type: 'burst', x: event.clientX, y: event.clientY, strength: 0.6 });
+    if (!(await send({ type: 'vote', personId: choice }, turn.id))) return;
+    buzz([20, 40, 20]);
+    setSent((ids) => [...ids, turn.id]);
+    setChanging(null);
+    setOpen(null);
+    setChoice(null);
+    window.scrollTo(0, 0);
+  };
+
+  return (
+    <>
+      <div className={styles.top}>
+        <Progress view={view} />
+        <Timer view={view} now={now} onHurry={() => waiting.length && buzz(30)} />
+      </div>
+      <Question view={view} />
+
+      {!turn ? (
+        <div className={styles.cover} role="status">
+          <span className={styles.coverTick} aria-hidden="true">
+            ✓
+          </span>
+          <h3>Everyone on this phone has voted</h3>
+          {others.length > 0 && <p>Waiting for {listNames(others.map((p) => p.name))}.</p>}
+          <p className={styles.hint}>Changed your mind? Tap your name and vote again.</p>
+          <div className={styles.names}>
+            {mine.map((player) => (
+              <button
+                key={player.id}
+                className={styles.ghost}
+                onClick={() => {
+                  setChanging(player.id);
+                  setOpen(null);
+                }}
+              >
+                {player.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : !uncovered ? (
+        <div key={turn.id} className={styles.cover}>
+          <p className={styles.coverLabel}>{sent.length || changing ? 'Pass the phone to' : 'First up'}</p>
+          <h3 className={styles.coverName}>{turn.name}</h3>
+          <p>Make sure nobody else can see the screen.</p>
+          <button
+            className={styles.button}
+            onClick={() => {
+              setOpen(turn.id);
+              setChoice(null);
+            }}
+          >
+            I&apos;m {turn.name}
+          </button>
+          {changing ? (
+            <button className={styles.link} onClick={() => setChanging(null)}>
+              Never mind
+            </button>
+          ) : (
+            waiting.length > 1 && (
+              <button className={styles.link} onClick={() => setSkipped((ids) => (waiting.every((p) => [...ids, turn.id].includes(p.id)) ? [] : [...ids, turn.id]))}>
+                {turn.name} isn&apos;t here right now
+              </button>
+            )
+          )}
+          <Seats mine={mine} voted={voted} turn={turn.id} />
+        </div>
+      ) : (
+        <>
+          <p className={styles.whose}>
+            <strong>{turn.name}</strong>, tap whoever fits.
+          </p>
+          <Choices view={view} picked={choice} onPick={pick} />
+          <div className={styles.lock}>
+            <button className={styles.button} disabled={!choice || busy} onClick={lockIn}>
+              {choice ? `Lock in ${nameOf(view, choice)} and hide it` : 'Pick someone first'}
+            </button>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+/** The people sharing this phone, in order, showing who's done. */
+function Seats({ mine, voted, turn }: { mine: KitPlayer[]; voted: (id: string) => boolean; turn: string }) {
+  return (
+    <ul className={styles.voters} aria-label="Who on this phone has voted">
+      {mine.map((player) => (
+        <li key={player.id} className={join(voted(player.id) && styles.voted, player.id === turn && styles.turn)}>
+          <i aria-hidden="true">{voted(player.id) ? '✓' : ''}</i>
+          {player.name}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -234,6 +368,7 @@ function Reveal({ view, room, me, mine, now, layer }: ScreenProps) {
                 </p>
               ) : (
                 view.showVoters &&
+                mine.length === 1 &&
                 result.tally.some((t) => t.voters.some((v) => v.id === me.id)) && <p className={styles.verdict}>You went your own way.</p>
               )}
             </div>

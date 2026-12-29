@@ -287,11 +287,6 @@ $spot: var(--spot);
     color: $strong;
   }
 
-  .handOn {
-    margin-top: 8px;
-    font-weight: 700;
-    color: var(--spot-ink);
-  }
 }
 
 .voters {
@@ -342,6 +337,132 @@ $spot: var(--spot);
 
   .away {
     opacity: 0.45;
+  }
+}
+
+// ---- several people on one phone
+
+// The cover between two people's turns. Nothing about anyone's vote is on it.
+.cover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 18px 22px;
+  border: 2px solid $spot;
+  border-radius: 24px;
+  background: repeating-linear-gradient(-45deg, transparent 0 14px, $line 14px 15px), $panel;
+  text-align: center;
+  animation: coverIn 0.55s $spring;
+
+  p {
+    margin: 0;
+  }
+
+  h3 {
+    margin: 0;
+    font-family: $display-font;
+    font-size: 22px;
+    font-weight: 900;
+    line-height: 1.15;
+    color: $strong;
+  }
+
+  .button {
+    min-width: 200px;
+    margin-top: 6px;
+    font-size: 20px;
+  }
+
+  .voters {
+    justify-content: center;
+  }
+}
+
+@keyframes coverIn {
+  from {
+    opacity: 0;
+    transform: perspective(700px) rotateY(-80deg) scale(0.8);
+  }
+}
+
+.coverLabel {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--spot-ink);
+}
+
+.cover .coverName {
+  font-size: clamp(38px, 12vw, 64px);
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+  animation: stampIn 0.5s 0.15s $spring backwards;
+}
+
+.coverTick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: $spot;
+  color: var(--on-spot);
+  font-size: 30px;
+  font-weight: 900;
+  animation: stampIn 0.5s $spring;
+}
+
+.names {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.link {
+  padding: 8px;
+  border: 0;
+  background: none;
+  color: $muted;
+  font-size: 16px;
+  text-decoration: underline;
+}
+
+.whose {
+  margin: -8px 0 16px;
+
+  strong {
+    color: $strong;
+  }
+}
+
+.voters .turn {
+  border-color: $strong;
+  color: $strong;
+}
+
+// Stays in reach of a thumb however long the lineup is.
+.lock {
+  position: sticky;
+  bottom: 12px;
+  z-index: 3;
+  margin-top: 22px;
+
+  .button {
+    width: 100%;
+    min-height: 58px;
+    font-size: 19px;
+    box-shadow: 0 8px 26px var(--shadow);
+  }
+
+  .button:disabled {
+    opacity: 1;
+    border-color: $line;
+    background: $panel;
+    color: $muted;
   }
 }
 

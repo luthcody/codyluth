@@ -29,6 +29,8 @@ type GameCtx = Ctx<Settings>;
 
 /** Spare questions kept at the end of the deck for skipping. */
 const SPARES = 12;
+/** How long after any vote the round stays open at least. */
+const GRACE_MS = 12 * 1000;
 
 const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 
@@ -73,6 +75,7 @@ function start(ctx: GameCtx): State {
     round: 0,
     question: null,
     votes: {},
+    askedAt: null,
     deadline: null,
     revealedAt: null,
     history: [],
@@ -88,6 +91,7 @@ function ask(state: State, ctx: GameCtx) {
   state.question = question;
   state.round += 1;
   state.votes = {};
+  state.askedAt = ctx.now;
   state.deadline = ctx.now + state.seconds * 1000;
   state.revealedAt = null;
 }
@@ -157,8 +161,11 @@ function act(state: State, playerId: string, action: any, ctx: GameCtx) {
     if (state.phase !== 'ask') throw new GameError('The votes are already counted.');
     if (!state.lineup.some((p) => p.id === action.personId)) throw new GameError("That person isn't in this game.");
     state.votes[playerId] = action.personId;
-    // If the clock ran out while everyone was away, the first vote starts a short one.
-    if (state.deadline === null) state.deadline = ctx.now + Math.min(state.seconds, 20) * 1000;
+    // Each vote keeps the round open a little longer, up to twice its length, so people
+    // passing one phone around aren't cut off halfway. It also restarts a clock that ran
+    // out while everyone was away.
+    const latest = state.deadline === null ? ctx.now + GRACE_MS : (state.askedAt ?? ctx.now) + state.seconds * 2000;
+    state.deadline = Math.min(latest, Math.max(state.deadline ?? 0, ctx.now + GRACE_MS));
     return revealIfEveryoneVoted(state, ctx);
   }
 

@@ -46,6 +46,8 @@ export type State = {
   question: Question | null;
   /** Player id to the person they picked. Never sent to anyone until the reveal. */
   votes: Record<string, string>;
+  /** On the game clock: when the current question was asked. */
+  askedAt: number | null;
   /** On the game clock: when voting closes, or when the reveal moves on. Null while waiting for a first vote. */
   deadline: number | null;
   /** On the game clock: when the current reveal began. */
