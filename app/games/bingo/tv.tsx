@@ -25,6 +25,8 @@ export default function Tv({ view, room, size }: TvProps<BingoView, BingoSetting
   const waiting = view.pool.filter((person) => !view.calls.includes(person.id));
   const names = (id: string) => nameOf(room.players, id);
   const here = new Set(room.players.map((p) => p.id));
+  // Players who picked themselves from the family photos get their face beside their name.
+  const personOf = (id: string) => room.players.find((p) => p.id === id)?.person || null;
   const stageWinners = view.winners.filter((w) => w.stage === view.stage);
   const lineWinners = view.winners.filter((w) => w.stage === 'line');
   const partying = view.phase === 'play' && !!view.partyUntil && time < view.partyUntil;
@@ -154,6 +156,11 @@ export default function Tv({ view, room, size }: TvProps<BingoView, BingoSetting
           const won = stageWinners.some((w) => w.playerId === player.playerId);
           return (
             <li key={player.playerId} className={won ? styles.done : player.need <= 1 ? styles.hot : ''}>
+              {personOf(player.playerId) && (
+                <span className={styles.who}>
+                  <Face person={personOf(player.playerId)!} />
+                </span>
+              )}
               <strong>{names(player.playerId)}</strong>
               <span className={styles.pips}>
                 {won ? (

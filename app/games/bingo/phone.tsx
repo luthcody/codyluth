@@ -100,6 +100,7 @@ export default function Phone({ view, room, me, mine, send }: PhoneProps<BingoVi
           card={card}
           view={view}
           name={mine.length > 1 ? nameOf(room.players, card.playerId) : ''}
+          person={room.players.find((p) => p.id === card.playerId)?.person || null}
           inked={inked.filter((key) => key.startsWith(`${card.playerId}:`)).map((key) => Number(key.split(':')[1]))}
           onStamp={stamp}
           onShout={shout}
@@ -209,6 +210,7 @@ function Card({
   card,
   view,
   name,
+  person,
   inked,
   onStamp,
   onShout,
@@ -216,6 +218,8 @@ function Card({
   card: BingoCardView;
   view: BingoView;
   name: string;
+  /** The card's owner, if they picked themselves from the family photos. */
+  person: Person | null;
   inked: number[];
   onStamp: (card: BingoCardView, square: number, target: HTMLElement) => void;
   onShout: (card: BingoCardView) => Promise<boolean>;
@@ -267,6 +271,11 @@ function Card({
     <section id={`bingo-card-${card.playerId}`} className={`${styles.card} ${card.won ? styles.winner : ''} ${need === 1 && playing && !canShout ? styles.close : ''}`}>
       <header>
         <Tiles className={styles.cardTiles} />
+        {name && person && (
+          <span className={styles.who}>
+            <Face person={person} />
+          </span>
+        )}
         {name && <strong className={styles.owner}>{name}</strong>}
         {playing && !canShout && !card.won && (
           <span className={styles.chip} key={`${need}-${waiting}`}>
