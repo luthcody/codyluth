@@ -1,91 +1,137 @@
 @import '../node_modules/bootstrap/scss/bootstrap';
 @import './variables.scss';
 
-#__next {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
+// Both fonts are under the SIL Open Font License.
+@font-face {
+  font-family: 'Unbounded';
+  src: url('fonts/unbounded-latin-wght-normal.woff2') format('woff2');
+  font-weight: 200 900;
+  font-display: swap;
 }
 
 @font-face {
-  font-family: 'Rhodium Libre';
-  src: url('fonts/RhodiumLibre-Regular.ttf');
+  font-family: 'Manrope';
+  src: url('fonts/manrope-latin-wght-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
 }
 
-html,
+:root {
+  color-scheme: dark;
+  --ground: #0a0a0c;
+  --panel: #17171c;
+  --panel-hover: #212128;
+  --strong: #f4f4f0;
+  --text: #c9c9c4;
+  --muted: #8d8d95;
+  --line: rgba(244, 244, 240, 0.24);
+  --accent: #c6ff3d;
+  --on-accent: #0a0a0c;
+  --hot: #ff3d8b;
+  --team-blue: #6cc3ff;
+  --team-red: #ff6b57;
+  --field: #000;
+  --face: #2a2a31;
+  --grid: rgba(244, 244, 240, 0.09);
+  --shadow: rgba(0, 0, 0, 0.6);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --ground: #f2eee4;
+    --panel: #fffdf8;
+    --panel-hover: #ffffff;
+    --strong: #17152a;
+    --text: #3d3a52;
+    --muted: #6c6882;
+    --line: rgba(23, 21, 42, 0.24);
+    --accent: #2b25f5;
+    --on-accent: #ffffff;
+    --hot: #ff3b2f;
+    --team-blue: #1f6fe5;
+    --team-red: #d63a2a;
+    --field: #ffffff;
+    --face: #d9d4c6;
+    --grid: rgba(23, 21, 42, 0.1);
+    --shadow: rgba(23, 21, 42, 0.18);
+  }
+}
+
+html {
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
-  padding: 0;
-  margin: 0 auto;
-  font-size: 24px;
-  font-family: $header-font;
-  background-color: $charcol;
-  color: $light-grey 
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  font-family: $body-font;
+  font-size: 18px;
+  line-height: 1.5;
+  color: $text;
+  background-color: $ground;
+  // A faint field of dots, echoing the homepage.
+  background-image: radial-gradient(var(--grid) 1.5px, transparent 1.6px);
+  background-size: 28px 28px;
+  overflow-x: clip;
 }
 
-body {
-  padding: 0 10px;
-}
-
-.text-color-blue {
-  color: $blue;
-}
-
-a:hover { 
-  color: $blue
+// The homepage paints its own full-screen ground.
+body:has([data-home]) {
+  background: $ground;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 h1,
-.h1 {
-  font-size: $font-size-h1;
-  font-family: $header-font;
-}
-
 h2,
-.h2 {
-  font-size: $font-size-h2;
-  font-family: $header-font;
-}
-
 h3,
-.h3 {
-  font-size: $font-size-h3;
-  font-family: $header-font;
-}
-
 h4,
-.h4 {
-  font-size: $font-size-h4;
-  font-family: $header-font;
-}
-
 h5,
-.h5 {
-  font-size: $font-size-h5;
-  font-family: $header-font;
+h6 {
+  font-family: $display-font;
+  font-weight: 700;
+  color: $strong;
 }
 
-h6,
-.h6 {
-  font-size: $font-size-h6;
-  font-family: $header-font;
+a {
+  color: $strong;
+
+  &:hover {
+    color: $accent;
+  }
 }
 
-.btn-primary {
-  background-color: $blue;
+::selection {
+  background: $accent;
+  color: $on-accent;
+}
+
+input,
+button {
+  font: inherit;
+}
+
+.btn-primary,
+.btn-secondary {
+  min-height: 44px;
+  padding: 8px 18px;
   border: none;
-  padding: 5px 0 0;
+  border-radius: 10px;
+  font-weight: 700;
+  background-color: $accent;
+  color: $on-accent;
 
   &:hover,
   &:focus {
-    background-color: $light-grey;
-    border-color: $light-grey;
-  }
-
-  &:focus {
-    box-shadow: 0 0 0 0.25rem rgb(186 186 186 / 50%)
+    background-color: $strong;
+    color: $ground;
   }
 
   &:disabled {
-    background-color: $light-grey;
+    background-color: $muted;
+    color: $on-accent;
   }
 }

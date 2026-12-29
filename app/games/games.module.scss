@@ -1,21 +1,20 @@
 @import '../../static/variables.scss';
 
-$team-blue: #5aa9e6;
-$team-red: #ef7b68;
-$panel: #2c2c2c;
-$white: #f2f2f2;
+$team-blue: var(--team-blue);
+$team-red: var(--team-red);
 
 // Everything that belongs to a team reads its color from --team.
 .page {
-  --team: #{$blue};
-  padding: 0 8px 40px;
+  --team: #{$accent};
+  padding: 0 0 40px;
   font-size: 18px;
-  line-height: 1.4;
+  line-height: 1.45;
 
   h2 {
-    font-size: 22px;
-    margin: 0 0 8px;
-    color: $white;
+    font-size: 19px;
+    line-height: 1.25;
+    margin: 0 0 10px;
+    color: $strong;
   }
 
   p {
@@ -23,7 +22,7 @@ $white: #f2f2f2;
   }
 
   code {
-    color: $white;
+    color: $strong;
     font-size: 0.85em;
   }
 
@@ -31,7 +30,7 @@ $white: #f2f2f2;
   a:focus-visible,
   input:focus-visible,
   label:focus-within {
-    outline: 3px solid $white;
+    outline: 3px solid $strong;
     outline-offset: 2px;
   }
 }
@@ -45,14 +44,18 @@ $white: #f2f2f2;
 }
 
 .title {
-  font-size: clamp(32px, 7vw, 50px);
-  color: $white;
-  margin-bottom: 24px;
+  font-size: clamp(34px, 8vw, 64px);
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: $strong;
+  margin-bottom: 28px;
 }
 
 .smallTitle {
-  font-size: 22px;
-  margin-bottom: 12px;
+  font-size: 18px;
+  font-weight: 800;
+  margin-bottom: 14px;
 }
 
 .hint {
@@ -83,10 +86,17 @@ $white: #f2f2f2;
 .secondary {
   display: inline-block;
   min-height: 48px;
-  padding: 13px 20px 7px; // Rhodium Libre sits high, so this looks centered
+  padding: 10px 20px;
   border: 2px solid var(--team);
-  border-radius: 6px;
+  border-radius: 12px;
+  font-weight: 700;
   line-height: 24px;
+  transition: background-color 0.15s, border-color 0.15s, transform 0.15s;
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
   text-align: center;
   cursor: pointer;
 
@@ -99,20 +109,22 @@ $white: #f2f2f2;
 
 .primary {
   background: var(--team);
-  color: #161616;
+  color: $on-accent;
 
   &:hover:not(:disabled) {
-    background: $white;
-    border-color: $white;
+    background: $strong;
+    border-color: $strong;
+    color: $ground;
   }
 }
 
 .secondary {
   background: none;
-  color: $white;
+  border-color: $line;
+  color: $strong;
 
   &:hover:not(:disabled) {
-    border-color: $white;
+    border-color: $strong;
   }
 }
 
@@ -120,27 +132,31 @@ $white: #f2f2f2;
   background: none;
   border: none;
   padding: 10px 0;
-  color: $light-grey;
+  color: $muted;
   font-size: 16px;
   text-align: left;
   text-decoration: underline;
 
   &:hover {
-    color: $white;
+    color: $strong;
   }
 }
 
 .input {
   width: 100%;
   min-height: 48px;
-  padding: 10px 12px 6px;
-  border: 2px solid #777;
-  border-radius: 6px;
-  background: #161616;
-  color: $white;
+  padding: 10px 14px;
+  border: 2px solid $line;
+  border-radius: 12px;
+  background: var(--field);
+  color: $strong;
+
+  &:focus {
+    border-color: $strong;
+  }
 
   &::placeholder {
-    color: #999;
+    color: $muted;
   }
 }
 
@@ -167,17 +183,21 @@ $white: #f2f2f2;
 .gameLink {
   display: flex;
   align-items: center;
-  gap: 24px;
-  max-width: 620px;
-  padding: 20px;
-  border-radius: 8px;
+  gap: clamp(16px, 4vw, 28px);
+  max-width: 680px;
+  padding: clamp(18px, 4vw, 28px);
+  border: 2px solid $line;
+  border-radius: 20px;
   background: $panel;
-  color: $light-grey;
+  color: $text;
   text-decoration: none;
+  transition: transform 0.2s, border-color 0.2s, background-color 0.2s;
 
   &:hover {
-    color: $light-grey;
-    background: $dark-grey;
+    color: $text;
+    background: $panel-hover;
+    border-color: $accent;
+    transform: translateY(-3px);
   }
 
   strong,
@@ -186,8 +206,12 @@ $white: #f2f2f2;
   }
 
   strong {
-    font-size: 24px;
-    color: $white;
+    font-family: $display-font;
+    font-size: clamp(19px, 4.4vw, 26px);
+    font-weight: 800;
+    line-height: 1.2;
+    margin-bottom: 6px;
+    color: $strong;
   }
 
   small {
@@ -198,20 +222,32 @@ $white: #f2f2f2;
 .miniBoard {
   display: grid;
   flex: none;
-  grid-template-columns: repeat(4, 18px);
+  grid-template-columns: repeat(4, clamp(15px, 4vw, 22px));
   gap: 5px;
 
   i {
-    height: 22px;
-    border-radius: 3px;
-    background: $blue;
+    height: clamp(19px, 5vw, 28px);
+    border-radius: 4px;
+    background: $team-blue;
+    transform-origin: bottom;
+    transition: transform 0.25s;
+  }
+
+  i:nth-child(3n) {
+    background: $team-red;
   }
 
   .miniDown {
-    height: 6px;
-    align-self: end;
-    background: #666;
+    transform: scaleY(0.22);
+    background: $muted !important;
   }
+}
+
+// On hover the board plays a move: two more faces drop.
+.gameLink:hover .miniBoard i:nth-child(2),
+.gameLink:hover .miniBoard i:nth-child(9) {
+  transform: scaleY(0.22);
+  background: $muted;
 }
 
 // ---- start screen and lobby
@@ -234,11 +270,12 @@ $white: #f2f2f2;
   margin-bottom: 20px;
 
   strong {
-    font-size: 44px;
+    font-family: $display-font;
+    font-size: 40px;
+    font-weight: 800;
     line-height: 1;
-    padding-top: 10px;
-    letter-spacing: 0.12em;
-    color: $white;
+    letter-spacing: 0.1em;
+    color: $strong;
   }
 }
 
@@ -257,8 +294,9 @@ $white: #f2f2f2;
 
   section {
     min-width: 0;
-    padding: 14px 14px 8px;
-    border-top: 4px solid var(--team);
+    padding: 14px;
+    border-top: 5px solid var(--team);
+    border-radius: 0 0 14px 14px;
     background: $panel;
     overflow-wrap: anywhere;
   }
@@ -278,7 +316,7 @@ $white: #f2f2f2;
   legend {
     font-size: 18px;
     float: none;
-    color: $white;
+    color: $strong;
   }
 
   label {
@@ -292,7 +330,7 @@ $white: #f2f2f2;
   input {
     width: 20px;
     height: 20px;
-    accent-color: $blue;
+    accent-color: $accent;
   }
 }
 
@@ -303,7 +341,7 @@ $white: #f2f2f2;
   position: relative;
   aspect-ratio: 1;
   overflow: hidden;
-  background: #444;
+  background: var(--face);
 
   img {
     display: block;
@@ -318,13 +356,14 @@ $white: #f2f2f2;
   place-items: center;
   height: 100%;
   font-size: 32px;
-  color: $white;
+  color: $strong;
 }
 
 .name {
   display: block;
-  padding: 5px 4px 1px;
+  padding: 4px 4px 3px;
   font-size: 15px;
+  font-weight: 700;
   line-height: 20px;
   text-align: center;
   white-space: nowrap;
@@ -344,14 +383,16 @@ $white: #f2f2f2;
   width: 100%;
   padding: 0;
   border: none;
-  border-radius: 6px;
-  color: #161616;
+  border-radius: 10px;
+  color: $on-accent;
   background: none;
 }
 
 .photoCard {
   overflow: hidden;
-  background: $white;
+  background: $panel;
+  color: $strong;
+  box-shadow: inset 0 0 0 1px $line;
 }
 
 .card {
@@ -363,11 +404,11 @@ $white: #f2f2f2;
 }
 
 .selected {
-  box-shadow: 0 0 0 4px $white;
+  box-shadow: 0 0 0 4px $strong;
 }
 
 .photoCard.selected {
-  box-shadow: 0 0 0 4px $blue;
+  box-shadow: 0 0 0 4px $accent;
 }
 
 .flipper {
@@ -380,7 +421,7 @@ $white: #f2f2f2;
 .front,
 .back {
   display: block;
-  border-radius: 6px;
+  border-radius: 10px;
   overflow: hidden;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
@@ -389,6 +430,10 @@ $white: #f2f2f2;
 .front {
   background: var(--team);
   padding: 4px 4px 0;
+
+  .face {
+    border-radius: 7px 7px 0 0;
+  }
 }
 
 .back {
@@ -398,8 +443,8 @@ $white: #f2f2f2;
   align-items: flex-end;
   justify-content: center;
   transform: rotateX(180deg);
-  border: 2px solid #4a4a4a;
-  color: #a5a5a5;
+  border: 2px dashed $line;
+  color: $muted;
 
   .name {
     width: 100%;
@@ -419,11 +464,12 @@ $white: #f2f2f2;
   max-width: 760px;
   margin-bottom: 24px;
   padding: 16px;
-  border-radius: 8px;
+  border-radius: 16px;
   background: $panel;
 
   > .face {
     align-self: start;
+    border-radius: 10px;
   }
 }
 
@@ -436,7 +482,7 @@ $white: #f2f2f2;
 
   input {
     width: 100%;
-    accent-color: $blue;
+    accent-color: $accent;
   }
 }
 
@@ -447,9 +493,11 @@ $white: #f2f2f2;
   top: 0;
   z-index: 2;
   margin-bottom: 16px;
-  padding: 14px 16px 12px;
+  padding: 14px 16px;
   border-top: 5px solid var(--team);
+  border-radius: 0 0 16px 16px;
   background: $panel;
+  box-shadow: 0 10px 30px var(--shadow);
   overflow-wrap: anywhere;
 
   p {
@@ -457,7 +505,7 @@ $white: #f2f2f2;
   }
 
   strong {
-    color: $white;
+    color: $strong;
   }
 }
 
@@ -481,7 +529,7 @@ $white: #f2f2f2;
     flex: none;
     width: 96px;
     border: 4px solid var(--team);
-    border-radius: 6px;
+    border-radius: 12px;
   }
 
   p {
@@ -490,7 +538,7 @@ $white: #f2f2f2;
 
   strong {
     display: block;
-    color: $white;
+    color: $strong;
     font-size: 22px;
   }
 }
@@ -504,14 +552,14 @@ $white: #f2f2f2;
   font-size: 16px;
 
   li {
-    padding: 8px 0 6px 10px;
+    padding: 7px 0 7px 12px;
     margin-bottom: 6px;
     border-left: 4px solid var(--team);
     overflow-wrap: anywhere;
   }
 
   strong {
-    color: $white;
+    color: $strong;
   }
 }
 
@@ -522,6 +570,10 @@ $white: #f2f2f2;
   figure {
     width: 130px;
     margin: 0 0 12px;
+
+    .face {
+      border-radius: 12px;
+    }
   }
 
   figcaption {
@@ -561,10 +613,6 @@ $white: #f2f2f2;
 }
 
 @media (max-width: 600px) {
-  .page {
-    padding: 0 0 40px;
-  }
-
   .board {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
@@ -591,7 +639,11 @@ $white: #f2f2f2;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .flipper {
+  .flipper,
+  .primary,
+  .secondary,
+  .gameLink,
+  .miniBoard i {
     transition: none;
   }
 }
