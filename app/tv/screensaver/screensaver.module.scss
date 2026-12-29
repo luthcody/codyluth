@@ -1,0 +1,458 @@
+@import '../../../static/variables.scss';
+
+// Measured in --u like the rest of the TV (see tv.module.scss). Faces are sized in em:
+// the screensaver sets each one's font size to its width, so 1em is one face wide.
+@function u($n) {
+  @return calc(var(--u) * #{$n});
+}
+
+$spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+
+.saver {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+}
+
+// ---- the faces. Only transform and opacity change while a scene plays.
+
+.layer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  animation: arrive 0.7s ease-out backwards;
+  transition: opacity 0.6s ease-in;
+
+  &[data-leaving] {
+    opacity: 0;
+  }
+}
+
+.sprite {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: u(9);
+  height: u(9);
+  font-size: u(9);
+  transform: translate3d(-200vw, 0, 0);
+  will-change: transform;
+  pointer-events: none;
+
+  &:nth-child(3n + 1) {
+    --ring: #{$accent};
+  }
+
+  &:nth-child(3n + 2) {
+    --ring: #{$hot};
+  }
+
+  &:nth-child(3n) {
+    --ring: #{$strong};
+  }
+}
+
+.pic {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 0.045em solid var(--ring);
+  border-radius: 50%;
+  background: var(--face);
+
+  // Older TV browsers have no aspect-ratio, which the face would otherwise rely on.
+  > span {
+    height: 100%;
+  }
+}
+
+.name {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  left: 50%;
+  padding: 0.02em 0.1em;
+  transform: translateX(-50%);
+  border-radius: 0.1em;
+  background: $ground;
+  color: $strong;
+  font-size: 0.16em;
+  white-space: nowrap;
+}
+
+.deco {
+  display: none;
+  position: absolute;
+}
+
+// ---- dressing up
+
+// A balloon's string.
+[data-role='balloon'] .deco {
+  display: block;
+  top: 99%;
+  left: 50%;
+  width: 0.02em;
+  height: 0.95em;
+  margin-left: -0.01em;
+  background: $muted;
+  border-radius: 0.02em;
+  transform-origin: 50% 0;
+  animation: sway 2.3s ease-in-out infinite alternate;
+}
+
+// A pendulum's string, up to where it hangs from.
+[data-role='pendulum'] .deco {
+  display: block;
+  bottom: 50%;
+  left: 50%;
+  width: 0.03em;
+  height: var(--string);
+  margin-left: -0.015em;
+  background: $muted;
+}
+
+// A party hat.
+[data-role='hat'] .deco {
+  display: block;
+  z-index: 2;
+  top: -0.42em;
+  left: 0.22em;
+  border: solid transparent;
+  border-width: 0 0.28em 0.5em;
+  border-bottom-color: $hot;
+}
+
+// Flames from the feet end of a flying face.
+[data-role='rocket'] .deco {
+  display: block;
+  top: 86%;
+  left: 27%;
+  width: 46%;
+  height: 95%;
+  border-radius: 45% 45% 50% 50% / 15% 15% 85% 85%;
+  background: linear-gradient($accent, $hot 45%, transparent);
+  transform-origin: 50% 0;
+  animation: flame 0.14s ease-in-out infinite alternate;
+}
+
+// Somebody the others orbit.
+[data-role='sun'] .pic {
+  border-color: $accent;
+  box-shadow: 0 0 0.5em $accent;
+}
+
+// A dancer's shirt and legs.
+[data-role^='dancer'] .deco {
+  display: block;
+  top: 90%;
+  left: 20%;
+  width: 60%;
+  height: 62%;
+  border-radius: 42% 42% 10% 10%;
+  background: $accent;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    top: 96%;
+    left: 16%;
+    width: 22%;
+    height: 68%;
+    border-radius: 0 0 0.04em 0.04em;
+    background: $strong;
+    transform-origin: 50% 0;
+    animation: step 0.5s ease-in-out infinite alternate;
+  }
+
+  &::after {
+    left: 62%;
+    animation-direction: alternate-reverse;
+  }
+}
+
+[data-role='dancer-b'] .deco {
+  background: $hot;
+}
+
+// A bat for face pong.
+[data-role^='paddle'] .deco {
+  display: block;
+  top: -16%;
+  width: 0.12em;
+  height: 132%;
+  border-radius: 0.06em;
+  background: var(--ring);
+}
+
+[data-role='paddle-left'] .deco {
+  left: 108%;
+}
+
+[data-role='paddle-right'] .deco {
+  right: 108%;
+}
+
+// A podium step under a champion. It runs off the bottom of the screen.
+[data-role^='podium'] {
+  .deco {
+    display: block;
+    top: 98%;
+    left: -22%;
+    width: 144%;
+    height: var(--tall);
+    border-top: 0.06em solid var(--ring);
+    border-radius: 0.08em 0.08em 0 0;
+    background: $panel;
+  }
+
+  .deco::after {
+    position: absolute;
+    top: 0.9em;
+    right: 0;
+    left: 0;
+    color: var(--ring);
+    font-family: $display-font;
+    font-size: 0.36em;
+    font-weight: 900;
+    line-height: 1;
+    text-align: center;
+  }
+
+  .name {
+    display: block;
+    top: 106%;
+    background: none;
+    font-weight: 700;
+  }
+}
+
+[data-role='podium-1'] .deco::after {
+  content: '1';
+}
+
+[data-role='podium-2'] .deco::after {
+  content: '2';
+}
+
+[data-role='podium-3'] .deco::after {
+  content: '3';
+}
+
+// ---- scenery
+
+.saver::before {
+  content: '';
+  position: absolute;
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+
+// The winning line of the slot machine.
+.saver[data-scene='slots']::before {
+  top: 50%;
+  left: 50%;
+  width: u(74);
+  height: u(21);
+  margin: u(-10.5) 0 0 u(-37);
+  border: u(0.35) solid $accent;
+  border-radius: u(3);
+  background: $panel;
+  opacity: 0.85;
+}
+
+// The net.
+.saver[data-scene='pong']::before {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  border-left: u(0.4) dashed $line;
+  opacity: 1;
+}
+
+.saver[data-scene='disco']::before {
+  top: u(2);
+  left: 50%;
+  width: u(9);
+  height: u(9);
+  margin-left: u(-4.5);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.85), transparent 30%),
+    repeating-linear-gradient(0deg, transparent 0 #{u(0.9)}, rgba(0, 0, 0, 0.35) #{u(0.9)} #{u(1)}),
+    repeating-linear-gradient(90deg, transparent 0 #{u(0.9)}, rgba(0, 0, 0, 0.35) #{u(0.9)} #{u(1)}),
+    linear-gradient(135deg, $accent, $hot);
+  box-shadow: 0 0 u(5) $accent;
+  opacity: 1;
+  transform-origin: 50% u(-12);
+  animation: swing 2s ease-in-out infinite alternate;
+}
+
+// ---- words
+
+.caption {
+  position: absolute;
+  z-index: 3;
+  max-width: u(52);
+  margin: 0;
+  color: $strong;
+  font-family: $display-font;
+  font-size: u(3.4);
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: pre-line;
+  text-shadow:
+    0 0 u(0.8) $ground,
+    0 0 u(1.6) $ground;
+  animation: pop 0.6s $spring backwards;
+  pointer-events: none;
+
+  &:empty {
+    display: none;
+  }
+
+  &::first-line {
+    color: $accent;
+  }
+}
+
+// The words go beside the card on the other half of the screen, or opposite it.
+[data-corner$='left'] .caption {
+  right: u(4);
+  text-align: right;
+}
+
+[data-corner$='right'] .caption {
+  left: u(4);
+}
+
+[data-corner^='top'] .caption {
+  top: u(3.5);
+}
+
+[data-corner^='bottom'] .caption {
+  bottom: u(5);
+}
+
+.saver[data-words='under'] .caption {
+  top: auto;
+  right: 0;
+  bottom: u(4);
+  left: 0;
+  max-width: none;
+  text-align: center;
+}
+
+// ---- how to start a game. Always on the screen, in a different corner for each scene.
+
+.card {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  padding: u(1.1) u(2) u(1.1) u(1.1);
+  border: 1px solid $line;
+  border-radius: u(1.8);
+  background: $panel;
+  animation: pop 0.6s $spring backwards;
+
+  h2 {
+    margin: 0 0 u(0.3);
+    font-size: u(2.5);
+  }
+
+  p {
+    margin: 0;
+    font-size: u(1.7);
+    color: $muted;
+  }
+}
+
+.qr {
+  flex: none;
+  display: block;
+  width: u(11);
+  height: u(11);
+  margin-right: u(1.6);
+  border-radius: u(0.9);
+}
+
+[data-corner^='top'] .card {
+  top: u(2.5);
+}
+
+[data-corner^='bottom'] .card {
+  bottom: u(5);
+}
+
+[data-corner$='left'] .card {
+  left: u(3);
+}
+
+[data-corner$='right'] .card {
+  right: u(3);
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes sway {
+  from {
+    transform: rotate(-9deg);
+  }
+
+  to {
+    transform: rotate(9deg);
+  }
+}
+
+@keyframes flame {
+  from {
+    transform: scaleY(0.75);
+  }
+
+  to {
+    transform: scaleY(1.1);
+  }
+}
+
+@keyframes step {
+  from {
+    transform: rotate(-14deg);
+  }
+
+  to {
+    transform: rotate(14deg);
+  }
+}
+
+@keyframes swing {
+  from {
+    transform: rotate(-4deg);
+  }
+
+  to {
+    transform: rotate(4deg);
+  }
+}

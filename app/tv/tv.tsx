@@ -13,12 +13,14 @@ import { get } from '../games/kit/use-game';
 import { cardOf, entryOf } from '../games/registry';
 import GuessWhoPane from './guess-who-pane';
 import KitPane from './kit-pane';
+import Screensaver from './screensaver/screensaver';
 import { PaneContext } from './pane';
 import styles from './tv.module.scss';
 
 const siteName = () => window.location.host.replace(/^www\./, '');
 const LOOK_EVERY_MS = 4000;
 const QUIET_LOOK_MS = 15000; // a TV can be left on for days with nothing to show
+const AWAKE_WHILE_WAITING_MS = 6 * 60 * 60 * 1000;
 
 /** Keeps the list of games in play. They stay in the order they started, so each keeps its place on the screen. */
 function useRunning() {
@@ -78,7 +80,18 @@ function useRunning() {
  */
 export default function Tv() {
   const { status, running, offline, unlock } = useRunning();
-  useWakeLock(running.length > 0);
+  const playing = running.length > 0;
+  // The screen stays awake through an evening of waiting between games, but not for ever.
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (playing || status !== 'ready') return;
+    const timer = setTimeout(() => setWaited(true), AWAKE_WHILE_WAITING_MS);
+    return () => {
+      clearTimeout(timer);
+      setWaited(false);
+    };
+  }, [playing, status]);
+  useWakeLock(playing || (status === 'ready' && !waited));
 
   useEffect(() => {
     document.documentElement.dataset.tv = 'on';
@@ -107,7 +120,9 @@ export default function Tv() {
           {running.length === 3 && <Spare />}
         </>
       ) : (
-        <Waiting />
+        <Screensaver site={siteName()}>
+          <Waiting />
+        </Screensaver>
       )}
       <div className={styles.corner}>
         {offline && <span role="alert">Connection lost. Trying again...</span>}
@@ -184,7 +199,7 @@ function Spare() {
   );
 }
 
-/** Stops a laptop or tablet from dimming during a game. Not every browser can. */
+/** Stops a laptop or tablet from dimming. Not every browser can. */
 function useWakeLock(on: boolean) {
   useEffect(() => {
     if (!on) return;
