@@ -7,7 +7,7 @@ import styles from './show.module.scss';
 
 /** A big moment, shown over the game. They play one at a time, in the order they happened. */
 export type Moment =
-  | { kind: 'deal'; person: Person; people: Person[]; team: Team }
+  | { kind: 'deal'; person?: Person; people: Person[]; team: Team }
   | { kind: 'answer'; yes: boolean; text: string; team: Team }
   | { kind: 'turn'; team: Team; mine: boolean; afterDeal?: boolean }
   | { kind: 'guess'; by: string; name: string; person?: Person; correct: boolean; team: Team }
@@ -17,21 +17,24 @@ const LENGTH_MS: Record<Moment['kind'], number> = { deal: 4300, answer: 1500, tu
 const DEALING_MS = 1700; // the banner waits for the cards to land
 const CALM_LENGTH_MS: Record<Moment['kind'], number> = { deal: 2600, answer: 1300, turn: 1000, guess: 2600, over: 0 };
 
-/** Works out what happened between two updates. An update can hold several moves. */
-export function momentsBetween(before: RoomView, after: RoomView): Moment[] {
+/**
+ * Works out what happened between two updates. An update can hold several moves.
+ * A TV is `watching`: it sees every moment without being on a team, and never knows who was dealt.
+ */
+export function momentsBetween(before: RoomView, after: RoomView, watching = false): Moment[] {
   const me = after.me;
-  if (!me || after.phase === 'lobby') return [];
+  if ((!me && !watching) || after.phase === 'lobby') return [];
   const playing = after.phase !== 'over';
   const find = (id: string | null) => after.board.find((p) => p.id === id);
   const boardOf = (room: RoomView) => room.board.map((p) => p.id).join();
 
   const newGame = boardOf(before) !== boardOf(after) || (before.phase === 'over' && playing);
-  if (newGame || !before.me) {
+  if (newGame || (!before.me && !watching)) {
     const person = find(after.mySecret);
-    if (!playing || !person) return [];
+    if (!playing || (!person && !watching)) return [];
     return [
-      { kind: 'deal', person, people: after.board, team: me.team },
-      { kind: 'turn', team: after.turn, mine: after.turn === me.team, afterDeal: true },
+      { kind: 'deal', person, people: after.board, team: me ? me.team : after.turn },
+      { kind: 'turn', team: after.turn, mine: after.turn === me?.team, afterDeal: true },
     ];
   }
 
@@ -47,14 +50,14 @@ export function momentsBetween(before: RoomView, after: RoomView): Moment[] {
     }
   });
   if (!playing) {
-    if (before.phase !== 'over') moments.push({ kind: 'over', won: after.winner === me.team, team: after.winner! });
-  } else if (after.turn !== before.turn) moments.push({ kind: 'turn', team: after.turn, mine: after.turn === me.team });
+    if (before.phase !== 'over') moments.push({ kind: 'over', won: watching || after.winner === me?.team, team: after.winner! });
+  } else if (after.turn !== before.turn) moments.push({ kind: 'turn', team: after.turn, mine: after.turn === me?.team });
   // After a gap, such as a locked phone, only the latest news is worth replaying.
   return moments.slice(-3);
 }
 
 /** Watches the game and queues its big moments. `onDone` runs as each one finishes. */
-export function useMoments(room: RoomView | null, onDone: (moment: Moment) => void) {
+export function useMoments(room: RoomView | null, onDone: (moment: Moment) => void, watching = false) {
   const [queue, setQueue] = useState<Moment[]>([]);
   const before = useRef<RoomView | null>(null);
   const done = useRef(onDone);
@@ -68,9 +71,9 @@ export function useMoments(room: RoomView | null, onDone: (moment: Moment) => vo
     before.current = room;
     if (!previous || previous.version === room.version) return;
     if (room.phase === 'lobby') return setQueue([]);
-    const next = momentsBetween(previous, room);
+    const next = momentsBetween(previous, room, watching);
     if (next.length) setQueue((now) => (next[0].kind === 'deal' ? next : [...now, ...next]));
-  }, [room]);
+  }, [room, watching]);
 
   const current = queue[0] || null;
   const finish = useCallback((moment: Moment) => {
@@ -92,14 +95,22 @@ const teamColor = (team: Team) => `--team-${team}`;
 const middle = () => [window.innerWidth / 2, window.innerHeight / 2] as const;
 
 /** Draws the current moment. The status panel says the same things in words, so this is hidden from screen readers. */
-export function Show({ moment, skip }: { moment: Moment | null; skip: (moment: Moment) => void }) {
+export function Show({ moment, skip, big = false }: { moment: Moment | null; skip: (moment: Moment) => void; big?: boolean }) {
   if (!moment || moment.kind === 'over') return null;
   // In the body, so nothing on the page can clip it or shift it.
-  return createPortal(<Stage moment={moment} skip={skip} />, document.body);
+  return createPortal(<Stage moment={moment} skip={skip} big={big} />, document.body);
 }
 
-function Stage({ moment, skip }: { moment: Exclude<Moment, { kind: 'over' }>; skip: (moment: Moment) => void }) {
-  const team = styles[moment.team];
+function Stage({
+  moment,
+  skip,
+  big,
+}: {
+  moment: Exclude<Moment, { kind: 'over' }>;
+  skip: (moment: Moment) => void;
+  big: boolean;
+}) {
+  const team = `${styles[moment.team]} ${big ? styles.big : ''}`;
   if (moment.kind === 'deal')
     return (
       <div className={`${styles.stage} ${styles.solid} ${team}`} onClick={() => skip(moment)} aria-hidden="true">
@@ -114,7 +125,7 @@ function Stage({ moment, skip }: { moment: Exclude<Moment, { kind: 'over' }>; sk
     );
   if (moment.kind === 'answer')
     return (
-      <div className={styles.stage} aria-hidden="true">
+      <div className={`${styles.stage} ${big ? styles.big : ''}`} aria-hidden="true">
         <Answer moment={moment} />
       </div>
     );
@@ -129,7 +140,7 @@ function Stage({ moment, skip }: { moment: Exclude<Moment, { kind: 'over' }>; sk
 
 const ROLL_STEPS = 16;
 
-/** Runs through the faces, slowing down, and stops on the team's own person. */
+/** Runs through the faces, slowing down, and stops on the team's own person. On a TV it stops on a question mark. */
 function Deal({ moment }: { moment: Extract<Moment, { kind: 'deal' }> }) {
   const [step, setStep] = useState(0);
   const landed = step >= ROLL_STEPS;
@@ -147,16 +158,16 @@ function Deal({ moment }: { moment: Extract<Moment, { kind: 'deal' }> }) {
     return () => clearTimeout(timer);
   }, [step, landed, team]);
 
-  const others = people.filter((p) => p.id !== person.id);
+  const others = people.filter((p) => p.id !== person?.id);
   const shown = landed ? person : others[step % others.length];
   return (
     <>
-      <p className={styles.kicker}>Your team&apos;s secret person is</p>
+      <p className={styles.kicker}>{person ? <>Your team&apos;s secret person is</> : 'Dealing the secret people'}</p>
       <div className={`${styles.bigCard} ${landed ? styles.landed : styles.rolling}`}>
-        <Face key={shown.id} person={shown} />
-        <strong>{landed ? person.name : '???'}</strong>
+        {shown ? <Face key={shown.id} person={shown} /> : <span className={styles.mystery}>?</span>}
+        <strong>{landed && person ? person.name : '???'}</strong>
       </div>
-      <p className={`${styles.kicker} ${landed ? '' : styles.unseen}`}>Keep it quiet!</p>
+      <p className={`${styles.kicker} ${landed ? '' : styles.unseen}`}>{person ? 'Keep it quiet!' : 'Check your phones!'}</p>
     </>
   );
 }

@@ -8,6 +8,7 @@ import styles from '../games.module.scss';
 import { ApiError, api, sendJson, showError } from './api';
 import { burst, dealCards, slumpCards, tellDots, waveCards } from './effects';
 import Face from './face';
+import { Dots, LogText, TEAMS, TEAM_NAMES } from './parts';
 import { Moment, Show, celebrate, useMoments } from './show';
 
 // Cloudflare's free plan has a daily request limit, so check less often when nothing is
@@ -15,8 +16,6 @@ import { Moment, Show, celebrate, useMoments } from './show';
 const POLL_MS = 1500;
 const IDLE_POLL_MS = 5000;
 const IDLE_AFTER_MS = 3 * 60 * 1000;
-const TEAM_NAMES: Record<Team, string> = { blue: 'Blue team', red: 'Red team' };
-const TEAMS: Team[] = ['blue', 'red'];
 
 type Act = (action: Record<string, unknown>) => Promise<boolean>;
 
@@ -302,6 +301,9 @@ function Lobby({ room, act, busy }: { room: RoomView; act: Act; busy: boolean })
         </button>
         {!ready && <span className={styles.hint}>Both teams need at least one player.</span>}
       </div>
+      <p className={styles.hint}>
+        Got a TV? Open <strong>{window.location.host.replace(/^www\./, '')}/tv</strong> on it to show the game to the room.
+      </p>
     </div>
   );
 }
@@ -460,14 +462,6 @@ function Score({ label, team, left, total }: { label: string; team: Team; left: 
   );
 }
 
-const Dots = () => (
-  <span className={styles.dots} aria-hidden="true">
-    <i />
-    <i />
-    <i />
-  </span>
-);
-
 function Turn({ room, act, busy, onGuess }: { room: RoomView; act: Act; busy: boolean; onGuess: () => void }) {
   const [text, setText] = useState('');
   const me = room.me!;
@@ -568,21 +562,6 @@ function Previous({ entry }: { entry: LogEntry }) {
     <p>
       <LogText entry={entry} />
     </p>
-  );
-}
-
-function LogText({ entry }: { entry: LogEntry }) {
-  if (entry.kind === 'guess')
-    return (
-      <>
-        {entry.by} guessed {entry.personName}: <strong>{entry.correct ? 'right!' : 'wrong'}</strong>
-      </>
-    );
-  return (
-    <>
-      {entry.by}: {entry.text || 'asked out loud'}{' '}
-      <strong>{entry.answer ? (entry.answer === 'yes' ? 'Yes' : 'No') : '...'}</strong>
-    </>
   );
 }
 

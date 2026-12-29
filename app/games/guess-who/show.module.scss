@@ -347,6 +347,65 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   }
 }
 
+// Stands in for the face on a TV, which is never told who was dealt.
+.mystery {
+  display: block;
+  background: var(--face);
+  color: var(--team);
+  font-family: $display-font;
+  font-size: 22vh;
+  font-weight: 900;
+  line-height: 34vh;
+}
+
+// Sizes for reading from across the room.
+.big {
+  gap: 3vh;
+
+  .kicker {
+    font-size: 5vh;
+  }
+
+  .bigCard {
+    width: 36vh;
+    padding: 1vh 1vh 0;
+
+    > span {
+      height: 34vh;
+    }
+
+    strong {
+      padding: 1.4vh 0 1.8vh;
+      font-size: 4.4vh;
+    }
+  }
+
+  .verdict {
+    font-size: 17vh;
+  }
+
+  .stamp {
+    max-width: 80vw;
+    padding: 3vh 7vh 4vh;
+
+    span {
+      font-size: 4.4vh;
+    }
+
+    strong {
+      font-size: 24vh;
+    }
+  }
+
+  .banner {
+    padding: 3vh 0;
+
+    span {
+      font-size: 15vh;
+    }
+  }
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
