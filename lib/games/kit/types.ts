@@ -11,7 +11,7 @@ export type Phase = 'lobby' | 'playing' | 'over' | 'ended';
  * One person in a game. Several people can share a device, and each is their own player.
  * `person` is the family member they picked when joining, or null for a guest who typed a name.
  */
-export type KitPlayer = { id: string; name: string; online: boolean; person: Person | null };
+export type KitPlayer = { id: string; name: string; online: boolean; person?: Person | null };
 
 /** Handed to every rule function. */
 export type Ctx<Settings = any> = {

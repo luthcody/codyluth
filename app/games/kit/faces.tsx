@@ -49,7 +49,7 @@ export function Leaderboard({ kind, most = 5, title = 'Leaderboard' }: { kind: s
               {row.wins} {row.wins === 1 ? 'win' : 'wins'}
             </em>
             <small>
-              {row.points} pts in {row.games}
+              {row.points} {row.points === 1 ? 'pt' : 'pts'} in {row.games}
             </small>
           </li>
         ))}
