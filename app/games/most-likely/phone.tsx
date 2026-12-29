@@ -33,9 +33,10 @@ export default function Phone(props: Props) {
   }, [host]);
 
   // Each question starts at the top, where the question is.
+  const over = view.phase === 'awards';
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [view.round, view.phase === 'awards']);
+  }, [view.round, over]);
 
   const screen = { ...props, now, layer };
   return (

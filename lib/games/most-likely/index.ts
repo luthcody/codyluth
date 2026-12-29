@@ -4,9 +4,9 @@
 // One promise runs through all of it: nobody's vote leaves the server before the reveal,
 // and nothing the game master can do sees or changes a vote.
 
-import { GameError } from '../kit/engine';
+import { GameError } from '../kit/store';
 import { Ctx, GameDefinition } from '../kit/types';
-import { Person } from '../types';
+import { Person, UNNAMED } from '../types';
 import { PROMPTS, cleanPrompt } from './prompts';
 import {
   Award,
@@ -62,13 +62,15 @@ function dealLineup(people: Person[], chosen: string[]) {
 
 function start(ctx: GameCtx): State {
   const settings = cleanSettings(ctx.settings);
-  if (ctx.people.length < MIN_LINEUP) throw new GameError(`Add at least ${MIN_LINEUP} family photos first.`);
+  // Someone whose photo hasn't been given a name yet can't be voted for.
+  const people = ctx.people.filter((p) => p.name && p.name !== UNNAMED);
+  if (people.length < MIN_LINEUP) throw new GameError(`Add at least ${MIN_LINEUP} family photos with names first.`);
   const state: State = {
     phase: 'ask',
     rounds: settings.rounds,
     seconds: settings.seconds,
     showVoters: settings.showVoters,
-    lineup: dealLineup(ctx.people, settings.lineup),
+    lineup: dealLineup(people, settings.lineup),
     deck: shuffle(PROMPTS)
       .slice(0, settings.rounds + SPARES)
       .map((text) => ({ text, by: null })),
@@ -305,7 +307,17 @@ function view(state: State, viewers: string[], ctx: GameCtx): View {
   };
 }
 
-const mostLikely: GameDefinition<State, View, Settings> = {
+/**
+ * For the family leaderboard: a point each time someone voted with the room, and a win for
+ * whoever did that most. Being voted for scores nothing, so nobody can be voted to the top.
+ */
+function results(state: State, ctx: GameCtx) {
+  const scores = countBy(state.history, (r) => r.agreed);
+  const most = Math.max(0, ...Object.values(scores));
+  return ctx.players.map((p) => ({ playerId: p.id, points: scores[p.id] || 0, won: most > 0 && scores[p.id] === most }));
+}
+
+const rules = {
   kind: 'most-likely',
   minPlayers: 2,
   maxPlayers: 40,
@@ -313,12 +325,15 @@ const mostLikely: GameDefinition<State, View, Settings> = {
   cleanSettings,
   start,
   act,
-  due: (state) => state.deadline,
+  due: (state: State) => state.deadline,
   tick,
   master,
   playersChanged,
-  isOver: (state) => state.phase === 'awards',
+  isOver: (state: State) => state.phase === 'awards',
+  results,
   view,
 };
+
+const mostLikely: GameDefinition<State, View, Settings> = rules;
 
 export default mostLikely;

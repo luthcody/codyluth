@@ -5,6 +5,21 @@ import dynamic from 'next/dynamic';
 import { GameEntry } from './kit/types';
 
 const entries: GameEntry[] = [
+  {
+    kind: 'most-likely',
+    name: "Who's Most Likely To",
+    blurb: 'The TV asks, everyone votes in secret, and somebody gets crowned.',
+    accent: '#ffcf3d',
+    Phone: dynamic(() => import('./most-likely/phone')),
+    Tv: dynamic(() => import('./most-likely/tv')),
+    Settings: dynamic(() => import('./most-likely/settings')),
+    Art: dynamic(() => import('./most-likely/art')),
+    masterActions: [
+      { type: 'count', label: 'Count the votes now' },
+      { type: 'next', label: 'Next question' },
+      { type: 'skip', label: 'Skip this question' },
+    ],
+  },
   // An example to copy. The server only offers it when GAMES_DEMO is set, so it never shows on the real site.
   {
     kind: 'demo',

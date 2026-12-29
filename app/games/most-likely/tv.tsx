@@ -27,7 +27,7 @@ const questionSize = (text: string, half: boolean) => {
 export default function Tv(props: Props) {
   const { view, room, size } = props;
   const now = useGameNow(room, 150);
-  const { host, layer } = useLayer<HTMLDivElement>(() => (host.current?.clientWidth || 1000) / 100);
+  const { host, layer } = useLayer<HTMLDivElement>(() => (host.current?.offsetWidth || 1000) / 100);
   const screen = { ...props, now, layer };
 
   return (
@@ -61,7 +61,7 @@ function rowStyle(count: number, half: boolean, counting = false) {
   const lines = half && count > 5 ? 2 : 1;
   const per = Math.ceil(count / lines);
   const face = half
-    ? Math.min(90 / per - 3, counting ? 52 / lines - 12 : 38 / lines - 5)
+    ? Math.min(90 / per - 3, counting ? 50 / lines - 12 : 36 / lines - 5)
     : Math.min(counting ? 6.4 : 8, 92 / per - 1.4);
   return { '--per': per, '--face': face } as React.CSSProperties;
 }

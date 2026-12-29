@@ -48,7 +48,7 @@ export function createLayer(host: HTMLElement, unit: () => number = () => 10) {
     canvas.setAttribute('aria-hidden', 'true');
     canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:40';
     const ratio = Math.min(2, window.devicePixelRatio || 1);
-    const { width, height } = host.getBoundingClientRect();
+    const { width, height } = size();
     canvas.width = width * ratio;
     canvas.height = height * ratio;
     host.append(canvas);
@@ -99,11 +99,16 @@ export function createLayer(host: HTMLElement, unit: () => number = () => 10) {
     frame = requestAnimationFrame(draw);
   }
 
+  /** The layer's size as it was laid out. On a TV showing several games the box is drawn smaller than that. */
+  const size = () => ({ width: host.offsetWidth, height: host.offsetHeight });
+  const shrink = () => host.getBoundingClientRect().width / (host.offsetWidth || 1) || 1;
+
   /** Where the middle of an element is, measured from the layer's corner. */
   function centre(element: Element) {
     const box = element.getBoundingClientRect();
     const home = host.getBoundingClientRect();
-    return { x: box.left - home.left + box.width / 2, y: box.top - home.top + box.height / 2, size: box.width };
+    const by = shrink();
+    return { x: (box.left - home.left + box.width / 2) / by, y: (box.top - home.top + box.height / 2) / by, size: box.width / by };
   }
 
   return {
@@ -139,7 +144,7 @@ export function createLayer(host: HTMLElement, unit: () => number = () => 10) {
     /** Ballot slips and dots thrown up from both bottom corners. */
     confetti(names: string[], count = 70) {
       const colors = names.map(color);
-      const { width, height } = host.getBoundingClientRect();
+      const { width, height } = size();
       const u = unit();
       const force = Math.min(1500, height * 1.9);
       add(
