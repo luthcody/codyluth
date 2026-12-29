@@ -16,7 +16,7 @@ import {
 } from './game';
 
 /** Family Fibs, as the shared games base sees it. The rules themselves are in game.ts. */
-const fibs: GameDefinition<FibsState, FibsView, FibsSettings> & { results: typeof fibsResults } = {
+const fibs: GameDefinition<FibsState, FibsView, FibsSettings> = {
   kind: 'fibs',
   minPlayers: MIN_PLAYERS,
   defaultSettings: { rounds: null },
