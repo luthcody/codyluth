@@ -35,6 +35,25 @@ export class CartoonError extends Error {
 
 export const cartoonsReady = hasKey;
 
+// Screens keep each version of a picture for a week, so anything that changed since then is worth mentioning.
+const CHANGES_MS = 8 * 24 * 60 * 60 * 1000;
+// How long a new photo counts as being drawn while it waits its turn.
+const QUEUE_MS = 10 * 60 * 1000;
+
+/** The pictures that changed lately: their version, and whether a cartoon is on its way. */
+export async function listChanges(): Promise<[id: string, version: number, drawing: boolean][]> {
+  const now = Date.now();
+  const { results } = await db()
+    .prepare('SELECT id, version, cartoon, cartoon_at FROM people WHERE cartoon_at > ?')
+    .bind(now - CHANGES_MS)
+    .all<{ id: string; version: number; cartoon: string; cartoon_at: number }>();
+  const ready = cartoonsReady();
+  return results.map(({ id, version, cartoon, cartoon_at }) => {
+    const patience = cartoon === 'working' ? CARTOON_TIMEOUT_MS : cartoon === 'waiting' && ready ? QUEUE_MS : 0;
+    return [id, version, now - cartoon_at < patience];
+  });
+}
+
 const fromHex = (hex: string) => new Blob([Buffer.from(hex, 'hex')], { type: 'image/jpeg' });
 
 async function problemFrom(response: Response) {
@@ -126,7 +145,9 @@ export async function drawCartoon(id: string) {
     const known = error instanceof CartoonError;
     if (!known) console.error('Drawing a cartoon failed:', error);
     const status = known && error.status !== 422 ? 'waiting' : 'failed';
-    await db().prepare(`UPDATE people SET cartoon = ? ${mine}`).bind(status, id, now).run();
+    // If drawing has stopped for now, it no longer counts as being in the queue.
+    const since = known && error.status === 503 ? now - QUEUE_MS : now;
+    await db().prepare(`UPDATE people SET cartoon = ?, cartoon_at = ? ${mine}`).bind(status, since, id, now).run();
     throw known ? error : new CartoonError("That cartoon didn't work. Try again.", 422);
   }
   return findPerson(id);
@@ -136,11 +157,11 @@ export async function drawCartoon(id: string) {
 export async function keepPhoto(id: string) {
   await db()
     .prepare(
-      `UPDATE people SET cartoon = 'off', version = version + 1,
+      `UPDATE people SET cartoon = 'off', cartoon_at = ?, version = version + 1,
          photo = COALESCE((SELECT photo FROM person_originals WHERE person_id = people.id), photo)
        WHERE id = ?`
     )
-    .bind(id)
+    .bind(Date.now(), id)
     .run();
   return findPerson(id);
 }

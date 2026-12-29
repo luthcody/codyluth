@@ -133,35 +133,6 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   overflow: hidden;
 }
 
-// While it's being drawn, the photo breaks into the site's dots under a passing light.
-.working {
-  img {
-    filter: grayscale(1) contrast(1.4);
-    transition: filter 0.6s;
-  }
-
-  &::before,
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    pointer-events: none;
-  }
-
-  &::before {
-    background: radial-gradient(circle, $accent 32%, transparent 36%) 0 0 / 9px 9px;
-    opacity: 0.55;
-    animation: drift 1.6s linear infinite;
-  }
-
-  &::after {
-    background: linear-gradient(100deg, transparent 35%, $accent 50%, transparent 65%);
-    opacity: 0.6;
-    animation: sweep 1.7s ease-in-out infinite;
-  }
-}
-
 .badge {
   position: absolute;
   left: 6px;
@@ -195,21 +166,6 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   to {
     opacity: 0.35;
     transform: scale(0.7);
-  }
-}
-
-@keyframes drift {
-  to {
-    background-position: 9px 9px;
-  }
-}
-
-@keyframes sweep {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(100%);
   }
 }
 
