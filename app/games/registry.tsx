@@ -6,6 +6,21 @@ import { GameEntry } from './kit/types';
 
 const entries: GameEntry[] = [
   {
+    kind: 'most-likely',
+    name: "Who's Most Likely To",
+    blurb: 'The TV asks, everyone votes in secret, and somebody gets crowned.',
+    accent: '#ffcf3d',
+    Phone: dynamic(() => import('./most-likely/phone')),
+    Tv: dynamic(() => import('./most-likely/tv')),
+    Settings: dynamic(() => import('./most-likely/settings')),
+    Art: dynamic(() => import('./most-likely/art')),
+    masterActions: [
+      { type: 'count', label: 'Count the votes now' },
+      { type: 'next', label: 'Next question' },
+      { type: 'skip', label: 'Skip this question' },
+    ],
+  },
+  {
     kind: 'sketch',
     name: 'Sketch and Guess',
     blurb: 'One of you draws with dots on a phone. Your team races to guess before the other team steals it.',
