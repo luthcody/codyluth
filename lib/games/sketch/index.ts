@@ -343,7 +343,26 @@ function view(state: State, viewers: string[]): View {
   };
 }
 
-const sketch: GameDefinition<State, View, Settings> = {
+/**
+ * For the family leaderboard, once the game is over. Everyone on the winning team won.
+ * Points go to whoever guessed or stole each word, and to the artist when their own team got it.
+ */
+function results(state: State, ctx: C) {
+  const { blue, red } = state.scores;
+  const winner = blue === red ? null : blue > red ? 'blue' : 'red';
+  return ctx.players.map((player) => ({
+    playerId: player.id,
+    points: state.history.reduce(
+      (sum, round) => sum + (round.by === player.id || (round.outcome === 'guessed' && round.drawer === player.id) ? round.points : 0),
+      0,
+    ),
+    won: winner !== null && state.teams[player.id] === winner,
+  }));
+}
+
+type Result = { playerId: string; points: number; won: boolean };
+
+const sketch: GameDefinition<State, View, Settings> & { results(state: State, ctx: C): Result[] } = {
   kind: 'sketch',
   minPlayers: 4,
   maxPlayers: 24,
@@ -356,6 +375,7 @@ const sketch: GameDefinition<State, View, Settings> = {
   master,
   playersChanged,
   isOver: (state) => state.phase === 'done',
+  results,
   view,
 };
 

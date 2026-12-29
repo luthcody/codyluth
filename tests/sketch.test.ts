@@ -130,6 +130,17 @@ test('the game runs to the end by itself and the pencil goes round', () => {
   assert.ok(PICK_MS > 0 && REVEAL_MS > 0);
 });
 
+test('the leaderboard credits the guesser, the artist and the winning team', () => {
+  const { state, word } = drawing();
+  sketch.act(state, 'p2', { type: 'guess', text: word }, at(31000));
+  const points = state.result!.points;
+  state.phase = 'done';
+  const rows = sketch.results(state, at(40000));
+  assert.deepEqual(rows.find((row) => row.playerId === 'p1'), { playerId: 'p1', points, won: true });
+  assert.deepEqual(rows.find((row) => row.playerId === 'p2'), { playerId: 'p2', points, won: true });
+  assert.deepEqual(rows.find((row) => row.playerId === 'p3'), { playerId: 'p3', points: 0, won: false });
+});
+
 test('the game master can move things on but never hands out points', () => {
   const { state } = drawing();
   sketch.master!(state, { type: 'skip' }, at(5000));
