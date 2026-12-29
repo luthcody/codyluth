@@ -20,7 +20,8 @@ export type LogEntry =
   | { kind: 'question'; team: Team; by: string; text: string; answer: 'yes' | 'no' | null }
   | { kind: 'guess'; team: Team; by: string; personName: string; correct: boolean };
 
-export type PlayerInfo = { id: string; name: string; team: Team };
+/** `person` is the family member the player picked, or null for a guest who typed a name. */
+export type PlayerInfo = { id: string; name: string; team: Team; person?: Person | null };
 
 /** A teammate's idea for one face: flip it down, or leave it (or put it back) up. */
 export type Suggestion = { by: string; personId: string; down: boolean };
@@ -36,7 +37,7 @@ export type RoomView = {
   wrongGuess: WrongGuessRule;
   turn: Team;
   winner: Team | null;
-  players: { id: string; name: string; team: Team; online: boolean }[];
+  players: { id: string; name: string; team: Team; online: boolean; person?: Person | null }[];
   /** Everyone playing on this device. People who share one are always on the same team. */
   mine: PlayerInfo[];
   /** Who this device plays as unless told otherwise: the captain when that's one of them, or the first to join. */

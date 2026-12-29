@@ -24,7 +24,7 @@ export async function GET(req: NextRequest, { params }: Context) {
 export async function POST(req: NextRequest, { params }: Context) {
   return respond(req, async () => {
     const action = await req.json().catch(() => null);
-    if (action?.type === 'join') return joinRoom(params.code, req.headers.get('x-player'), action.name, action.team);
+    if (action?.type === 'join') return joinRoom(params.code, req.headers.get('x-player'), action.name, action.team, action.personId);
     return act(params.code, req.headers.get('x-player'), action);
   });
 }

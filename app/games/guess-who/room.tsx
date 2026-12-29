@@ -15,6 +15,8 @@ import { Moment, Show, celebrate, useMoments } from './show';
 // happening, and not at all while the page is hidden.
 import { MasterPanel, Paused } from '../kit/master';
 import { JoinQr } from '../kit/qr';
+import { PlayerFace } from '../kit/faces';
+import { Who, WhoFace, joinBody, useWho, whoKey, whoName } from '../kit/who';
 import kit from '../kit/kit.module.scss';
 
 const POLL_MS = 1500;
@@ -218,9 +220,7 @@ function TeamLists({ room }: { room: RoomView }) {
               .filter((p) => p.team === team)
               .map((p) => (
                 <li key={p.id} className={p.online ? undefined : styles.away}>
-                  <span className={styles.avatar} aria-hidden="true">
-                    {Array.from(p.name)[0]}
-                  </span>
+                  <PlayerFace player={p} className={p.online ? undefined : styles.awayFace} />
                   <span>
                     {p.name}
                     {room.mine.some((mine) => mine.id === p.id) && (room.mine.length > 1 ? ' (this device)' : ' (you)')}
@@ -269,6 +269,7 @@ function Sharing({ room, act, busy }: { room: RoomView; act: Act; busy: boolean 
           ))}
         </ul>
       )}
+      <AddWaiting room={room} act={act} busy={busy} />
       <form
         className={styles.inline}
         onSubmit={async (event) => {
@@ -279,7 +280,7 @@ function Sharing({ room, act, busy }: { room: RoomView; act: Act; busy: boolean 
         <input
           className={styles.input}
           aria-label="Name of another player on this device"
-          placeholder="Their name"
+          placeholder="A guest's name"
           value={name}
           maxLength={20}
           autoComplete="off"
@@ -293,34 +294,60 @@ function Sharing({ room, act, busy }: { room: RoomView; act: Act; busy: boolean 
   );
 }
 
+/** The people of this phone who aren't in the game yet. */
+function useWaiting(room: RoomView) {
+  const [who] = useWho();
+  return (who || []).filter((one) =>
+    'person' in one ? !room.players.some((p) => p.person?.id === one.person.id) : !room.mine.some((p) => !p.person && p.name === one.guest),
+  );
+}
+
 function Join({ room, act, busy }: { room: RoomView; act: Act; busy: boolean }) {
-  const [name, setName] = useState('');
+  const waiting = useWaiting(room);
+  // Everyone on a phone plays on the same team: the first joins, and the rest are added beside them.
+  const join = async (team: Team) => {
+    const [first, ...rest] = waiting;
+    if (!first || !(await act({ type: 'join', team, ...joinBody(first) }))) return;
+    for (const one of rest) if (!(await act({ type: 'addPlayer', ...joinBody(one) }))) return;
+  };
   return (
     <div>
       <div className={styles.narrow}>
-        <label htmlFor="player-name">Your name</label>
-        <input
-          id="player-name"
-          className={styles.input}
-          value={name}
-          maxLength={20}
-          autoComplete="off"
-          onChange={(event) => setName(event.target.value)}
-        />
+        <p>{waiting.length > 1 ? 'Pick a team for everyone on this phone' : 'Pick your team'}</p>
+        <div className={kit.joinAs}>
+          {waiting.map((one) => (
+            <span key={whoKey(one)} className={kit.whoChip}>
+              <WhoFace who={one} />
+              {whoName(one)}
+            </span>
+          ))}
+        </div>
         <div className={styles.joinButtons}>
           {TEAMS.map((team) => (
-            <button
-              key={team}
-              className={`${styles.primary} ${styles[team]}`}
-              disabled={busy || !name.trim()}
-              onClick={() => act({ type: 'join', name, team })}
-            >
+            <button key={team} className={`${styles.primary} ${styles[team]}`} disabled={busy || !waiting.length} onClick={() => join(team)}>
               Join {TEAM_NAMES[team].toLowerCase()}
             </button>
           ))}
         </div>
+        {!waiting.length && <p className={styles.hint}>Everyone on this phone is already in this game on another device.</p>}
       </div>
       <TeamLists room={room} />
+    </div>
+  );
+}
+
+/** People of this phone who can be added to the game with one tap. */
+function AddWaiting({ room, act, busy }: { room: RoomView; act: Act; busy: boolean }) {
+  const waiting: Who[] = useWaiting(room);
+  if (!waiting.length) return null;
+  return (
+    <div className={kit.joinAs}>
+      {waiting.map((one) => (
+        <button key={whoKey(one)} className={styles.secondary} disabled={busy} onClick={() => act({ type: 'addPlayer', ...joinBody(one) })}>
+          <WhoFace who={one} />
+          Add {whoName(one)}
+        </button>
+      ))}
     </div>
   );
 }

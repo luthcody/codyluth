@@ -2,7 +2,7 @@
 // and calling the game's own rules at the right moments. See README.md here.
 
 import { randomHex } from '../cloudflare';
-import { cleanName, listPeople } from '../people';
+import { cleanName, getPerson, listPeople } from '../people';
 import { definitionOf } from '../registry';
 import { Person } from '../types';
 import {
@@ -19,11 +19,12 @@ import {
   seat,
   seenWithin,
 } from './store';
+import { Result, recordResults } from './scores';
 import { Ctx, GameDefinition, GameView, KitPlayer, Phase } from './types';
 
 export { GameError, listRunning, seat } from './store';
 
-type Player = { id: string; token: string; name: string };
+type Player = { id: string; token: string; name: string; person?: Person | null };
 
 type Room = {
   code: string;
@@ -54,7 +55,7 @@ function context(room: Room, seen: Seen, people: Person[] = []): Ctx {
   const online = seenWithin(seen, ONLINE_MS);
   return {
     now: gameNow(room),
-    players: room.players.map(({ id, name }): KitPlayer => ({ id, name, online: online(id) })),
+    players: room.players.map(({ id, name, person }): KitPlayer => ({ id, name, online: online(id), person: person ?? null })),
     settings: room.settings,
     people,
   };
@@ -74,18 +75,20 @@ export async function createGame(kind: string) {
   }));
 }
 
-/** Lets the game move on by itself once its deadline has passed. */
-function tick(room: Room, rules: GameDefinition, ctx: Ctx) {
-  if (room.phase !== 'playing' || room.clock.pausedAt !== null || !rules.tick) return false;
+/** Lets the game move on by itself once its deadline has passed. Returns the results if that finished it. */
+function tick(room: Room, rules: GameDefinition, ctx: Ctx): Result[] | null {
+  if (room.phase !== 'playing' || room.clock.pausedAt !== null || !rules.tick) return null;
   const due = rules.due?.(room.game);
-  if (due == null || due > ctx.now) return false;
+  if (due == null || due > ctx.now) return null;
   rules.tick(room.game, ctx);
-  finishIfOver(room, rules);
-  return true;
+  return finishIfOver(room, rules, ctx);
 }
 
-function finishIfOver(room: Room, rules: GameDefinition) {
-  if (room.phase === 'playing' && rules.isOver?.(room.game)) room.phase = 'over';
+/** Moves a game that has reached its end to "over", and returns how everyone did, for the leaderboard. */
+function finishIfOver(room: Room, rules: GameDefinition, ctx: Ctx): Result[] | null {
+  if (room.phase !== 'playing' || !rules.isOver?.(room.game)) return null;
+  room.phase = 'over';
+  return rules.results?.(room.game, ctx) ?? [];
 }
 
 export async function viewGame(code: string, token: string | null): Promise<GameView> {
@@ -96,7 +99,16 @@ export async function viewGame(code: string, token: string | null): Promise<Game
 
   const due = room.phase === 'playing' && room.clock.pausedAt === null && rules.tick ? rules.due?.(room.game) : null;
   if (due != null && due <= gameNow(room)) {
-    ({ room, version } = await changeRoom<Room>(room.code, null, (latest) => tick(latest, rules, context(latest, seen)), columns));
+    let results: Result[] | null = null;
+    ({ room, version } = await changeRoom<Room>(
+      room.code,
+      null,
+      (latest) => {
+        results = tick(latest, rules, context(latest, seen));
+      },
+      columns,
+    ));
+    if (results) await recordResults(room.kind, room.players, results);
   }
   return view(room, version, token, seen, rules);
 }
@@ -126,25 +138,31 @@ export async function actGame(code: string, givenToken: string | null, body: any
   // The first person to join on a device gives it its token. The device that made the game already has one.
   const token = givenToken || (body?.type === 'join' ? randomHex(24) : null);
   const people = body?.type === 'start' ? await listPeople() : [];
+  // Someone joining as themselves, rather than as a guest with a typed name.
+  const joiner = body?.type === 'join' && body.personId ? await getPerson(body.personId) : null;
+  if (body?.type === 'join' && body.personId && !joiner) throw new GameError("That person isn't in the family photos any more.", 404);
   const seen = await loadSeen(code);
   // Whoever sent this is here, even if their last check-in was a while ago.
   const sender = givenToken ? await seat(code, givenToken) : null;
   if (sender) await markSeen(code.toUpperCase(), sender.players, seen);
   let rules: GameDefinition | undefined;
+  let results: Result[] | null = null;
   const { room, version } = await changeRoom<Room>(
     code,
     null,
     (current) => {
       rules = rulesOf(current.kind);
-      apply(current, rules, token, body, context(current, seen, people), seen);
-      finishIfOver(current, rules);
+      const ctx = context(current, seen, people);
+      results = apply(current, rules, token, body, ctx, seen, joiner) || finishIfOver(current, rules, context(current, seen));
     },
     columns,
   );
+  if (results) await recordResults(room.kind, room.players, results);
   return { room: view(room, version, token, seen, rules!), token };
 }
 
-function apply(room: Room, rules: GameDefinition, token: string | null, body: any, ctx: Ctx, seen: Seen) {
+/** Returns the results if a deadline that had already passed finished the game. */
+function apply(room: Room, rules: GameDefinition, token: string | null, body: any, ctx: Ctx, seen: Seen, joiner: Person | null): Result[] | null | void {
   if (room.phase === 'ended') throw new GameError('This game has ended.');
   const mine = playersOn(room, token);
   const isMaster = !!token && token === room.master;
@@ -164,10 +182,11 @@ function apply(room: Room, rules: GameDefinition, token: string | null, body: an
   switch (body?.type) {
     // Also how someone without a phone is added to this one.
     case 'join': {
-      const name = cleanName(body.name, 20);
+      const name = joiner ? joiner.name : cleanName(body.name, 20);
       if (!name) throw new GameError('Type a name first.', 400);
+      if (joiner && room.players.some((p) => p.person?.id === joiner.id)) throw new GameError(`${joiner.name} is already in this game.`);
       if (room.players.length >= Math.min(MAX_PLAYERS, rules.maxPlayers ?? MAX_PLAYERS)) throw new GameError('This game is full.');
-      room.players.push({ id: randomHex(6), token: token!, name });
+      room.players.push({ id: randomHex(6), token: token!, name, person: joiner });
       playersChanged();
       return;
     }
@@ -199,7 +218,12 @@ function apply(room: Room, rules: GameDefinition, token: string | null, body: an
         throw new GameError(`This game needs at least ${rules.minPlayers} players.`);
       }
       room.clock = { behind: 0, pausedAt: null };
-      room.game = rules.start({ ...ctx, now: gameNow(room) });
+      // Pictures and names may have changed since people joined, such as a selfie becoming a cartoon.
+      for (const player of room.players) {
+        const latest = player.person && ctx.people.find((p) => p.id === player.person!.id);
+        if (latest) Object.assign(player, { person: latest, name: latest.name });
+      }
+      room.game = rules.start({ ...context(room, seen, ctx.people), now: gameNow(room) });
       room.phase = 'playing';
       return;
     }
@@ -240,8 +264,9 @@ function apply(room: Room, rules: GameDefinition, token: string | null, body: an
       requirePhase('playing');
       if (paused) throw new GameError('The game is paused.');
       if (!rules.master) throw new GameError('Unknown action.', 400);
-      tick(room, rules, ctx);
-      if (room.phase === 'playing') rules.master(room.game, body.action, ctx);
+      const ended = tick(room, rules, ctx);
+      if (ended) return ended;
+      rules.master(room.game, body.action, ctx);
       return;
 
     case 'act': {
@@ -249,9 +274,9 @@ function apply(room: Room, rules: GameDefinition, token: string | null, body: an
       if (paused) throw new GameError('The game is paused.');
       const me = body.as ? mine.find((p) => p.id === body.as) : mine[0];
       if (!me) throw new GameError(mine.length ? "That player isn't on this device." : 'Join the game first.', 403);
-      tick(room, rules, ctx);
       // The game may have just ended on its own deadline.
-      if ((room.phase as Phase) !== 'playing') return;
+      const ended = tick(room, rules, ctx);
+      if (ended) return ended;
       rules.act(room.game, me.id, body.action, ctx);
       return;
     }
