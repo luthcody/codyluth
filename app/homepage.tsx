@@ -2,7 +2,10 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import styles from './homepage.module.scss';
-import { Field, SHAPE_NAMES, createField } from './particle-field';
+import { Field, Palette, SHAPE_NAMES, createField } from './particle-field';
+
+// Keep these in step with the colours in static/variables.scss.
+const PALETTE: Palette = { ground: '#2b25f5', dot: '#fff6e5', warm: '#ffe14a', hot: '#ff5a36' };
 
 export default function Homepage() {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -13,7 +16,7 @@ export default function Homepage() {
   const [state, setState] = useState<'starting' | 'on' | 'off'>('starting');
 
   useEffect(() => {
-    const started = createField(canvas.current!, (index, byTap) => {
+    const started = createField(canvas.current!, PALETTE, (index, byTap) => {
       setShape(index);
       if (byTap) setTapped(true);
     });

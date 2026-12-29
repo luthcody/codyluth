@@ -11,6 +11,11 @@ type Shape = {
   tiltZ: (w: number, h: number) => number;
 };
 
+/** Colours as #rrggbb: the ground, most dots, and the two colours dots heat up to when they move. */
+export type Palette = { ground: string; dot: string; warm: string; hot: string };
+
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+
 export type Field = { goTo: (index: number) => void; destroy: () => void };
 
 const FONT = "Unbounded, 'Arial Black', Arial, sans-serif";
@@ -156,18 +161,18 @@ const VERTEX = `
 attribute vec2 aPos;
 attribute vec4 aLook; // size, tint, heat, alpha
 uniform vec2 uRes;
+uniform vec3 uDot;
+uniform vec3 uWarm;
+uniform vec3 uHot;
 varying vec3 vColor;
 varying float vAlpha;
 void main() {
   vec2 p = aPos / uRes * 2.0 - 1.0;
   gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
   gl_PointSize = aLook.x;
-  vec3 cream = vec3(1.0, 0.965, 0.898);
-  vec3 yellow = vec3(1.0, 0.882, 0.29);
-  vec3 coral = vec3(1.0, 0.353, 0.212);
-  vec3 base = aLook.y < 0.8 ? cream : (aLook.y < 0.92 ? yellow : coral);
-  vec3 c = mix(base, yellow, smoothstep(0.0, 0.5, aLook.z));
-  vColor = mix(c, coral, smoothstep(0.45, 1.0, aLook.z));
+  vec3 base = aLook.y < 0.8 ? uDot : (aLook.y < 0.92 ? uWarm : uHot);
+  vec3 c = mix(base, uWarm, smoothstep(0.0, 0.5, aLook.z));
+  vColor = mix(c, uHot, smoothstep(0.45, 1.0, aLook.z));
   vAlpha = aLook.w;
 }`;
 
@@ -182,7 +187,11 @@ void main() {
 }`;
 
 /** Starts the picture on a canvas. Returns null if this device can't draw it. */
-export function createField(canvas: HTMLCanvasElement, onShape: (index: number, byTap: boolean) => void): Field | null {
+export function createField(
+  canvas: HTMLCanvasElement,
+  palette: Palette,
+  onShape: (index: number, byTap: boolean) => void
+): Field | null {
   const gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'high-performance' });
   if (!gl) return null;
 
@@ -241,7 +250,10 @@ export function createField(canvas: HTMLCanvasElement, onShape: (index: number, 
   const uRes = gl.getUniformLocation(program, 'uRes');
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  gl.clearColor(0.169, 0.145, 0.961, 1); // the cobalt ground
+  gl.uniform3f(gl.getUniformLocation(program, 'uDot'), ...rgb(palette.dot));
+  gl.uniform3f(gl.getUniformLocation(program, 'uWarm'), ...rgb(palette.warm));
+  gl.uniform3f(gl.getUniformLocation(program, 'uHot'), ...rgb(palette.hot));
+  gl.clearColor(...rgb(palette.ground), 1);
 
   let shape = 0;
   let targets = new Float32Array(n * 3);
