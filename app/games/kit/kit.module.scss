@@ -576,3 +576,324 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
     transition: none !important;
   }
 }
+
+// ---- who's on this phone
+
+.who {
+  max-width: 720px;
+  animation: rise 0.5s $spring both;
+
+  label {
+    display: block;
+    margin: 16px 0 8px;
+  }
+}
+
+.whoTitle {
+  font-family: $display-font;
+  font-size: clamp(26px, 7vw, 44px) !important;
+  font-weight: 900;
+  line-height: 1.1 !important;
+}
+
+.faces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 10px;
+  margin: 18px 0;
+
+  button {
+    position: relative;
+    padding: 6px 6px 4px;
+    border: 3px solid transparent;
+    border-radius: 16px;
+    background: $panel;
+    color: $text;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.2;
+    animation: popIn 0.5s $spring backwards;
+    animation-delay: calc(var(--i) * 0.025s);
+    transition: transform 0.3s $spring, border-color 0.15s, background-color 0.15s;
+
+    > span:first-child {
+      display: block;
+      width: 100%;
+      aspect-ratio: 1;
+      margin-bottom: 4px;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    > span:last-child {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    &:active {
+      transform: scale(0.93);
+    }
+  }
+
+  .me {
+    border-color: $accent;
+    background: $panel-hover;
+    color: $strong;
+    transform: translateY(-4px) rotate(-2deg);
+
+    &::after {
+      content: '\2713';
+      position: absolute;
+      top: -9px;
+      right: -9px;
+      display: grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: $accent;
+      color: $on-accent;
+      font-size: 15px;
+      font-weight: 900;
+      animation: popIn 0.4s $spring;
+    }
+  }
+
+  .selfie {
+    border: 3px dashed $line;
+    background: none;
+    color: $strong;
+  }
+}
+
+.camera {
+  display: grid !important;
+  place-items: center;
+  background: $panel;
+
+  &::before {
+    content: '';
+    width: 46%;
+    height: 34%;
+    border: 4px solid $hot;
+    border-radius: 8px;
+    box-shadow: inset 0 0 0 5px $panel, inset 0 0 0 20px $hot;
+  }
+}
+
+.guestChip {
+  margin: 0 6px 6px 0;
+  padding: 6px 12px;
+  border: 2px solid $line;
+  border-radius: 999px;
+  background: none;
+  color: $strong;
+  font-weight: 700;
+}
+
+.guestForm {
+  max-width: 520px;
+  margin: 10px 0;
+}
+
+.whoDone {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+
+  button:first-child {
+    flex: 1 1 220px;
+    font-size: 19px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  }
+}
+
+.snap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 200px;
+  padding: 12px;
+  border: 3px dashed $line;
+  border-radius: 24px;
+  background: none;
+  color: $strong;
+  font-weight: 700;
+
+  > :first-child {
+    width: 170px;
+    height: 170px;
+    border-radius: 18px;
+    object-fit: cover;
+  }
+}
+
+.snapped {
+  border-style: solid;
+  border-color: $accent;
+
+  img {
+    animation: popIn 0.5s $spring;
+  }
+}
+
+.whoBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: -10px 0 26px;
+  font-size: 15px;
+  color: $muted;
+
+  button {
+    padding: 4px 0;
+    font-size: 15px;
+  }
+}
+
+.whoChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px 4px 4px;
+  border-radius: 999px;
+  background: $panel;
+  color: $strong;
+  font-size: 16px;
+  font-weight: 700;
+  animation: popIn 0.5s $spring backwards;
+}
+
+// A round picture of a player, sized by the font around it.
+.playerFace {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2.1em;
+  height: 2.1em;
+  border-radius: 50%;
+  background: var(--game, #{$accent});
+  color: $on-accent;
+  overflow: hidden;
+  vertical-align: middle;
+
+  // A guest's initial.
+  > i {
+    font-family: $display-font;
+    font-size: 0.95em;
+    font-style: normal;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
+  // The shared Face fills whatever holds it.
+  > span {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.joinAs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding-left: 8px;
+  }
+}
+
+// ---- leaderboard
+
+.board {
+  max-width: 520px;
+  margin-bottom: 26px;
+
+  ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+    padding: 6px 14px 6px 10px;
+    border-radius: 14px;
+    background: $panel;
+    animation: rise 0.5s $spring backwards;
+    animation-delay: calc(var(--i) * 0.06s);
+
+    &:first-child {
+      box-shadow: inset 0 0 0 2px var(--game, #{$accent});
+    }
+  }
+
+  b {
+    width: 1.2em;
+    font-family: $display-font;
+    color: $muted;
+    text-align: center;
+  }
+
+  li > span:nth-of-type(2) {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: $strong;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  em {
+    color: $strong;
+    font-family: $display-font;
+    font-size: 15px;
+    font-style: normal;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  small {
+    color: $muted;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+}
+
+.boardPick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+
+  button {
+    min-height: 40px;
+    padding: 6px 14px;
+    border: 2px solid $line;
+    border-radius: 999px;
+    background: none;
+    color: $text;
+    font-weight: 700;
+  }
+
+  .on {
+    border-color: $strong;
+    color: $strong;
+  }
+}

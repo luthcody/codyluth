@@ -11,16 +11,9 @@ import styles from './kit.module.scss';
 import { MasterPanel, Paused } from './master';
 import { JoinQr } from './qr';
 import { GameEntry } from './types';
+import { Leaderboard, PlayerFace } from './faces';
+import { Who, WhoFace, WhoGate, WhoPicker, joinBody, useWho, whoKey, whoName } from './who';
 import { Game, saveDeviceToken, useGame } from './use-game';
-
-const NAME_KEY = 'games:name';
-const savedName = () => {
-  try {
-    return localStorage.getItem(NAME_KEY) || '';
-  } catch {
-    return '';
-  }
-};
 
 /** The whole phone side of a game: getting in, the lobby, the game master, and the game's own screen in the middle. */
 export function GameShell({ code }: { code: string }) {
@@ -44,7 +37,9 @@ export function GameShell({ code }: { code: string }) {
 
   return (
     <div className={games.page}>
-      <FamilyGate signedOut={game.signedOut}>{content}</FamilyGate>
+      <FamilyGate signedOut={game.signedOut} onSignedIn={game.retry}>
+        <WhoGate>{content}</WhoGate>
+      </FamilyGate>
     </div>
   );
 }
@@ -156,21 +151,31 @@ function Room({ game, room, onExit }: { game: Game; room: GameView; onExit: () =
 
 function Lobby({ room, entry, game, mine }: { room: GameView; entry: GameEntry; game: Game; mine: KitPlayer[] }) {
   const { post, busy } = game;
-  const [name, setName] = useState(savedName);
+  const [who, setWho] = useWho();
+  const [adding, setAdding] = useState(false);
   const joined = mine.length > 0;
   const missing = room.minPlayers - room.players.length;
   const midGame = room.phase !== 'lobby';
 
-  const join = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!(await post({ type: 'join', name }))) return;
-    try {
-      if (!joined) localStorage.setItem(NAME_KEY, name.trim());
-    } catch {
-      // Private browsing: they'll type it again next time.
-    }
-    setName('');
+  // The people of this phone who aren't in the game yet.
+  const isIn = (one: Who) =>
+    'person' in one ? room.players.some((p) => p.person?.id === one.person.id) : mine.some((p) => !p.person && p.name === one.guest);
+  const waiting = (who || []).filter((one) => !isIn(one));
+
+  const join = async (people: Who[]) => {
+    for (const one of people) if (!(await post({ type: 'join', ...joinBody(one) }))) return;
   };
+
+  if (adding && who)
+    return (
+      <WhoPicker
+        who={who}
+        onDone={(next) => {
+          setWho(next);
+          setAdding(false);
+        }}
+      />
+    );
 
   return (
     <div className={styles.lobby}>
@@ -200,25 +205,29 @@ function Lobby({ room, entry, game, mine }: { room: GameView; entry: GameEntry; 
         </div>
       </div>
 
-      <form className={styles.join} onSubmit={join}>
-        <label htmlFor="player-name">
-          {joined ? 'Someone without a phone? Add them to this one' : midGame ? 'The game has started. Jump in with your name' : 'Your name'}
-        </label>
-        <div className={games.inline}>
-          <input
-            id="player-name"
-            className={games.input}
-            value={name}
-            maxLength={20}
-            autoComplete="off"
-            placeholder={joined ? 'Their name' : ''}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <button className={joined ? games.secondary : games.primary} disabled={busy || !name.trim()}>
-            {joined ? 'Add player' : 'Join'}
-          </button>
-        </div>
-      </form>
+      <div className={styles.join}>
+        {waiting.length > 0 && (
+          <>
+            <p>{midGame && !joined ? 'The game has started. Jump in:' : joined ? 'Also on this phone:' : 'Ready?'}</p>
+            <div className={styles.joinAs}>
+              {waiting.map((one) => (
+                <button key={whoKey(one)} className={waiting.length > 1 ? games.secondary : `${games.primary} ${games.ready}`} disabled={busy} onClick={() => join([one])}>
+                  <WhoFace who={one} />
+                  Join as {whoName(one)}
+                </button>
+              ))}
+              {waiting.length > 1 && (
+                <button className={`${games.primary} ${games.ready}`} disabled={busy} onClick={() => join(waiting)}>
+                  All {waiting.length} of us join
+                </button>
+              )}
+            </div>
+          </>
+        )}
+        <button className={games.textButton} onClick={() => setAdding(true)}>
+          {joined ? 'Someone without a phone? Add them to this one' : 'Not you? Change who is on this phone'}
+        </button>
+      </div>
 
       <section className={styles.players} aria-label="Players">
         <h2>
@@ -230,9 +239,7 @@ function Lobby({ room, entry, game, mine }: { room: GameView; entry: GameEntry; 
             const here = room.mine.includes(p.id);
             return (
               <li key={p.id} className={p.online || here ? undefined : styles.away} style={{ '--i': i } as React.CSSProperties}>
-                <span className={styles.avatar} aria-hidden="true">
-                  {Array.from(p.name)[0]}
-                </span>
+                <PlayerFace player={p} />
                 <span>
                   {p.name}
                   {here && (mine.length > 1 ? ' (this device)' : ' (you)')}
@@ -262,6 +269,7 @@ function Lobby({ room, entry, game, mine }: { room: GameView; entry: GameEntry; 
         ) : (
           joined && <p className={styles.waiting}>{room.masterName || 'The game master'} starts the game when everyone is in.</p>
         ))}
+      <Leaderboard kind={room.kind} />
       <p className={games.hint}>
         On a TV? Open <Link href="/tv">{typeof window === 'undefined' ? '' : window.location.host.replace(/^www\./, '')}/tv</Link> there to show every game that&apos;s running.
       </p>

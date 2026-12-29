@@ -1,5 +1,6 @@
 import React from 'react';
 import { GameView } from '../../lib/games/kit/types';
+import { PlayerFace } from '../games/kit/faces';
 import { JoinQr } from '../games/kit/qr';
 import { GameEntry, TvSize } from '../games/kit/types';
 import { useGame } from '../games/kit/use-game';
@@ -43,7 +44,8 @@ function Lobby({ room, entry }: { room: GameView; entry: GameEntry }) {
       <section>
         <ul className={styles.players}>
           {room.players.slice(0, MOST_SHOWN).map((p) => (
-            <li key={p.id} className={p.online ? undefined : styles.away}>
+            <li key={p.id} className={`${styles.faced} ${p.online ? '' : styles.away}`}>
+              <PlayerFace player={p} />
               {p.name}
             </li>
           ))}

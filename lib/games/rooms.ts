@@ -16,7 +16,8 @@ import {
   seenWithin,
   shuffle,
 } from './kit/store';
-import { cleanName, listPeople } from './people';
+import { cleanName, getPerson, listPeople } from './people';
+import { recordResults } from './kit/scores';
 import {
   BOARD_SIZE,
   LogEntry,
@@ -36,7 +37,7 @@ export { GameError };
 const KIND = 'guess-who';
 
 /** People who share a device have the same token. */
-type Player = { id: string; token: string; name: string; team: Team };
+type Player = { id: string; token: string; name: string; team: Team; person?: Person | null };
 
 type Room = {
   code: string;
@@ -183,13 +184,14 @@ async function view(room: Room, version: number, token: string | null): Promise<
     wrongGuess: room.wrongGuess,
     turn: room.turn,
     winner: room.winner,
-    players: room.players.map(({ id, name, team }) => ({
+    players: room.players.map(({ id, name, team, person }) => ({
       id,
       name,
       team,
+      person: person ?? null,
       online: now - (seen.get(id) || 0) < ONLINE_MS,
     })),
-    mine: mine.map(({ id, name, team }) => ({ id, name, team })),
+    mine: mine.map(({ id, name, team, person }) => ({ id, name, team, person: person ?? null })),
     me: me ? { id: me.id, name: me.name, team: me.team } : null,
     captains: room.captains,
     suggestions: myTurn ? room.suggestions : [],
@@ -231,18 +233,32 @@ function deal(room: Room, family: Person[], seen: Seen) {
   room.firstTurn = otherTeam(room.firstTurn); // take turns going first in rematches
 }
 
+/** The family member someone is joining as, when they picked themselves instead of typing a name. */
+async function personFor(personId: unknown) {
+  if (!personId) return null;
+  const person = await getPerson(personId);
+  if (!person) throw new GameError("That person isn't in the family photos any more.", 404);
+  return person;
+}
+
+function requireNew(room: Room, person: Person | null) {
+  if (person && room.players.some((p) => p.person?.id === person.id)) throw new GameError(`${person.name} is already in this game.`);
+}
+
 /**
  * Adds a player and returns the private token their device uses from then on.
  * The device that started the game already has one, and keeps it.
  */
-export async function joinRoom(code: string, token: string | null, rawName: unknown, team: unknown) {
-  const name = cleanName(rawName, 20);
+export async function joinRoom(code: string, token: string | null, rawName: unknown, team: unknown, personId?: unknown) {
+  const person = await personFor(personId);
+  const name = person ? person.name : cleanName(rawName, 20);
   if (!name) throw new GameError('Type your name first.', 400);
   if (!isTeam(team)) throw new GameError('Pick a team.', 400);
-  const player: Player = { id: randomHex(6), token: randomHex(24), name, team };
+  const player: Player = { id: randomHex(6), token: randomHex(24), name, team, person };
   const { room, version } = await changeRoom(code, (current) => {
     if (current.ended) throw new GameError('This game has ended.');
     if (current.players.length >= MAX_PLAYERS) throw new GameError('This game is full.');
+    requireNew(current, person);
     if (token && token === current.master && !playersOn(current, token).length) player.token = token;
     current.players.push(player);
   });
@@ -251,12 +267,23 @@ export async function joinRoom(code: string, token: string | null, rawName: unkn
 
 export async function act(code: string, token: string | null, action: any) {
   const family = action?.type === 'start' ? await listPeople() : [];
+  const person = action?.type === 'addPlayer' ? await personFor(action.personId) : null;
   const seen = await loadSeen(code);
-  const { room, version } = await changeRoom(code, (current) => applyAction(current, token, action, family, seen));
+  let finished = false;
+  const { room, version } = await changeRoom(code, (current) => {
+    const before = current.phase;
+    applyAction(current, token, action, family, seen, person);
+    finished = before !== 'over' && current.phase === 'over';
+  });
+  // For the leaderboard: everyone plays a game, and the winning team each get a win.
+  if (finished) {
+    const results = room.players.map((p) => ({ playerId: p.id, points: p.team === room.winner ? 1 : 0, won: p.team === room.winner }));
+    await recordResults(KIND, room.players, results);
+  }
   return { room: await view(room, version, token), token };
 }
 
-function applyAction(room: Room, token: string | null, action: any, family: Person[], seen: Seen) {
+function applyAction(room: Room, token: string | null, action: any, family: Person[], seen: Seen, person: Person | null) {
   if (room.ended) throw new GameError('This game has ended.');
   const mine = playersOn(room, token);
   const around = seenWithin(seen, SKIP_AFTER_MS);
@@ -362,10 +389,11 @@ function applyAction(room: Room, token: string | null, action: any, family: Pers
 
     // Someone without a phone joins on this one.
     case 'addPlayer': {
-      const name = cleanName(action.name, 20);
+      const name = person ? person.name : cleanName(action.name, 20);
       if (!name) throw new GameError('Type their name first.', 400);
       if (room.players.length >= MAX_PLAYERS) throw new GameError('This game is full.');
-      room.players.push({ id: randomHex(6), token: me.token, name, team: me.team });
+      requireNew(room, person);
+      room.players.push({ id: randomHex(6), token: me.token, name, team: me.team, person });
       break;
     }
 

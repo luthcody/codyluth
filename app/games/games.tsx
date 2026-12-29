@@ -6,7 +6,9 @@ import { useRouter } from 'next/navigation';
 import { MAX_RUNNING_GAMES, RunningGame } from '../../lib/games/kit/types';
 import styles from './games.module.scss';
 import { api, showError } from './guess-who/api';
+import { Leaderboard } from './kit/faces';
 import { FamilyGate } from './kit/gate';
+import { WhoBar, WhoGate } from './kit/who';
 import kit from './kit/kit.module.scss';
 import { createGame, roomPath } from './kit/use-game';
 import { cardOf, cards } from './registry';
@@ -19,7 +21,10 @@ export default function Games() {
     <div className={styles.page}>
       <h1 className={styles.title}>Games</h1>
       <FamilyGate>
-        <List />
+        <WhoGate>
+          <WhoBar />
+          <List />
+        </WhoGate>
       </FamilyGate>
     </div>
   );
@@ -31,6 +36,7 @@ function List() {
   const [kinds, setKinds] = useState<string[] | null>(null);
   const [starting, setStarting] = useState('');
   const [code, setCode] = useState('');
+  const [board, setBoard] = useState('guess-who');
 
   useEffect(() => {
     let stopped = false;
@@ -123,6 +129,21 @@ function List() {
               <em>{starting === card.kind ? 'Starting...' : 'New game'}</em>
             </button>
           ))}
+      </div>
+
+      <h2 className={kit.sub}>Leaderboards</h2>
+      <div className={kit.boardPick}>
+        {cards
+          .filter((card) => !kinds || kinds.includes(card.kind))
+          .map((card) => (
+            <button key={card.kind} className={board === card.kind ? kit.on : undefined} aria-pressed={board === card.kind} onClick={() => setBoard(card.kind)}>
+              {card.name}
+            </button>
+          ))}
+      </div>
+      <div style={accent(cardOf(board)?.accent)}>
+        <Leaderboard key={board} kind={board} most={10} title="" />
+        <p className={styles.hint}>Finish a game and the people who played show up here. Guests don&apos;t.</p>
       </div>
 
       <div className={kit.more}>
