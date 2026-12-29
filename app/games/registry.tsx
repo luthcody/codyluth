@@ -5,6 +5,17 @@ import dynamic from 'next/dynamic';
 import { GameEntry } from './kit/types';
 
 const entries: GameEntry[] = [
+  {
+    kind: 'fibs',
+    name: 'Family Fibs',
+    blurb: 'Everyone invents an answer about one of you. Spot the real one.',
+    accent: 'var(--hot)',
+    Phone: dynamic(() => import('./fibs/phone')),
+    Tv: dynamic(() => import('./fibs/tv')),
+    Settings: dynamic(() => import('./fibs/settings')),
+    Art: dynamic(() => import('./fibs/art')),
+    masterActions: [{ type: 'skip', label: 'Stop waiting and move on' }],
+  },
   // An example to copy. The server only offers it when GAMES_DEMO is set, so it never shows on the real site.
   {
     kind: 'demo',
