@@ -31,10 +31,11 @@ Games are built on a shared kit: see [`lib/games/kit/README.md`](lib/games/kit/R
 
 ### Family photos
 
-`/games/photos` is the one pool of people that every game uses. Photos can be added as files, by link, by dropping or by pasting.
+`/games/photos` is the one pool of people that every game uses. Photos can be added as files, by link, by dropping or by pasting, and are then cropped to one person. A group photo can be cut into several.
 
 - Set `OPENAI_API_KEY` as a **secret** on the Worker to have each new photo redrawn as a cartoon. Without it, games use the photos as they are, and those can be drawn once it's set.
 - The first two cartoons in the pool are sent along as the style to match. Spending is limited in `lib/games/openai.ts`: 50 drawings a day and $20 a month, plus $2 a month for text that games ask for with `askText`.
+- `<Face>` shows when someone's cartoon is being drawn, and changes to it when it's done, on every screen. The faces on a page share one small request for that (`app/games/guess-who/live-faces.ts`).
 - The original photo is kept in the same database, so a cartoon can be redrawn or undone.
 - `lib/games/links.ts` only fetches ordinary public web addresses, and checks every redirect.
 

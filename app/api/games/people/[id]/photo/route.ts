@@ -5,14 +5,15 @@ import { readPhoto } from '../../../../../../lib/games/people';
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireFamily(req);
   if (denied) return denied;
-  const photo = await readPhoto((await params).id);
-  if (!photo) return NextResponse.json({ error: 'Photo not found.' }, { status: 404 });
-  return new NextResponse(photo, {
+  const found = await readPhoto((await params).id);
+  if (!found) return NextResponse.json({ error: 'Photo not found.' }, { status: 404 });
+  return new NextResponse(found.photo, {
     headers: {
       'Content-Type': 'image/jpeg',
       'X-Content-Type-Options': 'nosniff',
-      // Without a version, the picture could be replaced by a cartoon at any time.
-      'Cache-Control': req.nextUrl.searchParams.has('v') ? 'private, max-age=604800, immutable' : 'private, max-age=60',
+      // A version's picture never changes. Asked for any other way, it could be replaced by a cartoon at any moment.
+      'Cache-Control':
+        req.nextUrl.searchParams.get('v') === String(found.version) ? 'private, max-age=604800, immutable' : 'private, no-cache',
     },
   });
 }

@@ -7,7 +7,9 @@ import games from '../games.module.scss';
 import { api, sendJson, showError } from '../guess-who/api';
 import { burst, waveCards } from '../guess-who/effects';
 import Face from '../guess-who/face';
+import { tellFaces } from '../guess-who/live-faces';
 import FamilyCode from '../guess-who/family-code';
+import { useCropper } from './cropper';
 import styles from './photos.module.scss';
 import { fetchLink, linksIn, nameFromFile, shrink } from './pictures';
 
@@ -114,12 +116,19 @@ function usePool() {
       .forEach((p) => draw(p.id));
   }, [pool, paused, turn, draw]);
 
+  useEffect(() => {
+    if (!pool) return;
+    const drawingNow = (p: PoolPerson) => p.cartoon === 'working' || (p.cartoon === 'waiting' && pool.cartoonsReady && !paused);
+    tellFaces(pool.people.map((p) => ({ id: p.id, version: p.version, drawing: drawingNow(p) })));
+  }, [pool, paused]);
+
   return { pool, paused, change, put, draw };
 }
 
 function Photos() {
   const { pool, paused, change, put, draw } = usePool();
   const [progress, setProgress] = useState('');
+  const [cropper, crop] = useCropper();
   const [editing, setEditing] = useState<string | null>(null);
   const [link, setLink] = useState('');
   const [alreadyCartoons, setAlreadyCartoons] = useState(false);
@@ -128,28 +137,51 @@ function Photos() {
   const board = useRef<HTMLDivElement>(null);
   const editor = useRef<HTMLDivElement>(null);
 
-  /** Adds pictures one after another. Returns how many worked. */
+  const upload = async (body: Blob, name: string) => {
+    const query = new URLSearchParams({ name, ...(alreadyCartoons && { cartoon: 'done' }) });
+    const { person } = await api(`/people?${query}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/jpeg' },
+      body,
+    });
+    // A refresh may have brought them in already.
+    change((people) => (people.some((p) => p.id === person.id) ? people : [...people, person]));
+  };
+
+  /** Has each picture cropped in turn, and adds them meanwhile. Returns how many people were added. */
   const add = async (pictures: { label: string; name: string; load: () => Promise<Blob> }[]) => {
     if (progress || !pictures.length) return 0;
     let added = 0;
+    let wholeFromNow = false;
+    let uploads = Promise.resolve();
     for (let i = 0; i < pictures.length; i++) {
       const { label, name, load } = pictures[i];
       setProgress(pictures.length > 1 ? `Adding ${i + 1} of ${pictures.length}...` : 'Adding...');
       try {
-        const body = await shrink(await load(), label);
-        const query = new URLSearchParams({ name, ...(alreadyCartoons && { cartoon: 'done' }) });
-        const { person } = await api(`/people?${query}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'image/jpeg' },
-          body,
-        });
-        // A refresh may have brought them in already.
-        change((people) => (people.some((p) => p.id === person.id) ? people : [...people, person]));
-        added++;
+        const picture = await load();
+        let people: Blob[];
+        if (wholeFromNow) people = [await shrink(picture, label)];
+        else {
+          const cropped = await crop(picture, { label, several: true, after: pictures.length - i - 1 });
+          if (!cropped) continue;
+          people = cropped.pictures;
+          wholeFromNow = cropped.restWhole;
+        }
+        for (const body of people) {
+          uploads = uploads
+            .then(() => upload(body, people.length > 1 ? '' : name)) // a file's name can't be everyone's
+            .then(() => {
+              added++;
+            })
+            .catch((error) => {
+              showError(error);
+            });
+        }
       } catch (error) {
         showError(error);
       }
     }
+    await uploads;
     setProgress('');
     if (added) waveCards(board.current);
     return added;
@@ -215,7 +247,8 @@ function Photos() {
 
   return (
     <div>
-      <p className={games.narrow}>One pool of faces for every game. Add as many people as you like, one person in each photo.</p>
+      {cropper}
+      <p className={games.narrow}>One pool of faces for every game. Add as many people as you like. If a photo has several people in it, you can cut each one out.</p>
 
       <section
         className={`${styles.adder} ${dragging ? styles.dragging : ''}`}
@@ -373,7 +406,7 @@ function Namer(props: {
         if (!(await props.onName(name))) setBusy(false);
       }}
     >
-      <Face key={`${id} ${props.person.version}`} person={props.person} />
+      <Face person={props.person} />
       <div>
         <h2>Who&apos;s this?</h2>
         <div className={games.inline}>
@@ -430,8 +463,8 @@ function Card({ person, selected, onPick }: { person: PoolPerson; selected: bool
       onAnimationEnd={() => setRevealed(false)}
       aria-label={`Edit ${person.name}${label ? ` (${label.toLowerCase()})` : ''}`}
     >
-      <span className={`${styles.picture} ${person.cartoon === 'working' ? styles.working : ''}`}>
-        <Face key={person.version} person={person} lazy />
+      <span className={styles.picture}>
+        <Face person={person} lazy />
         {label && <span className={`${styles.badge} ${person.cartoon === 'failed' ? styles.failed : ''}`}>{label}</span>}
       </span>
       <span className={games.name}>{person.name === UNNAMED ? 'Add a name' : person.name}</span>
@@ -475,8 +508,8 @@ function Editor(props: {
         props.onSave({ name, focus });
       }}
     >
-      <span className={`${styles.picture} ${person.cartoon === 'working' ? styles.working : ''}`}>
-        <Face key={person.version} person={{ ...person, focus }} />
+      <span className={styles.picture}>
+        <Face person={{ ...person, focus }} />
       </span>
       <div>
         <input

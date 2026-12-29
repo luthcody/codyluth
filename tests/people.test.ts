@@ -126,6 +126,46 @@ describe('cartoons', () => {
     expect(openAi).not.toHaveBeenCalled();
   });
 
+  it('tells every screen while a picture is being drawn, and when it has changed', async () => {
+    const id = await onePerson();
+    const changes = async () => (await (await call('/people/changes')).json()).people;
+    expect(await changes()).toEqual([[id, 1, true]]); // waiting its turn
+    let duringDrawing;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      duringDrawing = await changes();
+      return Response.json(drawing);
+    });
+    await draw(id);
+    expect(duringDrawing).toEqual([[id, 1, true]]);
+    expect(await changes()).toEqual([[id, 2, false]]);
+    await call(`/people/${id}/cartoon`, { method: 'DELETE' });
+    expect(await changes()).toEqual([[id, 3, false]]);
+    expect((await call('/people/changes', { cookie: null })).status).toBe(401);
+  });
+
+  it("doesn't say a photo is being drawn when drawing is off or has failed", async () => {
+    const id = await onePerson();
+    const drawingNow = async () => (await (await call('/people/changes')).json()).people[0][2];
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    answer({ error: { code: 'insufficient_quota' } }, 429);
+    await draw(id);
+    expect(await drawingNow()).toBe(false);
+    answer({ error: { code: 'moderation_blocked' } }, 400);
+    await draw(id);
+    expect(await drawingNow()).toBe(false);
+    delete env.OPENAI_API_KEY;
+    await addPeople(1);
+    expect((await (await call('/people/changes')).json()).people.map((p: any) => p[2])).toEqual([false, false]);
+  });
+
+  it('only lets a picture be stored for long under its current version', async () => {
+    const id = await onePerson();
+    const stored = async (query: string) => (await call(`/people/${id}/photo${query}`)).headers.get('cache-control');
+    expect(await stored('?v=1')).toContain('immutable');
+    expect(await stored('?v=2')).toContain('no-cache');
+    expect(await stored('')).toContain('no-cache');
+  });
+
   it('needs a key', async () => {
     const id = await onePerson();
     delete env.OPENAI_API_KEY;

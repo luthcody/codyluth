@@ -5,7 +5,8 @@ import { Person, PoolPerson } from '../../../lib/games/types';
 import games from '../games.module.scss';
 import { api, showError } from '../guess-who/api';
 import Face from '../guess-who/face';
-import { shrink } from '../photos/pictures';
+import { checkFaces } from '../guess-who/live-faces';
+import { useCropper } from '../photos/cropper';
 import styles from './kit.module.scss';
 
 /** Someone who uses this phone: a family member from the photos, or a guest with just a name. */
@@ -270,15 +271,17 @@ function Selfie({ cartoons, onAdded, onCancel }: { cartoons: boolean; onAdded: (
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const [cropper, crop] = useCropper();
 
   useEffect(() => () => URL.revokeObjectURL(preview), [preview]);
 
   const choose = async (file?: File) => {
     if (!file) return;
     try {
-      const small = await shrink(file, 'that photo');
-      setPhoto(small);
-      setPreview(URL.createObjectURL(small));
+      const cropped = await crop(file, { label: 'that photo' });
+      if (!cropped) return;
+      setPhoto(cropped.pictures[0]);
+      setPreview(URL.createObjectURL(cropped.pictures[0]));
     } catch (error) {
       showError(error);
     }
@@ -296,6 +299,7 @@ function Selfie({ cartoons, onAdded, onCancel }: { cartoons: boolean; onAdded: (
       });
       // The cartoon is drawn in the background. Nobody waits for it: the photo is used until it's ready.
       if (cartoons) fetch(`/api/games/people/${person.id}/cartoon`, { method: 'POST', keepalive: true }).catch(() => undefined);
+      checkFaces();
       onAdded(slim(person));
     } catch (error) {
       showError(error);
@@ -305,10 +309,22 @@ function Selfie({ cartoons, onAdded, onCancel }: { cartoons: boolean; onAdded: (
 
   return (
     <form className={styles.who} onSubmit={add}>
+      {cropper}
       <h2 className={styles.whoTitle}>Add yourself</h2>
       <p>Take a photo of your face. You&apos;ll join the family photos and show up in the games{cartoons ? ', as a cartoon once it has been drawn' : ''}.</p>
       {/* capture="user" opens the front camera on a phone, and a file picker on a computer. */}
-      <input ref={input} type="file" accept="image/*" capture="user" hidden onChange={(event) => choose(event.target.files?.[0])} />
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        capture="user"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = ''; // so the same photo can be picked again
+          choose(file);
+        }}
+      />
       <button type="button" className={`${styles.snap} ${preview ? styles.snapped : ''}`} onClick={() => input.current?.click()}>
         {preview ? (
           // eslint-disable-next-line @next/next/no-img-element -- a picture that only exists on this phone so far
