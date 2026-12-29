@@ -3,7 +3,12 @@
 import React from 'react';
 import styles from './sketch.module.scss';
 import { SettingsProps } from '../kit/types';
-import { SECOND_OPTIONS, Settings, TURN_OPTIONS } from '../../../lib/games/sketch/types';
+import { Mode, SECOND_OPTIONS, Settings, TURN_OPTIONS } from '../../../lib/games/sketch/types';
+
+const MODES: [Mode, string][] = [
+  ['teams', 'Two teams'],
+  ['solo', 'Everyone for themselves'],
+];
 
 const WORDS: [Settings['words'], string][] = [
   ['easy', 'Easy (little kids)'],
@@ -27,7 +32,9 @@ export default function SketchSettings({ settings, set }: SettingsProps<Settings
   );
   return (
     <div className={styles.options}>
-      {row('Drawings per team', TURN_OPTIONS.map((n) => [n, String(n)]), settings.turns, (turns) => set?.({ ...settings, turns }))}
+      {row('How to play', MODES, settings.mode, (mode) => set?.({ ...settings, mode }))}
+      <p className={styles.optionNote}>{settings.mode === 'solo' ? 'No teams: one draws, everyone else races to guess. Two or more can play.' : 'Blue against Red, and a missed drawing can be stolen. Needs four or more.'}</p>
+      {row(settings.mode === 'solo' ? 'Drawings each' : 'Drawings per team', TURN_OPTIONS.map((n) => [n, String(n)]), settings.turns, (turns) => set?.({ ...settings, turns }))}
       {row('Time to draw', SECOND_OPTIONS.map((n) => [n, `${n} s`]), settings.seconds, (seconds) => set?.({ ...settings, seconds }))}
       {row('Words', WORDS, settings.words, (words) => set?.({ ...settings, words }))}
     </div>

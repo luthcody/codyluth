@@ -1244,3 +1244,111 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
     transition: none !important;
   }
 }
+
+// ---- no teams: everyone's own points
+
+.optionNote {
+  margin: -4px 0 0;
+  font-size: 14px;
+  color: $muted;
+}
+
+.ladder {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    min-width: 0;
+    padding: 0.3em 0.7em;
+    border-radius: 0.8em;
+    background: $panel;
+    border: 2px solid transparent;
+    animation: sceneIn 0.4s ease-out both;
+    transition: border-color 0.4s, transform 0.4s $spring;
+  }
+
+  .mug {
+    margin-right: 0;
+    font-size: 0.9em;
+    flex: none;
+  }
+
+  span {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 700;
+    color: $strong;
+  }
+
+  em {
+    flex: none;
+    font-style: normal;
+    font-size: 0.7em;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--team);
+  }
+
+  b {
+    flex: none;
+    margin-left: auto;
+    font: 900 1.2em $display-font;
+    color: $strong;
+    animation: pop 0.5s $spring both;
+  }
+
+  .ahead b,
+  .won b {
+    color: var(--team);
+  }
+
+  .won {
+    transform: scale(1.03);
+  }
+}
+
+.ladderMore {
+  justify-content: center;
+  font-size: 0.8em;
+  color: $muted;
+  background: none !important;
+}
+
+.tv .ladder {
+  margin-top: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ladder li,
+  .ladder b {
+    animation: none;
+  }
+}
+
+// While a drawing is on, the TV has little room: the points become a row of chips.
+.tv:not([data-size='half'])[data-phase='draw'] .ladder,
+.tv:not([data-size='half'])[data-phase='reveal'] .ladder {
+  flex-flow: row wrap;
+  gap: calc(var(--u) * 0.5);
+  font-size: calc(var(--u) * 1.5);
+
+  li {
+    flex: 0 1 auto;
+    padding: 0.2em 0.6em;
+  }
+
+  b {
+    margin-left: 0.3em;
+  }
+}

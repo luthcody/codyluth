@@ -75,8 +75,34 @@ export function Feed({ guesses, names, teams, most, empty, players = [] }: { gue
   );
 }
 
-/** Both teams' points, with the team whose turn it is lit up. */
-export function Scores({ view, lead }: { view: View; lead?: boolean }) {
+/** With no teams: everyone's own points, highest first, with whoever is drawing marked. */
+function Ladder({ view, players, lead, most = 8 }: { view: View; players: KitPlayer[]; lead?: boolean; most?: number }) {
+  const ranked = players
+    .map((player, seat) => ({ player, seat, points: view.points[player.id] || 0 }))
+    .sort((a, b) => b.points - a.points || a.seat - b.seat);
+  const top = ranked[0]?.points || 0;
+  return (
+    <ol className={styles.ladder}>
+      {ranked.slice(0, most).map(({ player, points }, i) => (
+        <li
+          key={player.id}
+          className={`${view.drawer === player.id && view.phase !== 'done' ? styles.theirTurn : ''} ${lead ? (view.winners.includes(player.id) ? styles.won : '') : points > 0 && points === top ? styles.ahead : ''}`}
+          style={{ animationDelay: `${i * 50}ms` }}
+        >
+          <Mug player={player} />
+          <span>{player.name}</span>
+          {view.drawer === player.id && view.phase !== 'done' && <em>drawing</em>}
+          <b key={points}>{points}</b>
+        </li>
+      ))}
+      {ranked.length > most && <li className={styles.ladderMore}>and {ranked.length - most} more</li>}
+    </ol>
+  );
+}
+
+/** The points: both teams', with the team whose turn it is lit up, or everyone's own when there are no teams. */
+export function Scores({ view, lead, players = [], most }: { view: View; lead?: boolean; players?: KitPlayer[]; most?: number }) {
+  if (view.mode === 'solo') return <Ladder view={view} players={players} lead={lead} most={most} />;
   return (
     <div className={styles.scores}>
       {TEAMS.map((team) => (
@@ -90,11 +116,20 @@ export function Scores({ view, lead }: { view: View; lead?: boolean }) {
 }
 
 /** What happened at the end of a turn, in a sentence. */
-export function outcomeLine(round: Round) {
-  if (round.outcome === 'guessed') return `${round.byName} got it for ${TEAM_NAMES[round.team]}`;
+export function outcomeLine(round: Round, solo = false) {
+  if (round.outcome === 'guessed') return solo ? `${round.byName} got it` : `${round.byName} got it for ${TEAM_NAMES[round.team]}`;
   if (round.outcome === 'stolen') return `${round.byName} stole it for ${TEAM_NAMES[round.scorer!]}`;
   if (round.outcome === 'skipped') return 'This one was skipped';
   return 'Nobody got it';
+}
+
+/** Who won, in a sentence. */
+export function winnerLine(view: View, names: Names) {
+  if (view.mode !== 'solo') return view.winner === 'tie' ? "It's a tie!" : `${TEAM_NAMES[view.winner || 'blue']} wins!`;
+  if (!view.winners.length) return 'Nobody scored!';
+  if (view.winners.length === 1) return `${names(view.winners[0])} wins!`;
+  if (view.winners.length === 2) return `${names(view.winners[0])} and ${names(view.winners[1])} tie!`;
+  return "It's a tie!";
 }
 
 export const namesFrom = (players: { id: string; name: string }[]): Names => (id) => players.find((player) => player.id === id)?.name || 'Someone';

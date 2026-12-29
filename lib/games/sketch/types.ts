@@ -5,17 +5,24 @@ export const TEAMS: Team[] = ['blue', 'red'];
 export const otherTeam = (team: Team): Team => (team === 'blue' ? 'red' : 'blue');
 export const TEAM_NAMES: Record<Team, string> = { blue: 'Blue', red: 'Red' };
 
+/** teams: two teams and a steal. solo: no teams, one person draws and everyone else races. */
+export type Mode = 'teams' | 'solo';
+
 export type Settings = {
-  /** How many times each team draws. */
+  mode: Mode;
+  /** How many times each team draws, or each person when there are no teams. */
   turns: number;
   /** Seconds to draw and guess. */
   seconds: number;
   words: 'easy' | 'mixed' | 'hard';
 };
 
-export const TURN_OPTIONS = [2, 3, 4, 6];
+export const TURN_OPTIONS = [1, 2, 3, 4, 6];
+/** Teams need a drawer and a guesser each. Without teams, two people are enough. */
+export const TEAM_PLAYERS = 4;
+export const MAX_SOLO_TURNS = 30;
 export const SECOND_OPTIONS = [60, 90, 120];
-export const DEFAULT_SETTINGS: Settings = { turns: 3, seconds: 90, words: 'mixed' };
+export const DEFAULT_SETTINGS: Settings = { mode: 'teams', turns: 3, seconds: 90, words: 'mixed' };
 
 export type Choice = { word: string; stars: Stars };
 
@@ -40,9 +47,11 @@ export type Round = {
   /** Who got it, and their name in case they leave later. */
   by: string | null;
   byName: string | null;
-  /** Which team scored, and how much. */
+  /** Which team scored, and how much. With no teams, `points` went to whoever got it. */
   scorer: Team | null;
   points: number;
+  /** With no teams: what the artist earned for a drawing someone could read. */
+  drawerPoints: number;
 };
 
 /**
@@ -54,8 +63,11 @@ export type SketchPhase = 'teams' | 'pick' | 'draw' | 'steal' | 'reveal' | 'done
 
 /** Everything the server knows. Only view() decides what leaves it. */
 export type State = {
+  mode: Mode;
   phase: SketchPhase;
   teams: Record<string, Team>;
+  /** Each player's own points, when there are no teams. */
+  points: Record<string, number>;
   /** How many times each player has drawn, so the pencil goes round fairly. */
   drew: Record<string, number>;
   scores: Record<Team, number>;
@@ -88,9 +100,11 @@ export type State = {
 
 /** What one device may see. */
 export type View = {
+  mode: Mode;
   phase: SketchPhase;
   teams: Record<string, Team>;
   scores: Record<Team, number>;
+  points: Record<string, number>;
   n: number;
   total: number;
   turn: Team;
@@ -111,6 +125,8 @@ export type View = {
   result: Round | null;
   history: Round[];
   winner: Team | 'tie' | null;
+  /** With no teams: whoever has the most points at the end. More than one is a tie. */
+  winners: string[];
 };
 
 export const PICK_MS = 25 * 1000;
