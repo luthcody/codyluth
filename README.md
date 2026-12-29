@@ -2,7 +2,7 @@ This is a starter template for [Learn Next.js](https://nextjs.org/learn).
 
 ## Games
 
-`/games/guess-who` is a two-team Guess Who that uses family photos.
+`/games` is the family's games, behind the family code. `/games/guess-who` is a two-team Guess Who that uses family photos.
 
 - The site runs as a Cloudflare Worker. Photos and live games are stored in the `codyluth-games` D1 database (see `wrangler.toml`), never in this repo.
 - Set `GAMES_FAMILY_CODE` as a **secret** on the Worker (Settings → Variables and Secrets). It's the code family members type to get in; the game stays locked without it, and changing it signs everyone out.
@@ -15,7 +15,22 @@ How a turn goes:
 
 Instead of asking, the captain can name the secret person. That only counts once every teammate who is around agrees. People without a phone can be added to someone else's, on the same team.
 
-`/tv` shows the live game on a TV. It finds the newest game by itself, needs the family code once, and is never sent either team's secret person until the game is over.
+`/tv` shows the games in play on a TV: one fills the screen, two sit side by side, and three or four each take a quarter. It finds them by itself, needs the family code once, and is never sent anything secret, such as either Guess Who team's person, until a game is over. Its QR codes sign a phone in and take it straight into a game, with nothing to type.
+
+Whoever starts a game is its game master. They can pause it, help it along, take a player out or end it, but can't change who wins. At most four games run at once.
+
+### Adding a game
+
+Games are built on a shared kit: see [`lib/games/kit/README.md`](lib/games/kit/README.md). Put `GAMES_DEMO=1` in `.dev.vars` to try its example game.
+
+### Family photos
+
+`/games/photos` is the one pool of people that every game uses. Photos can be added as files, by link, by dropping or by pasting.
+
+- Set `OPENAI_API_KEY` as a **secret** on the Worker to have each new photo redrawn as a cartoon. Without it, games use the photos as they are, and those can be drawn once it's set.
+- The first two cartoons in the pool are sent along as the style to match. Spending is limited in `lib/games/openai.ts`: 50 drawings a day and $20 a month, plus $2 a month for text that games ask for with `askText`.
+- The original photo is kept in the same database, so a cartoon can be redrawn or undone.
+- `lib/games/links.ts` only fetches ordinary public web addresses, and checks every redirect.
 
 To run it locally, put `GAMES_FAMILY_CODE=something` in `.dev.vars`, then:
 

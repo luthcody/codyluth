@@ -104,10 +104,21 @@ const teamColor = (team: Team) => `--team-${team}`;
 const middle = () => [window.innerWidth / 2, window.innerHeight / 2] as const;
 
 /** Draws the current moment. The status panel says the same things in words, so this is hidden from screen readers. */
-export function Show({ moment, skip, big = false }: { moment: Moment | null; skip: (moment: Moment) => void; big?: boolean }) {
+export function Show({
+  moment,
+  skip,
+  big = false,
+  into,
+}: {
+  moment: Moment | null;
+  skip: (moment: Moment) => void;
+  big?: boolean;
+  /** Where to draw it. The TV gives each game its own part of the screen. */
+  into?: Element | null;
+}) {
   if (!moment || moment.kind === 'over') return null;
-  // In the body, so nothing on the page can clip it or shift it.
-  return createPortal(<Stage moment={moment} skip={skip} big={big} />, document.body);
+  // In the body unless told otherwise, so nothing on the page can clip it or shift it.
+  return createPortal(<Stage moment={moment} skip={skip} big={big} />, into || document.body);
 }
 
 function Stage({
