@@ -1,0 +1,140 @@
+@import '../../../static/variables.scss';
+
+$spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+
+.options {
+  --spot: #ffcf3d;
+  --spot-ink: #ffcf3d; // the same gold, dark enough to read as text
+  --on-spot: #17152a;
+  display: grid;
+  gap: 18px;
+
+  @media (prefers-color-scheme: light) {
+    --spot: #f0a400;
+    --spot-ink: #a06400;
+  }
+}
+
+.group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    float: none;
+    width: auto;
+    margin: 0 0 8px;
+    padding: 0;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: $muted;
+  }
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  button {
+    min-height: 44px;
+    padding: 8px 16px;
+    border: 2px solid $line;
+    border-radius: 999px;
+    background: none;
+    color: $strong;
+    font-size: 16px;
+    font-weight: 700;
+    transition: transform 0.3s $spring, background-color 0.15s, border-color 0.15s;
+
+    &:active:not(:disabled) {
+      transform: scale(0.93);
+    }
+  }
+
+  .on {
+    border-color: var(--spot);
+    background: var(--spot);
+    color: var(--on-spot);
+  }
+}
+
+// Everyone but the game master sees the choices without being able to change them.
+.group:disabled {
+  .chips button:not(.on) {
+    display: none;
+  }
+
+  button {
+    cursor: default;
+  }
+}
+
+.note {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+.faces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  gap: 12px 8px;
+  max-height: 320px;
+  padding: 6px 2px;
+  overflow-y: auto;
+}
+
+.person {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: $muted;
+  font-size: 13px;
+  font-weight: 700;
+  transition: transform 0.3s $spring;
+
+  span:last-child {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.9);
+  }
+}
+
+.medal {
+  font-size: 56px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px $line;
+  transition: box-shadow 0.2s, transform 0.3s $spring;
+}
+
+.in {
+  color: $strong;
+
+  .medal {
+    box-shadow: 0 0 0 3px var(--spot), 0 0 16px var(--spot);
+    transform: scale(1.06);
+  }
+}
+
+.clear {
+  margin-top: 8px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: $muted;
+  font-size: 16px;
+  text-decoration: underline;
+}

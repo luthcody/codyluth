@@ -1,0 +1,123 @@
+@import '../../../static/variables.scss';
+
+// Pieces shared by the phone and TV screens. Sizes are in em, so each screen scales them
+// by setting a font size.
+
+$spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+
+.medal {
+  position: relative;
+  display: block;
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+
+.portrait {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--face);
+  // Safari needs this to clip a scaled photo to the circle.
+  -webkit-mask-image: radial-gradient(#000 70%, #000 70%);
+  mask-image: radial-gradient(#000 70%, #000 70%);
+
+  > * {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.crown {
+  display: block;
+  fill: var(--spot);
+  stroke: var(--spot);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  overflow: visible;
+  filter: drop-shadow(0 0.1em 0.25em var(--shadow));
+}
+
+.words {
+  display: block;
+
+  span {
+    display: inline-block;
+    margin-right: 0.26em;
+    animation: wordIn 0.6s $spring backwards;
+    animation-delay: calc(var(--i) * 90ms + 150ms);
+  }
+
+  span:last-child {
+    margin-right: 0;
+  }
+}
+
+@keyframes wordIn {
+  from {
+    opacity: 0;
+    transform: translateY(0.7em) rotate(6deg) scale(0.7);
+  }
+}
+
+.ring {
+  position: relative;
+  display: block;
+  width: 1em;
+  height: 1em;
+  flex: none;
+
+  svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+  }
+
+  circle {
+    fill: none;
+    stroke-width: 7;
+  }
+}
+
+.track {
+  stroke: $line;
+}
+
+.sweep {
+  stroke: var(--spot);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.25s linear, stroke 0.3s;
+}
+
+.urgent .sweep {
+  stroke: $hot;
+}
+
+.ringInside {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .words span {
+    animation: none;
+  }
+
+  .sweep {
+    transition: none;
+  }
+}
