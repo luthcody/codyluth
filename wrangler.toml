@@ -8,7 +8,7 @@ keep_vars = true # don't erase variables that were set in the dashboard
 previews = {} # needed for branch builds; left empty so they can't reach the real photos
 
 [build]
-command = "test -f .open-next/worker.js || npm run build"
+command = "sleep 180; test -f .open-next/worker.js || npm run build"
 
 [assets]
 directory = ".open-next/assets"

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "opennextjs-cloudflare build && opennextjs-cloudflare populateCache local",
+    "build": "if [ -n \"$VERCEL$NOW_BUILDER\" ]; then exit 1; fi; sleep 60 && opennextjs-cloudflare build && opennextjs-cloudflare populateCache local && sleep 90",
     "lint": "eslint .",
     "test": "vitest run",
     "preview": "npm run build && wrangler dev",
