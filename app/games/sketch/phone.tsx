@@ -8,7 +8,7 @@ import { calm, tellDots, useClock } from '../kit';
 import { MAX_GUESS_LENGTH, Settings, TEAMS, TEAM_NAMES, Team, View, otherTeam } from '../../../lib/games/sketch/types';
 import { Board } from './board';
 import { Pad } from './pad';
-import { Blanks, Feed, Fuse, Lineups, Mug, Names, Scores, Stars, namesFrom, outcomeLine, teamClass } from './parts';
+import { Blanks, Feed, Fuse, Lineups, Mug, Names, Scores, Stars, namesFrom, outcomeLine, teamClass, winnerLine } from './parts';
 
 type Props = PhoneProps<View, Settings>;
 
@@ -80,7 +80,7 @@ function GuessBox({ send, busy, label, placeholder, who, me }: { send: Props['se
 /** People who share a phone see each other's screens, so they have to be on one team. */
 function SameTeam({ view, mine, send, busy }: Props) {
   const teams = new Set(mine.map((player) => view.teams[player.id]));
-  if (teams.size < 2 || !['teams', 'pick', 'reveal'].includes(view.phase)) return null;
+  if (view.mode === 'solo' || teams.size < 2 || !['teams', 'pick', 'reveal'].includes(view.phase)) return null;
   const moveAll = (team: Team) => mine.filter((player) => view.teams[player.id] !== team && player.id !== view.drawer).forEach((player) => send({ type: 'team', team }, player.id));
   return (
     <div className={styles.warning} role="alert">
@@ -101,7 +101,7 @@ function SameTeam({ view, mine, send, busy }: Props) {
 /** For a teammate with no phone of their own, who called out the answer instead of typing it. */
 function Heard({ view, room, send, busy }: Props) {
   const [open, setOpen] = useState(false);
-  const team = room.players.filter((player) => view.teams[player.id] === view.turn && player.id !== view.drawer);
+  const team = room.players.filter((player) => (view.mode === 'solo' || view.teams[player.id] === view.turn) && player.id !== view.drawer);
   if (!open) {
     return (
       <button type="button" className={styles.secondary} onClick={() => setOpen(true)}>
@@ -143,15 +143,15 @@ function Teams({ view, room, me, send, busy }: Props) {
   );
 }
 
-function Pick({ view, send, busy, names, seconds }: Props & { names: Names; seconds: number }) {
+function Pick({ view, room, send, busy, names, seconds }: Props & { names: Names; seconds: number }) {
   if (!view.choices) {
     return (
       <div className={styles.stack}>
         <p className={`${styles.banner} ${teamClass(view.turn)}`}>
           <b>{names(view.drawer)}</b> is choosing a word<span className={styles.thinking} aria-hidden="true" />
         </p>
-        <Board sheet={null} live={false} word="?" cheerInk={inkOf(view.turn)} />
-        <Scores view={view} />
+        <Board sheet={null} live={false} word="?" cheerInk={inkOf(view.mode === 'solo' ? null : view.turn)} />
+        <Scores view={view} players={room.players} />
       </div>
     );
   }
@@ -180,6 +180,7 @@ function Pick({ view, send, busy, names, seconds }: Props & { names: Names; seco
 
 export default function Phone(props: Props) {
   const { view, room, me, send, busy } = props;
+  const solo = view.mode === 'solo';
   const names = namesFrom(room.players);
   const seconds = useClock(room).secondsLeft(view.deadline ?? 0);
   const spelling = useSpelling(view);
@@ -196,17 +197,19 @@ export default function Phone(props: Props) {
 
   // The site's floating dots take the colour of the team that's up.
   useEffect(() => {
-    tellDots({ type: 'tint', color: view.phase === 'done' || view.phase === 'teams' ? null : `--team-${view.phase === 'steal' ? otherTeam(view.turn) : view.turn}` });
+    tellDots({ type: 'tint', color: solo || view.phase === 'done' || view.phase === 'teams' ? null : `--team-${view.phase === 'steal' ? otherTeam(view.turn) : view.turn}` });
     return () => {
       tellDots({ type: 'tint', color: null });
     };
-  }, [view.phase, view.turn]);
+  }, [solo, view.phase, view.turn]);
 
   useEffect(() => {
-    if (!result || !result.scorer || cheered.current === result.n || view.phase !== 'reveal') return;
+    if (!result || !result.points || cheered.current === result.n || view.phase !== 'reveal') return;
     cheered.current = result.n;
-    if (!calm()) tellDots({ type: 'burst', x: window.innerWidth / 2, y: window.innerHeight / 3, color: `--team-${result.scorer}`, strength: result.scorer === my ? 1 : 0.4 });
-  }, [result, my, view.phase]);
+    if (calm()) return;
+    const mine = result.scorer ? result.scorer === my : result.by === me.id || result.drawer === me.id;
+    tellDots({ type: 'burst', x: window.innerWidth / 2, y: window.innerHeight / 3, color: result.scorer ? `--team-${result.scorer}` : '--accent', strength: mine ? 1 : 0.4 });
+  }, [result, my, me.id, view.phase]);
 
   // On a shared phone, the artist takes it before anything secret is shown.
   const secret = (view.phase === 'pick' && !!view.choices) || (view.phase === 'draw' && !!view.pen);
@@ -236,10 +239,10 @@ export default function Phone(props: Props) {
         </div>
         <Fuse seconds={seconds} of={view.drawFor / 1000} />
         <Pad key={view.sheet} code={room.code} pen={view.pen} sheet={view.sheet} onLost={() => undefined} />
-        <Feed players={room.players} guesses={view.guesses} names={names} teams={view.teams} most={3} empty="Guesses from your team show up here." />
+        <Feed players={room.players} guesses={view.guesses} names={names} teams={view.teams} most={3} empty={solo ? 'Guesses show up here.' : 'Guesses from your team show up here.'} />
         <Heard {...props} />
         <button type="button" className={styles.quiet} disabled={busy} onClick={() => send({ type: 'giveUp' })}>
-          I’m stuck. Let the other team try.
+          {solo ? 'I’m stuck. Skip this one.' : 'I’m stuck. Let the other team try.'}
         </button>
       </div>
     );
@@ -248,7 +251,7 @@ export default function Phone(props: Props) {
     // Everyone on this phone who may guess now. A phone that has shown the answer can't guess at all.
     const who = view.word
       ? []
-      : props.mine.filter((player) => (stealing ? view.teams[player.id] !== view.turn && !view.stole.includes(player.id) : view.teams[player.id] === view.turn && player.id !== view.drawer));
+      : props.mine.filter((player) => solo ? player.id !== view.drawer : (stealing ? view.teams[player.id] !== view.turn && !view.stole.includes(player.id) : view.teams[player.id] === view.turn && player.id !== view.drawer));
     const guessing = who.length > 0;
     const upNow = stealing ? otherTeam(view.turn) : view.turn;
     body = (
@@ -261,7 +264,7 @@ export default function Phone(props: Props) {
           ) : (
             <>
               <Mug player={room.players.find((player) => player.id === view.drawer)} />
-              <b>{names(view.drawer)}</b> is drawing for {TEAM_NAMES[view.turn]}
+              <b>{names(view.drawer)}</b> is drawing{solo ? '. First to get it scores.' : ` for ${TEAM_NAMES[view.turn]}`}
             </>
           )}
         </p>
@@ -277,7 +280,9 @@ export default function Phone(props: Props) {
           <p className={styles.note}>
             {view.word
               ? 'Shh. This phone has seen the answer.'
-              : stealing
+              : solo
+                ? 'Watch closely.'
+                : stealing
                 ? my === view.turn
                   ? 'Fingers crossed they miss.'
                   : "You've used your guess."
@@ -291,28 +296,29 @@ export default function Phone(props: Props) {
     body = (
       <div className={styles.stack}>
         <p className={`${styles.banner} ${teamClass(result.scorer)}`}>
-          <b>{outcomeLine(result)}</b>
+          <b>{outcomeLine(result, solo)}</b>
           {result.points > 0 && <span className={styles.points}>+{result.points}</span>}
         </p>
-        <Board sheet={result.sheet} live={false} word={spelling ? result.word : null} cheer={result.scorer ? result.n : 0} cheerInk={inkOf(result.scorer)} />
+        <Board sheet={result.sheet} live={false} word={spelling ? result.word : null} cheer={result.points ? result.n : 0} cheerInk={inkOf(result.scorer)} />
         <div className={`${styles.wordRow} ${teamClass(result.scorer)}`}>
           <Blanks blanks={view.blanks} word={result.word} />
         </div>
-        <p className={styles.note}>Drawn by {result.drawerName}</p>
-        <Scores view={view} />
+        <p className={styles.note}>
+          Drawn by {result.drawerName}
+          {solo && result.drawerPoints > 0 && <>, who gets <b>+{result.drawerPoints}</b> for drawing it</>}
+        </p>
         <button type="button" className={styles.primary} disabled={busy} onClick={() => send({ type: 'next' })}>
           {view.n >= view.total ? 'See the final score' : 'Next drawing'} ({seconds})
         </button>
+        <Scores view={view} players={room.players} />
       </div>
     );
   } else {
     const shown = view.history.length ? view.history[slide % view.history.length] : null;
     body = (
       <div className={styles.stack}>
-        <h2 className={`${styles.heading} ${styles.winner} ${teamClass(view.winner === 'tie' ? null : view.winner)}`}>
-          {view.winner === 'tie' ? "It's a tie!" : `${TEAM_NAMES[view.winner || 'blue']} wins!`}
-        </h2>
-        <Scores view={view} lead />
+        <h2 className={`${styles.heading} ${styles.winner} ${teamClass(view.winner === 'tie' ? null : view.winner)}`}>{winnerLine(view, names)}</h2>
+        <Scores view={view} players={room.players} lead />
         {shown && (
           <>
             <Board key={shown.sheet} sheet={shown.sheet} live={false} replay />
@@ -323,7 +329,7 @@ export default function Phone(props: Props) {
               <p>
                 <strong>{shown.word}</strong>
                 <small>
-                  by {shown.drawerName}. {outcomeLine(shown)}.
+                  by {shown.drawerName}. {outcomeLine(shown, solo)}.
                 </small>
               </p>
               <button type="button" className={styles.tool} aria-label="Next drawing" onClick={() => setSlide((n) => n + 1)}>
@@ -345,9 +351,7 @@ export default function Phone(props: Props) {
           <span>
             Drawing {view.n} of {view.total}
           </span>
-          <span className={styles.myTeam}>
-            {me.name}: {TEAM_NAMES[my] || 'no team yet'}
-          </span>
+          <span className={styles.myTeam}>{solo ? `${me.name}: ${view.points[me.id] || 0}` : `${me.name}: ${TEAM_NAMES[my] || 'no team yet'}`}</span>
         </p>
       )}
       <div key={`${view.phase}${view.n}${!!view.choices}${!!view.pen}${passed === view.n}`} className={styles.scene}>

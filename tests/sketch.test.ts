@@ -5,7 +5,7 @@ import { cleanOps } from '../lib/games/sketch/strokes';
 import { PICK_MS, REVEAL_MS, STEAL_MS, Settings, State } from '../lib/games/sketch/types';
 import { WORDS, judge } from '../lib/games/sketch/words';
 
-const settings: Settings = { turns: 2, seconds: 60, words: 'mixed' };
+const settings: Settings = { mode: 'teams', turns: 2, seconds: 60, words: 'mixed' };
 const players = ['Ann', 'Ben', 'Cat', 'Dan'].map((name, i) => ({ id: `p${i + 1}`, name, online: true }));
 const at = (now: number, who = players) => ({ now, players: who, settings, people: [] });
 
@@ -180,6 +180,74 @@ test('the artist can vouch for a teammate who called the answer out loud', () =>
   // Between drawings, people sharing a phone can still move onto one team.
   sketch.act(state, 'p2', { type: 'team', team: 'red' }, at(32000));
   assert.equal(state.teams.p2, 'red');
+});
+
+// ---- no teams: one person draws and everyone else races
+
+const soloAt = (now: number, who = players.slice(0, 3)) => ({ now, players: who, settings: { ...settings, mode: 'solo' as const }, people: [] });
+
+test('teams need four people, but two can play without teams', () => {
+  assert.throws(() => sketch.start(at(0, players.slice(0, 3))), /Everyone for themselves/);
+  const state = sketch.start(soloAt(0, players.slice(0, 2)));
+  assert.equal(state.phase, 'pick');
+  assert.equal(state.drawer, 'p1');
+  assert.equal(state.total, 4);
+  assert.equal(sketch.minPlayers, 2);
+});
+
+test('without teams everyone but the artist races, and both the guesser and the artist score', () => {
+  const state = sketch.start(soloAt(0));
+  sketch.act(state, 'p1', { type: 'pick', index: 0 }, soloAt(1000));
+  const word = state.word!;
+  for (const viewer of [[], ['p2'], ['p3']]) assert.equal(sketch.view(state, viewer, soloAt(2000)).word, null);
+  assert.equal(sketch.view(state, ['p1'], soloAt(2000)).word, word);
+  assert.throws(() => sketch.act(state, 'p1', { type: 'guess', text: word }, soloAt(2000)), /drawing/);
+  sketch.act(state, 'p2', { type: 'guess', text: 'zzzzzz' }, soloAt(2000));
+  sketch.act(state, 'p3', { type: 'guess', text: word }, soloAt(31000));
+  assert.equal(state.phase, 'reveal');
+  assert.equal(state.points.p3, 150);
+  assert.equal(state.points.p1, 75);
+  assert.equal(state.result!.drawerPoints, 75);
+  assert.deepEqual(state.scores, { blue: 0, red: 0 });
+});
+
+test('without teams there is no steal, and the pencil goes round everyone', () => {
+  const state = sketch.start(soloAt(0));
+  const drawers: string[] = [];
+  let now = 0;
+  for (let step = 0; step < 60 && state.phase !== 'done'; step++) {
+    assert.notEqual(state.phase, 'steal');
+    assert.notEqual(state.phase, 'teams');
+    if (state.phase === 'draw') drawers.push(state.drawer!);
+    now = sketch.due!(state)!;
+    sketch.tick!(state, soloAt(now));
+  }
+  assert.deepEqual(drawers, ['p1', 'p2', 'p3', 'p1', 'p2', 'p3']);
+  assert.deepEqual(sketch.view(state, [], soloAt(now)).winners, []);
+  assert.throws(() => sketch.master!(state, { type: 'shuffle' }, soloAt(now)), /no teams/);
+});
+
+test('without teams the most points wins, and that goes on the leaderboard', () => {
+  const state = sketch.start(soloAt(0));
+  sketch.act(state, 'p1', { type: 'pick', index: 0 }, soloAt(0));
+  sketch.act(state, 'p1', { type: 'heard', by: 'p2' }, soloAt(30000));
+  assert.throws(() => sketch.act(state, 'p2', { type: 'team', team: 'red' }, soloAt(30000)));
+  state.n = state.total;
+  sketch.act(state, 'p3', { type: 'next' }, soloAt(31000));
+  const view = sketch.view(state, [], soloAt(31000));
+  assert.deepEqual(view.winners, ['p2']);
+  assert.equal(view.winner, null);
+  assert.deepEqual(sketch.results!(state, soloAt(31000)), [
+    { playerId: 'p1', points: 75, won: false },
+    { playerId: 'p2', points: 150, won: true },
+    { playerId: 'p3', points: 0, won: false },
+  ]);
+});
+
+test('a game without teams ends if only one person is left', () => {
+  const state = sketch.start(soloAt(0, players.slice(0, 2)));
+  sketch.playersChanged!(state, soloAt(1000, players.slice(0, 1)));
+  assert.equal(state.phase, 'done');
 });
 
 test('guesses forgive small slips but not wrong answers', () => {

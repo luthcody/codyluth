@@ -6,7 +6,7 @@ import { TvProps } from '../kit/types';
 import { useClock } from '../kit';
 import { Settings, TEAM_NAMES, View, otherTeam } from '../../../lib/games/sketch/types';
 import { Board } from './board';
-import { Blanks, Feed, Fuse, Lineups, Mug, Scores, Stars, namesFrom, outcomeLine, teamClass } from './parts';
+import { Blanks, Feed, Fuse, Lineups, Mug, Scores, Stars, namesFrom, outcomeLine, teamClass, winnerLine } from './parts';
 import { useSpelling } from './phone';
 
 const SLIDE_MS = 9000;
@@ -18,6 +18,7 @@ export default function Tv({ view, room, size }: TvProps<View, Settings>) {
   const spelling = useSpelling(view);
   const [slide, setSlide] = useState(0);
   const result = view.result;
+  const solo = view.mode === 'solo';
   const done = view.phase === 'done';
   const stealing = view.phase === 'steal';
   const upNow = stealing ? otherTeam(view.turn) : view.turn;
@@ -37,12 +38,12 @@ export default function Tv({ view, room, size }: TvProps<View, Settings>) {
   let headline: React.ReactNode;
   if (view.phase === 'teams') headline = <>Pick your teams</>;
   else if (view.phase === 'pick') headline = <><b>{names(view.drawer)}</b> is choosing a word</>;
-  else if (view.phase === 'draw') headline = <><b>{names(view.drawer)}</b> is drawing for {TEAM_NAMES[view.turn]}</>;
+  else if (view.phase === 'draw') headline = <><b>{names(view.drawer)}</b> is drawing{solo ? '' : ` for ${TEAM_NAMES[view.turn]}`}</>;
   else if (stealing) headline = <><b>Steal!</b> {TEAM_NAMES[upNow]}, one guess each</>;
-  else if (view.phase === 'reveal' && result) headline = <><b>{outcomeLine(result)}</b></>;
-  else headline = <b>{view.winner === 'tie' ? "It's a tie!" : `${TEAM_NAMES[view.winner || 'blue']} wins!`}</b>;
+  else if (view.phase === 'reveal' && result) headline = <><b>{outcomeLine(result, solo)}</b></>;
+  else headline = <b>{winnerLine(view, names)}</b>;
 
-  const tone = view.phase === 'teams' ? '' : view.phase === 'reveal' ? teamClass(result?.scorer) : done ? teamClass(view.winner === 'tie' ? null : view.winner) : teamClass(upNow);
+  const tone = solo || view.phase === 'teams' ? '' : view.phase === 'reveal' ? teamClass(result?.scorer) : done ? teamClass(view.winner === 'tie' ? null : view.winner) : teamClass(upNow);
 
   return (
     <div className={`${styles.tv} ${tone}`} data-size={size} data-phase={view.phase}>
@@ -53,8 +54,8 @@ export default function Tv({ view, room, size }: TvProps<View, Settings>) {
         quick
         replay={done}
         word={padWord}
-        cheer={view.phase === 'reveal' && result?.scorer ? result.n : 0}
-        cheerInk={result?.scorer === 'blue' ? 3 : 2}
+        cheer={view.phase === 'reveal' && result?.points ? result.n : 0}
+        cheerInk={result?.scorer === 'blue' ? 3 : result?.scorer === 'red' ? 2 : 1}
         className={`${styles.tvPad} ${stealing ? styles.stealing : ''}`}
       >
         {stealing && <span className={styles.stamp}>STEAL</span>}
@@ -81,19 +82,19 @@ export default function Tv({ view, room, size }: TvProps<View, Settings>) {
         {(view.phase === 'draw' || stealing || view.phase === 'pick') && <Fuse seconds={seconds} of={view.phase === 'draw' ? view.drawFor / 1000 : view.phase === 'pick' ? 25 : 20} />}
 
         {(view.phase === 'draw' || stealing || view.phase === 'reveal') && (
-          <Feed players={room.players} guesses={view.guesses} names={names} teams={view.teams} most={most} empty={view.phase === 'draw' ? `${TEAM_NAMES[view.turn]}: type your guesses!` : undefined} />
+          <Feed players={room.players} guesses={view.guesses} names={names} teams={view.teams} most={most} empty={view.phase === 'draw' ? (solo ? 'Everyone: type your guesses!' : `${TEAM_NAMES[view.turn]}: type your guesses!`) : undefined} />
         )}
 
         {shown && (
           <p key={shown.sheet} className={styles.tvCaption}>
             <strong>{shown.word}</strong>
             <small>
-              by {shown.drawerName}. {outcomeLine(shown)}.
+              by {shown.drawerName}. {outcomeLine(shown, solo)}.
             </small>
           </p>
         )}
 
-        {done && (
+        {done && !solo && (
           <ol className={styles.tvList}>
             {view.history.slice(-8).map((round) => (
               <li key={round.n} className={`${teamClass(round.scorer)} ${round === shown ? styles.showing : ''}`}>
@@ -105,7 +106,7 @@ export default function Tv({ view, room, size }: TvProps<View, Settings>) {
           </ol>
         )}
 
-        {view.phase !== 'teams' && <Scores view={view} lead={done} />}
+        {view.phase !== 'teams' && <Scores view={view} players={room.players} lead={done} most={size === 'half' ? 8 : view.phase === 'pick' || done ? 7 : 6} />}
       </div>
     </div>
   );
