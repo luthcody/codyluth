@@ -1,5 +1,5 @@
-// The homepage picture: a few thousand dots that pull themselves into a shape, scatter when
-// stirred, and reform into the next shape on a tap. Plain WebGL, no libraries.
+// The site's living background: a few thousand dots that pull themselves into a shape or a
+// word, scatter when stirred, and drift quietly behind the other pages. Plain WebGL, no libraries.
 
 export const SHAPE_NAMES = ['Name', 'Planet', 'Helix', 'Knot', 'Galaxy'];
 
@@ -16,14 +16,29 @@ export type Palette = { ground: string; dot: string; warm: string; hot: string }
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
 
-export type Field = { goTo: (index: number) => void; setPalette: (palette: Palette) => void; destroy: () => void };
+export type Field = {
+  /** Forms one of the homepage shapes at full strength. */
+  goTo: (index: number) => void;
+  /** Spells out a word or two, one line each. */
+  showText: (lines: string[]) => void;
+  /** Lets the dots drift apart into a faint, slow background. */
+  scatter: () => void;
+  /** Pushes dots away from a point on screen. Strength runs from 0 to 1. */
+  burst: (x: number, y: number, strength: number) => void;
+  /** Drifts every dot toward a colour (#rrggbb), or back to normal with null. */
+  tint: (color: string | null) => void;
+  /** Whether a tap on the picture moves on to the next shape. */
+  setTapToChange: (on: boolean) => void;
+  setPalette: (palette: Palette) => void;
+  destroy: () => void;
+};
 
 const FONT = "Unbounded, 'Arial Black', Arial, sans-serif";
 const TAU = Math.PI * 2;
 const rand = Math.random;
 const gauss = () => (rand() + rand() + rand() + rand() - 2) / 2;
 
-function fillName(out: Float32Array, n: number, w: number, h: number) {
+const textFill = (lines: string[]) => (out: Float32Array, n: number, w: number, h: number) => {
   const scale = Math.min(1, 900 / Math.max(w, h));
   const cw = Math.max(2, Math.ceil(w * scale));
   const ch = Math.max(2, Math.ceil(h * scale));
@@ -31,7 +46,6 @@ function fillName(out: Float32Array, n: number, w: number, h: number) {
   canvas.width = cw;
   canvas.height = ch;
   const g = canvas.getContext('2d', { willReadFrequently: true });
-  const lines = ['CODY', 'LUTH'];
   const filled: number[] = [];
   let size = 100;
   if (g) {
@@ -43,7 +57,7 @@ function fillName(out: Float32Array, n: number, w: number, h: number) {
     g.fillStyle = '#fff';
     const capHeight = size * 0.72;
     const lineGap = size * 0.9;
-    const top = (ch - capHeight - lineGap) / 2;
+    const top = (ch - capHeight - lineGap * (lines.length - 1)) / 2;
     lines.forEach((line, i) => g.fillText(line, cw / 2, top + capHeight + i * lineGap));
     const pixels = g.getImageData(0, 0, cw, ch).data;
     for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 128) filled.push((i - 3) / 4);
@@ -55,6 +69,15 @@ function fillName(out: Float32Array, n: number, w: number, h: number) {
     out[i * 3] = ((pixel % cw) + rand()) / scale - w / 2;
     out[i * 3 + 1] = (((pixel / cw) | 0) + rand()) / scale - h / 2;
     out[i * 3 + 2] = (rand() - 0.5) * depth;
+  }
+};
+
+/** Spread loosely over the whole screen: the quiet background behind other pages. */
+function fillScatter(out: Float32Array, n: number, w: number, h: number) {
+  for (let i = 0; i < n; i++) {
+    out[i * 3] = (rand() - 0.5) * w * 1.1;
+    out[i * 3 + 1] = (rand() - 0.5) * h * 1.1;
+    out[i * 3 + 2] = (rand() - 0.5) * Math.min(w, h) * 0.6;
   }
 }
 
@@ -150,12 +173,13 @@ function fillGalaxy(out: Float32Array, n: number, w: number, h: number) {
 }
 
 const SHAPES: Shape[] = [
-  { fill: fillName, spin: 0, tiltX: 0, tiltZ: () => 0 },
+  { fill: textFill(['CODY', 'LUTH']), spin: 0, tiltX: 0, tiltZ: () => 0 },
   { fill: fillPlanet, spin: 0.22, tiltX: 0.32, tiltZ: () => 0.3 },
   { fill: fillHelix, spin: 0.5, tiltX: 0, tiltZ: (w, h) => (w > h ? 1.25 : 0.22) },
   { fill: fillKnot, spin: 0.3, tiltX: 0.45, tiltZ: () => 0 },
   { fill: fillGalaxy, spin: 0.1, tiltX: 1.02, tiltZ: () => 0.22 },
 ];
+const SCATTER: Shape = { fill: fillScatter, spin: 0, tiltX: 0, tiltZ: () => 0 };
 
 const VERTEX = `
 attribute vec2 aPos;
@@ -164,6 +188,7 @@ uniform vec2 uRes;
 uniform vec3 uDot;
 uniform vec3 uWarm;
 uniform vec3 uHot;
+uniform vec4 uTint; // colour, and how far toward it
 varying vec3 vColor;
 varying float vAlpha;
 void main() {
@@ -172,7 +197,7 @@ void main() {
   gl_PointSize = aLook.x;
   vec3 base = aLook.y < 0.8 ? uDot : (aLook.y < 0.92 ? uWarm : uHot);
   vec3 c = mix(base, uWarm, smoothstep(0.0, 0.5, aLook.z));
-  vColor = mix(c, uHot, smoothstep(0.45, 1.0, aLook.z));
+  vColor = mix(mix(c, uHot, smoothstep(0.45, 1.0, aLook.z)), uTint.rgb, uTint.a);
   vAlpha = aLook.w;
 }`;
 
@@ -258,7 +283,18 @@ export function createField(
   };
   paint(palette);
 
+  const uTint = gl.getUniformLocation(program, 'uTint');
+  let tintColor: [number, number, number] = [1, 1, 1];
+  let tintGoal = 0;
+  let tintNow = 0;
+
   let shape = 0;
+  let current = SHAPES[0];
+  // 0 is the full-strength picture; 1 is the faint, slow background behind other pages.
+  let calmGoal = 0;
+  let calm = 0;
+  let tapToChange = false;
+  let lastDown: { x: number; y: number } | null = null;
   let targets = new Float32Array(n * 3);
   let stopped = false;
   let started = false;
@@ -278,7 +314,7 @@ export function createField(
     canvas.height = Math.round(h * dpr);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(uRes, w, h);
-    SHAPES[shape].fill(targets, n, w, h);
+    current.fill(targets, n, w, h);
     if (still) draw(0);
   };
 
@@ -286,7 +322,15 @@ export function createField(
   const draw = (dt: number) => {
     const k = dt * 60; // 1 at 60 frames a second
     clock += dt;
-    const current = SHAPES[shape];
+    calm = still ? calmGoal : calm + (calmGoal - calm) * Math.min(1, 0.04 * k);
+    tintNow = still ? tintGoal : tintNow + (tintGoal - tintNow) * Math.min(1, 0.03 * k);
+    gl.uniform4f(uTint, tintColor[0], tintColor[1], tintColor[2], tintNow);
+    // In the background only some of the dots stay, dimmer, looser and slower.
+    const kept = (1 - calm * 0.6) * n;
+    const count = Math.min(n, Math.ceil(kept + n * 0.08));
+    const dim = 1 - calm * 0.55;
+    const grip = 0.014 * (1 - calm * 0.7);
+    const wander = 0.035 + calm * 0.05;
     pointer.leanX += ((pointer.on ? (pointer.x / w) * 2 - 1 : 0) - pointer.leanX) * Math.min(1, 0.05 * k);
     pointer.leanY += ((pointer.on ? (pointer.y / h) * 2 - 1 : 0) - pointer.leanY) * Math.min(1, 0.05 * k);
 
@@ -306,7 +350,7 @@ export function createField(
     const damping = Math.pow(0.9, k);
     const sizeScale = dpr * (w < 600 ? 1.05 : 1.15);
 
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < count; i++) {
       const x0 = targets[i * 3], y0 = targets[i * 3 + 1], z0 = targets[i * 3 + 2];
       const x1 = x0 * cy + z0 * sy;
       const z1 = -x0 * sy + z0 * cy;
@@ -322,8 +366,8 @@ export function createField(
         px[i] = tx;
         py[i] = ty;
       } else {
-        let fx = (tx - px[i]) * 0.014 * pull[i] + Math.sin(clock * 1.3 + phase[i]) * 0.035;
-        let fy = (ty - py[i]) * 0.014 * pull[i] + Math.cos(clock * 1.1 + phase[i]) * 0.035;
+        let fx = (tx - px[i]) * grip * pull[i] + Math.sin(clock * 1.3 + phase[i]) * wander;
+        let fy = (ty - py[i]) * grip * pull[i] + Math.cos(clock * 1.1 + phase[i]) * wander;
         if (pointer.on) {
           const dx = px[i] - pointer.x;
           const dy = py[i] - pointer.y;
@@ -350,14 +394,15 @@ export function createField(
       vertices[o + 2] = dotSize[i] * zoom * sizeScale;
       vertices[o + 3] = tint[i];
       vertices[o + 4] = heat[i];
-      vertices[o + 5] = Math.min(1, Math.max(0.35, 0.72 + (z2 / Math.min(w, h)) * 1.1));
+      const fade = Math.min(1, Math.max(0, (kept - i) / (n * 0.08)));
+      vertices[o + 5] = Math.min(1, Math.max(0.35, 0.72 + (z2 / Math.min(w, h)) * 1.1)) * dim * fade;
     }
     pointer.vx *= 0.8;
     pointer.vy *= 0.8;
 
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices.subarray(0, count * STRIDE));
     gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.drawArrays(gl.POINTS, 0, n);
+    gl.drawArrays(gl.POINTS, 0, count);
   };
 
   const loop = (now: number) => {
@@ -374,26 +419,37 @@ export function createField(
     frame = requestAnimationFrame(loop);
   };
 
-  /** Blows the dots outward from a point, then lets them fall into the given shape. */
-  const morph = (index: number, fromX: number, fromY: number, byTap: boolean) => {
-    shape = ((index % SHAPES.length) + SHAPES.length) % SHAPES.length;
-    SHAPES[shape].fill(targets, n, w, h);
+  /** Pushes the dots away from a point. */
+  const kick = (fromX: number, fromY: number, strength: number) => {
     for (let i = 0; i < n; i++) {
       const dx = px[i] - fromX;
       const dy = py[i] - fromY;
       const d = Math.sqrt(dx * dx + dy * dy) + 1;
-      const kick = (16 / (1 + d / 220)) * (0.5 + rand());
-      vx[i] += (dx / d) * kick + gauss() * 3;
-      vy[i] += (dy / d) * kick + gauss() * 3;
+      const push = (16 / (1 + d / 220)) * (0.5 + rand()) * strength;
+      vx[i] += (dx / d) * push + gauss() * 3 * strength;
+      vy[i] += (dy / d) * push + gauss() * 3 * strength;
     }
-    onShape(shape, byTap);
+  };
+
+  /** Blows the dots outward from the last place touched, then lets them fall into a new picture. */
+  const change = (next: Shape, calmTo: number, strength: number, from?: { x: number; y: number }) => {
+    current = next;
+    calmGoal = calmTo;
+    current.fill(targets, n, w, h);
+    const origin = from || lastDown || { x: w / 2, y: h / 2 };
+    kick(origin.x, origin.y, strength);
     if (still) draw(0);
   };
 
+  const morph = (index: number, byTap: boolean, from?: { x: number; y: number }) => {
+    shape = ((index % SHAPES.length) + SHAPES.length) % SHAPES.length;
+    change(SHAPES[shape], 0, 1, from);
+    onShape(shape, byTap);
+  };
+
   const place = (event: PointerEvent) => {
-    const box = canvas.getBoundingClientRect();
-    const x = event.clientX - box.left;
-    const y = event.clientY - box.top;
+    const x = event.clientX;
+    const y = event.clientY;
     if (pointer.on) {
       pointer.vx = x - pointer.x;
       pointer.vy = y - pointer.y;
@@ -403,18 +459,20 @@ export function createField(
     pointer.on = true;
   };
 
+  // The dots sit behind every page, so they follow the pointer anywhere in the window.
   const onDown = (event: PointerEvent) => {
     pointer.on = false; // a new touch shouldn't count as a fast move from the last one
     place(event);
-    press = { x: pointer.x, y: pointer.y, at: performance.now(), moved: false };
+    lastDown = { x: pointer.x, y: pointer.y };
+    press = event.target === canvas ? { x: pointer.x, y: pointer.y, at: performance.now(), moved: false } : null;
   };
   const onMove = (event: PointerEvent) => {
-    if (event.pointerType !== 'mouse' && !press) return;
+    if (event.pointerType !== 'mouse' && !pointer.on) return;
     place(event);
     if (press && Math.hypot(pointer.x - press.x, pointer.y - press.y) > 10) press.moved = true;
   };
   const onUp = (event: PointerEvent) => {
-    if (press && !press.moved && performance.now() - press.at < 500) morph(shape + 1, press.x, press.y, true);
+    if (press && tapToChange && !press.moved && performance.now() - press.at < 500) morph(shape + 1, true, press);
     press = null;
     if (event.pointerType !== 'mouse') pointer.on = false;
   };
@@ -423,11 +481,11 @@ export function createField(
     press = null;
   };
 
-  canvas.addEventListener('pointerdown', onDown);
-  canvas.addEventListener('pointermove', onMove);
-  canvas.addEventListener('pointerup', onUp);
-  canvas.addEventListener('pointercancel', onLeave);
-  canvas.addEventListener('pointerleave', onLeave);
+  window.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onLeave);
+  document.documentElement.addEventListener('pointerleave', onLeave);
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', run);
 
@@ -443,7 +501,18 @@ export function createField(
     });
 
   return {
-    goTo: (index) => morph(index, w / 2, h / 2, true),
+    goTo: (index) => morph(index, false),
+    showText: (lines) => change({ ...SCATTER, fill: textFill(lines) }, 0, 0.6),
+    scatter: () => change(SCATTER, 1, 0.3),
+    burst: (x, y, strength) => kick(x, y, Math.min(1, Math.max(0, strength))),
+    tint: (color) => {
+      if (color) tintColor = rgb(color);
+      tintGoal = color ? 0.75 : 0;
+      if (still && started) draw(0);
+    },
+    setTapToChange: (on) => {
+      tapToChange = on;
+    },
     setPalette: (colors) => {
       paint(colors);
       if (still && started) draw(0);
@@ -451,11 +520,11 @@ export function createField(
     destroy: () => {
       stopped = true;
       cancelAnimationFrame(frame);
-      canvas.removeEventListener('pointerdown', onDown);
-      canvas.removeEventListener('pointermove', onMove);
-      canvas.removeEventListener('pointerup', onUp);
-      canvas.removeEventListener('pointercancel', onLeave);
-      canvas.removeEventListener('pointerleave', onLeave);
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onLeave);
+      document.documentElement.removeEventListener('pointerleave', onLeave);
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', run);
     },
