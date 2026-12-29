@@ -178,7 +178,7 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
       ) : room.phase === 'lobby' ? (
         <Lobby room={room} act={act} busy={busy} />
       ) : (
-        <div className={kit.stage}>
+        <div className={kit.pausable}>
           <Game room={room} act={act} busy={busy} boardRef={board} showing={!!moment} />
           {room.paused && <Paused isMaster={room.isMaster} masterName={room.masterName} />}
         </div>

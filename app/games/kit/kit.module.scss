@@ -64,6 +64,11 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   margin-bottom: 24px;
 }
 
+// Something the paused screen can cover.
+.pausable {
+  position: relative;
+}
+
 .again {
   display: flex;
   flex-wrap: wrap;
