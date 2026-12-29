@@ -9,7 +9,7 @@ import { dealCards, tellDots, waveCards } from '../games/guess-who/effects';
 import Face from '../games/guess-who/face';
 import FamilyCode from '../games/guess-who/family-code';
 import { Hero, Title } from '../games/guess-who/hero';
-import { Dots, LogText, TEAMS, TEAM_NAMES } from '../games/guess-who/parts';
+import { Dots, LogText, TEAMS, TEAM_NAMES, captainName } from '../games/guess-who/parts';
 import { Moment, Show, celebrate, useMoments } from '../games/guess-who/show';
 import styles from './tv.module.scss';
 import { useCurrentGame } from './use-current-game';
@@ -205,12 +205,18 @@ function Lobby({ room }: { room: RoomView }) {
 const MOST_SHOWN = 6; // on each team, so a big family still fits
 
 function Players({ room, team }: { room: RoomView; team: Team }) {
+  // During a game the captain goes first, so a big team can't push them off the list.
+  const captain = room.phase === 'lobby' ? null : room.captains[team];
   const players = room.players.filter((p) => p.team === team);
+  players.sort((a, b) => Number(b.id === captain) - Number(a.id === captain));
   const extra = players.length - MOST_SHOWN;
   return (
     <ul className={styles.players}>
       {players.slice(0, MOST_SHOWN).map((p) => (
-        <li key={p.id} className={p.online ? undefined : styles.away}>
+        <li
+          key={p.id}
+          className={`${p.online ? '' : styles.away} ${p.id === captain && room.turn === team ? styles.captain : ''}`}
+        >
           {p.name}
         </li>
       ))}
@@ -229,7 +235,7 @@ function Table({ room, boardRef }: { room: RoomView; boardRef: React.RefObject<H
     <div className={`${styles.table} ${games[room.turn]}`}>
       <Side room={room} team="blue" />
       <main>
-        <header key={`${room.log.length}-${room.phase}`} className={styles.headline}>
+        <header key={`${room.log.length}-${room.phase}-${room.agreeing}`} className={styles.headline}>
           {room.phase === 'answer' && last?.kind === 'question' ? (
             <>
               <h1 className={games[otherTeam(room.turn)]}>
@@ -239,12 +245,28 @@ function Table({ room, boardRef }: { room: RoomView; boardRef: React.RefObject<H
                 {last.text ? `${last.by}: "${last.text}"` : `${last.by} asked out loud`}
               </p>
             </>
+          ) : room.phase === 'flip' ? (
+            <>
+              <h1>
+                {TEAM_NAMES[room.turn]} is flipping <Dots />
+              </h1>
+              <p>{last && <LogText entry={last} />}</p>
+            </>
+          ) : room.agreeing ? (
+            <>
+              <h1>
+                {TEAM_NAMES[room.turn]} has a guess <Dots />
+              </h1>
+              <p>The whole team has to agree on it first.</p>
+            </>
           ) : (
             <>
               <h1>
                 {TEAM_NAMES[room.turn]}&apos;s turn <Dots />
               </h1>
-              <p>{last ? <LogText entry={last} /> : 'Ask a yes or no question about their secret person.'}</p>
+              <p>
+                <strong>{captainName(room, room.turn)}</strong> is the captain. {last && <LogText entry={last} />}
+              </p>
             </>
           )}
         </header>

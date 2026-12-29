@@ -1,21 +1,22 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Person, RoomView, Team } from '../../../lib/games/types';
+import { Person, RoomView, Team, otherTeam } from '../../../lib/games/types';
 import { burst, calm, confetti, tellDots } from './effects';
 import Face from './face';
+import { TEAM_NAMES, captainName } from './parts';
 import styles from './show.module.scss';
 
 /** A big moment, shown over the game. They play one at a time, in the order they happened. */
 export type Moment =
   | { kind: 'deal'; person?: Person; people: Person[]; team: Team }
   | { kind: 'answer'; yes: boolean; text: string; team: Team }
-  | { kind: 'turn'; team: Team; mine: boolean; afterDeal?: boolean }
+  | { kind: 'turn'; team: Team; mine: boolean; captain: string; iAsk: boolean; shared: boolean; lockedIn?: boolean; afterDeal?: boolean }
   | { kind: 'guess'; by: string; name: string; person?: Person; correct: boolean; team: Team }
   | { kind: 'over'; won: boolean; team: Team };
 
-const LENGTH_MS: Record<Moment['kind'], number> = { deal: 4300, answer: 1500, turn: 1300, guess: 3900, over: 0 };
+const LENGTH_MS: Record<Moment['kind'], number> = { deal: 4300, answer: 1500, turn: 1900, guess: 3900, over: 0 };
 const DEALING_MS = 1700; // the banner waits for the cards to land
-const CALM_LENGTH_MS: Record<Moment['kind'], number> = { deal: 2600, answer: 1300, turn: 1000, guess: 2600, over: 0 };
+const CALM_LENGTH_MS: Record<Moment['kind'], number> = { deal: 2600, answer: 1300, turn: 1500, guess: 2600, over: 0 };
 
 /**
  * Works out what happened between two updates. An update can hold several moves.
@@ -26,6 +27,14 @@ export function momentsBetween(before: RoomView, after: RoomView, watching = fal
   if ((!me && !watching) || after.phase === 'lobby') return [];
   const playing = after.phase !== 'over';
   const find = (id: string | null) => after.board.find((p) => p.id === id);
+  const turn = {
+    kind: 'turn' as const,
+    team: after.turn,
+    mine: after.turn === me?.team,
+    captain: captainName(after, after.turn),
+    iAsk: !!me && after.captains[after.turn] === me.id,
+    shared: after.mine.length > 1,
+  };
   const boardOf = (room: RoomView) => room.board.map((p) => p.id).join();
 
   const newGame = boardOf(before) !== boardOf(after) || (before.phase === 'over' && playing);
@@ -34,7 +43,7 @@ export function momentsBetween(before: RoomView, after: RoomView, watching = fal
     if (!playing || (!person && !watching)) return [];
     return [
       { kind: 'deal', person, people: after.board, team: me ? me.team : after.turn },
-      { kind: 'turn', team: after.turn, mine: after.turn === me?.team, afterDeal: true },
+      { ...turn, afterDeal: true },
     ];
   }
 
@@ -51,7 +60,7 @@ export function momentsBetween(before: RoomView, after: RoomView, watching = fal
   });
   if (!playing) {
     if (before.phase !== 'over') moments.push({ kind: 'over', won: watching || after.winner === me?.team, team: after.winner! });
-  } else if (after.turn !== before.turn) moments.push({ kind: 'turn', team: after.turn, mine: after.turn === me?.team });
+  } else if (after.turn !== before.turn) moments.push({ ...turn, lockedIn: after.log[after.log.length - 1]?.kind === 'question' });
   // After a gap, such as a locked phone, only the latest news is worth replaying.
   return moments.slice(-3);
 }
@@ -132,7 +141,15 @@ function Stage({
   return (
     <div className={`${styles.stage} ${team}`} aria-hidden="true">
       <div className={styles.banner} style={{ animationDelay: `${moment.afterDeal ? DEALING_MS : 0}ms` }}>
-        <span>{moment.mine ? 'Your turn!' : `${moment.team === 'blue' ? 'Blue' : 'Red'} team's turn`}</span>
+        <span>
+          {moment.lockedIn && <small>{TEAM_NAMES[otherTeam(moment.team)]} locked in</small>}
+          {moment.iAsk && !moment.shared
+            ? "You're the captain!"
+            : moment.mine
+              ? 'Your turn!'
+              : `${TEAM_NAMES[moment.team]}'s turn`}
+          {(!moment.iAsk || moment.shared) && <small>{moment.captain} is the captain</small>}
+        </span>
       </div>
     </div>
   );

@@ -10,16 +10,36 @@ export type LogEntry =
   | { kind: 'question'; team: Team; by: string; text: string; answer: 'yes' | 'no' | null }
   | { kind: 'guess'; team: Team; by: string; personName: string; correct: boolean };
 
+export type PlayerInfo = { id: string; name: string; team: Team };
+
+/** A teammate's idea for one face: flip it down, or leave it (or put it back) up. */
+export type Suggestion = { by: string; personId: string; down: boolean };
+
+/** Who the captain wants to guess, and which teammates have agreed so far. */
+export type Proposal = { personId: string; agreed: string[] };
+
 /** What one player is allowed to see. The other team's person is only included once the game is over. */
 export type RoomView = {
   code: string;
   version: number;
-  phase: 'lobby' | 'ask' | 'answer' | 'over';
+  phase: 'lobby' | 'ask' | 'answer' | 'flip' | 'over';
   wrongGuess: WrongGuessRule;
   turn: Team;
   winner: Team | null;
   players: { id: string; name: string; team: Team; online: boolean }[];
-  me: { id: string; name: string; team: Team } | null;
+  /** Everyone playing on this device. People who share one are always on the same team. */
+  mine: PlayerInfo[];
+  /** Who this device plays as unless told otherwise: the captain when that's one of them, or the first to join. */
+  me: PlayerInfo | null;
+  /** Who asks and flips for each team this turn, or on their next one. */
+  captains: Record<Team, string | null>;
+  /** Only ever this player's own team's suggestions and proposed guess. */
+  suggestions: Suggestion[];
+  proposal: Proposal | null;
+  /** The last proposed guess a teammate said no to this turn. */
+  refused: { by: string; personName: string } | null;
+  /** True while the team whose turn it is decides on a guess. Doesn't say who. */
+  agreeing: boolean;
   board: Person[];
   down: string[];
   opponentUp: number;
@@ -32,6 +52,7 @@ export type RoomView = {
   log: LogEntry[];
 };
 
+export const TEAMS: Team[] = ['blue', 'red'];
 export const BOARD_SIZE = 24;
 export const MIN_PEOPLE = 4;
 export const DEFAULT_FOCUS: Focus = { x: 50, y: 30, zoom: 1 };
