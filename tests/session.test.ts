@@ -132,6 +132,8 @@ it('keeps everything behind the family code', async () => {
     ['POST', '/play'],
     ['GET', '/play/ABCD'],
     ['POST', '/play/ABCD'],
+    ['GET', '/sketch/strokes'],
+    ['POST', '/sketch/strokes'],
     ['GET', '/guess-who'],
     ['POST', '/guess-who'],
     ['GET', '/guess-who/ABCD'],
