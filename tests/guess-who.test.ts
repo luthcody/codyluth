@@ -6,6 +6,7 @@ setUpDatabase();
 
 const HOUR = 60 * 60 * 1000;
 const NOT_YOUR_TURN = "409 It's not your team's turn.";
+const NOT_CAPTAIN = "409 You're not the captain this turn.";
 const MOVED_ON = '409 The game has already moved on.';
 
 /** Reads the secrets from the database, because the API never gives them away. */
@@ -19,6 +20,24 @@ async function guesses(player: Player) {
   const right = (await secrets(player.code))[player.team === 'blue' ? 'red' : 'blue'];
   const wrong = (await player.sees()).board.find((p) => p.id !== right)!.id;
   return { right, wrong };
+}
+
+/** Asks and answers a question, so the team whose turn it is can flip faces. */
+async function reachFlipping(asker: Player, answerer: Player) {
+  await asker.does('ask', { text: 'Hat?' });
+  await answerer.does('answer', { yes: true });
+}
+
+const onlyOnTeam = (room: RoomView, team: 'blue' | 'red') =>
+  room.players.filter((p) => p.team === team).map((p) => p.id);
+
+/** A game whose first team has three players: the captain, then Two and Three. */
+async function teamGame(options: Parameters<typeof startGame>[0] = {}) {
+  const game = await startGame(options);
+  const two = await Player.join(game.code, 'Two', game.first.team);
+  const three = await Player.join(game.code, 'Three', game.first.team);
+  const [oneId, twoId, threeId] = onlyOnTeam(await two.sees(), game.first.team);
+  return { ...game, two, three, oneId, twoId, threeId };
 }
 
 describe('lobby', () => {
@@ -98,7 +117,7 @@ describe('dealing', () => {
 });
 
 describe('taking turns', () => {
-  it('goes ask, answer, then the other team', async () => {
+  it('goes ask, answer, flip, then the other team after locking in', async () => {
     const { first, second } = await startGame();
     expect(await second.refused('ask', { text: 'Hat?' })).toBe(NOT_YOUR_TURN);
     expect(await first.does('ask', { text: ' Glasses? ' })).toMatchObject({ phase: 'answer', turn: first.team });
@@ -106,7 +125,9 @@ describe('taking turns', () => {
     expect(await first.refused('answer', { yes: true })).toBe(NOT_YOUR_TURN);
     expect(await first.refused('ask', { text: 'Again?' })).toBe(MOVED_ON);
     const room = await second.does('answer', { yes: true });
-    expect(room).toMatchObject({ phase: 'ask', turn: second.team });
+    expect(room).toMatchObject({ phase: 'flip', turn: first.team });
+    expect(await second.refused('lockIn')).toBe(NOT_YOUR_TURN);
+    expect(await first.does('lockIn')).toMatchObject({ phase: 'ask', turn: second.team });
     expect(room.log).toEqual([
       { kind: 'question', team: first.team, by: expect.any(String), text: 'Glasses?', answer: 'yes' },
     ]);
@@ -117,14 +138,14 @@ describe('taking turns', () => {
     expect((await first.does('ask')).log[0]).toMatchObject({ text: '', answer: null });
   });
 
-  it('lets an answer be corrected only until the next move', async () => {
+  it('lets an answer be corrected only until the other team locks in', async () => {
     const { first, second } = await startGame();
-    expect(await first.refused('fixAnswer', { yes: false })).toBe('409 There is no answer to change.');
+    expect(await second.refused('fixAnswer', { yes: false })).toBe(MOVED_ON);
     await first.does('ask', { text: 'Beard?' });
     await second.does('answer', { yes: true });
     expect(await first.refused('fixAnswer', { yes: false })).toBe(NOT_YOUR_TURN);
     expect((await second.does('fixAnswer', { yes: false })).log[0]).toMatchObject({ answer: 'no' });
-    await second.does('ask', { text: 'Hat?' });
+    await first.does('lockIn');
     expect(await second.refused('fixAnswer', { yes: true })).toBe(MOVED_ON);
   });
 
@@ -135,28 +156,101 @@ describe('taking turns', () => {
 });
 
 describe('flipping faces', () => {
-  it('is shared with teammates, while opponents see only the count', async () => {
-    const { code, blue, red } = await startGame();
-    const teammate = await Player.join(code, 'Bob', 'blue');
-    const [a, b] = (await blue.sees()).board.map((p) => p.id);
-    await blue.does('flip', { personId: a, down: true });
-    await blue.does('flip', { personId: a, down: true }); // a double tap changes nothing
-    await teammate.does('flip', { personId: b, down: true });
+  it('is only for the captain, after an answer', async () => {
+    const { first, second, two } = await teamGame();
+    const [a, b] = (await first.sees()).board.map((p) => p.id);
+    expect(await first.refused('flip', { personId: a, down: true })).toBe(MOVED_ON);
+    await reachFlipping(first, second);
+    expect(await two.refused('flip', { personId: a, down: true })).toBe(NOT_CAPTAIN);
+    expect(await second.refused('flip', { personId: a, down: true })).toBe(NOT_YOUR_TURN);
+    await first.does('flip', { personId: a, down: true });
+    await first.does('flip', { personId: a, down: true }); // a double tap changes nothing
+    await first.does('flip', { personId: b, down: true });
 
-    expect((await blue.sees()).down).toEqual([a, b]);
-    expect((await teammate.sees()).down).toEqual([a, b]);
-    expect(await red.sees()).toMatchObject({ down: [], opponentUp: 2 });
-
-    expect((await blue.does('flip', { personId: a, down: false })).down).toEqual([b]);
-    expect(await blue.refused('flip', { personId: 'nobody', down: true })).toBe("400 That person isn't on the board.");
+    expect((await two.sees()).down).toEqual([a, b]);
+    expect(await second.sees()).toMatchObject({ down: [], opponentUp: 2 });
+    expect((await first.does('flip', { personId: a, down: false })).down).toEqual([b]);
+    expect(await first.refused('flip', { personId: 'nobody', down: true })).toBe("400 That person isn't on the board.");
   });
 
-  it('keeps every tap when teammates tap at the same moment', async () => {
-    const { code, blue } = await startGame({ people: 6 });
-    const team = [blue, await Player.join(code, 'Bob', 'blue'), await Player.join(code, 'Bill', 'blue')];
-    const ids = (await blue.sees()).board.map((p) => p.id);
-    await Promise.all(ids.map((personId, i) => team[i % 3].does('flip', { personId, down: true })));
-    expect((await blue.sees()).down.sort()).toEqual(ids.sort());
+  it('keeps every suggestion when teammates tap at the same moment, and shows them only to the team', async () => {
+    const { code, first, second, two, three, twoId, threeId } = await teamGame();
+    const [a, b, c] = (await first.sees()).board.map((p) => p.id);
+    expect(await two.refused('suggest', { personId: a, down: true })).toBe(MOVED_ON);
+    await reachFlipping(first, second);
+    await Promise.all([
+      two.does('suggest', { personId: a, down: true }),
+      three.does('suggest', { personId: a, down: false }),
+      two.does('suggest', { personId: b, down: true }),
+      three.does('suggest', { personId: c, down: true }),
+    ]);
+    const { suggestions, down } = await first.sees();
+    expect(down).toEqual([]);
+    expect(suggestions).toHaveLength(4);
+    expect(suggestions).toContainEqual({ by: threeId, personId: a, down: false });
+    expect((await second.sees()).suggestions).toEqual([]);
+    expect((await (await call(`/guess-who/${code}`)).json()).room.suggestions).toEqual([]);
+
+    // Following one clears it, and leaves the teammate who disagreed.
+    expect((await first.does('flip', { personId: a, down: true })).suggestions).toHaveLength(3);
+    expect((await two.does('suggest', { personId: b, down: null })).suggestions.some((s) => s.by === twoId)).toBe(false);
+    await first.does('lockIn');
+    await reachFlipping(second, two);
+    expect((await second.sees()).suggestions).toEqual([]);
+  });
+});
+
+describe('captains', () => {
+  const captainOf = async (player: Player) => (await player.sees()).captains[player.team];
+
+  it('change every turn, and come round again', async () => {
+    const { first, second, two, three, oneId, twoId, threeId } = await teamGame();
+    const order = [first, two, three, first];
+    for (const [i, id] of [oneId, twoId, threeId, oneId].entries()) {
+      expect(await captainOf(first)).toBe(id);
+      expect(await order[(i + 1) % 3].refused('ask')).toBe(NOT_CAPTAIN);
+      await reachFlipping(order[i], second);
+      await order[i].does('lockIn');
+      await reachFlipping(second, two);
+      await second.does('lockIn'); // a team of one is always its own captain
+    }
+  });
+
+  it('are skipped when they have been gone a while, and can be replaced as soon as they are away', async () => {
+    const { first, second, two, three, twoId, threeId } = await teamGame();
+    await reachFlipping(first, second);
+    expect(await two.refused('takeOver')).toBe('409 Your captain is back.');
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 60 * 1000);
+    expect(await second.refused('takeOver')).toBe(NOT_YOUR_TURN);
+    await two.does('takeOver');
+    expect(await captainOf(two)).toBe(twoId);
+    await two.does('lockIn');
+    expect(await captainOf(two)).toBe(threeId);
+    vi.spyOn(Date, 'now').mockReturnValue(now + 10 * 60 * 1000);
+    for (const player of [second, two]) await player.sees();
+    await reachFlipping(second, two);
+    await second.does('lockIn');
+    expect(await captainOf(two)).toBe(twoId); // Three and the first captain are both long gone
+  });
+
+  it('pass the role on when they leave, also when nobody else is there yet', async () => {
+    const { code, first, second, two, three, twoId } = await teamGame();
+    await first.does('leave');
+    expect(await captainOf(two)).toBe(twoId);
+    await two.does('leave');
+    await three.does('leave');
+    const late = await Player.join(code, 'Late', first.team);
+    await reachFlipping(late, second);
+  });
+
+  it('are given to a game that was saved before captains existed', async () => {
+    const { code, first } = await startGame();
+    await database
+      .prepare("UPDATE rooms SET state = json_remove(state, '$.captains', '$.suggestions', '$.proposal', '$.refused')")
+      .run();
+    expect((await first.does('ask')).phase).toBe('answer');
+    expect((await call(`/guess-who/${code}`)).status).toBe(200);
   });
 });
 
@@ -190,6 +284,124 @@ describe('guessing', () => {
     const { first, second } = await startGame({ wrongGuess: 'game' });
     const { wrong } = await guesses(first);
     expect(await first.does('guess', { personId: wrong })).toMatchObject({ phase: 'over', winner: second.team });
+  });
+});
+
+describe('agreeing on a guess', () => {
+  it('waits for every teammate, and tells nobody else who it is', async () => {
+    const { code, first, second, two, three, twoId } = await teamGame();
+    const { right } = await guesses(first);
+    expect(await two.refused('guess', { personId: right })).toBe(NOT_CAPTAIN);
+    expect(await first.does('guess', { personId: right })).toMatchObject({
+      phase: 'ask',
+      proposal: { personId: right, agreed: [] },
+    });
+    expect(await second.refused('agree', { personId: right, yes: true })).toBe(NOT_YOUR_TURN);
+    expect(await first.refused('agree', { personId: right, yes: true })).toBe('409 The captain has changed their mind.');
+    expect(await two.does('agree', { personId: right, yes: true })).toMatchObject({ phase: 'ask', proposal: { agreed: [twoId] } });
+    const tv = (await (await call(`/guess-who/${code}`)).json()).room;
+    for (const room of [await second.sees(), tv]) expect(room).toMatchObject({ proposal: null, agreeing: true });
+    expect(await three.does('agree', { personId: right, yes: true })).toMatchObject({ phase: 'over', winner: first.team });
+  });
+
+  it('is called off by one no, and the captain can still ask', async () => {
+    const { first, second, two, three } = await teamGame();
+    const { wrong } = await guesses(first);
+    await first.does('guess', { personId: wrong });
+    await two.does('agree', { personId: wrong, yes: true });
+    expect(await three.does('agree', { personId: wrong, yes: false })).toMatchObject({
+      phase: 'ask',
+      turn: first.team,
+      proposal: null,
+      refused: { by: 'Three' },
+      log: [],
+    });
+    expect((await second.sees()).refused).toBeNull();
+    expect(await two.refused('agree', { personId: wrong, yes: true })).toBe('409 The captain has changed their mind.');
+    await first.does('ask');
+  });
+
+  it('counts a yes only for the person it was about', async () => {
+    const { first, two } = await teamGame();
+    const { right, wrong } = await guesses(first);
+    await first.does('guess', { personId: wrong });
+    await two.does('agree', { personId: wrong, yes: true });
+    await first.does('cancelGuess');
+    expect((await first.does('guess', { personId: right })).proposal).toEqual({ personId: right, agreed: [] });
+    expect(await two.refused('agree', { personId: wrong, yes: true })).toBe('409 The captain has changed their mind.');
+  });
+
+  it('does not wait for teammates who have gone', async () => {
+    const { first, second, two } = await teamGame();
+    const { wrong } = await guesses(first);
+    await first.does('guess', { personId: wrong });
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 60 * 1000);
+    await first.sees();
+    expect(await two.does('agree', { personId: wrong, yes: true })).toMatchObject({ phase: 'ask', turn: second.team, down: [wrong] });
+  });
+});
+
+describe('sharing a device', () => {
+  /** Ann and Kid share a device, and Bo has their own. The blue team goes first. */
+  async function sharedGame() {
+    await addPeople(4);
+    const code = await newGame();
+    const ann = await Player.join(code, 'Ann', 'blue');
+    const kid = (await ann.does('addPlayer', { name: ' Kid ' })).mine[1];
+    const bo = await Player.join(code, 'Bo', 'blue');
+    const red = await Player.join(code, 'Rob', 'red');
+    if ((await ann.does('start')).turn === 'red') {
+      await reachFlipping(red, ann);
+      await red.does('lockIn');
+    }
+    return { code, ann, kid, bo, red };
+  }
+
+  it('gives each person their own turn as captain', async () => {
+    const { ann, kid, bo, red } = await sharedGame();
+    const captains: string[] = [];
+    for (const captain of [ann, ann, bo, ann]) {
+      const { me, captains: now } = await captain.sees();
+      expect(now.blue).toBe(me!.id);
+      captains.push(me!.name);
+      await reachFlipping(captain, red);
+      await captain.does('lockIn');
+      await reachFlipping(red, ann);
+      await red.does('lockIn');
+    }
+    expect(captains).toEqual(['Ann', 'Kid', 'Bo', 'Ann']);
+    expect((await bo.sees()).players.find((p) => p.id === kid.id)).toMatchObject({ team: 'blue', online: true });
+  });
+
+  it('lets each person suggest, but only for people on that device', async () => {
+    const { ann, kid, bo, red } = await sharedGame();
+    await reachFlipping(ann, red);
+    const { board, me } = await ann.sees();
+    const personId = board[0].id;
+    expect((await ann.does('suggest', { as: kid.id, personId, down: true })).suggestions).toEqual([
+      { by: kid.id, personId, down: true },
+    ]);
+    expect(await bo.refused('suggest', { as: kid.id, personId, down: true })).toBe("403 That player isn't on this device.");
+    expect(await bo.refused('flip', { as: me!.id, personId, down: true })).toBe("403 That player isn't on this device.");
+  });
+
+  it('asks each person on the device about a guess', async () => {
+    const { ann, kid, bo } = await sharedGame();
+    const { right } = await guesses(ann);
+    expect(await ann.does('guess', { personId: right })).toMatchObject({ phase: 'ask' });
+    expect(await bo.does('agree', { personId: right, yes: true })).toMatchObject({ phase: 'ask' });
+    expect(await ann.does('agree', { as: kid.id, personId: right, yes: true })).toMatchObject({ phase: 'over', winner: 'blue' });
+  });
+
+  it('keeps people together when switching team or leaving, unless one is removed', async () => {
+    const ann = await Player.join(await newGame(), 'Ann', 'blue');
+    expect(await ann.refused('addPlayer', { name: ' ' })).toBe('400 Type their name first.');
+    const kid = (await ann.does('addPlayer', { name: 'Kid' })).mine[1];
+    await ann.does('addPlayer', { name: 'Gran' });
+    expect((await ann.does('switchTeam')).mine.map((p) => p.team)).toEqual(['red', 'red', 'red']);
+    expect((await ann.does('leave', { as: kid.id })).mine.map((p) => p.name)).toEqual(['Ann', 'Gran']);
+    expect(await ann.does('leave')).toMatchObject({ me: null, mine: [], players: [] });
   });
 });
 
@@ -279,6 +491,7 @@ describe('watching on a TV', () => {
   it('shows how many faces are left, and both secrets only once the game is over', async () => {
     const { code, first, second } = await startGame();
     const { right, wrong } = await guesses(first);
+    await reachFlipping(first, second);
     await first.does('flip', { personId: wrong, down: true });
     expect(await watch(code)).toMatchObject({
       left: { [first.team]: 3, [second.team]: 4 },
@@ -287,6 +500,9 @@ describe('watching on a TV', () => {
       reveal: null,
     });
     expect(await first.sees()).toMatchObject({ reveal: null, theirSecret: null });
+    await first.does('lockIn');
+    await reachFlipping(second, first);
+    await second.does('lockIn');
     await first.does('guess', { personId: right });
     expect((await watch(code)).reveal).toEqual(await secrets(code));
   });
