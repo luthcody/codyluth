@@ -21,6 +21,17 @@ const entries: GameEntry[] = [
     ],
   },
   {
+    kind: 'fibs',
+    name: 'Family Fibs',
+    blurb: 'Everyone invents an answer about one of you. Spot the real one.',
+    accent: 'var(--hot)',
+    Phone: dynamic(() => import('./fibs/phone')),
+    Tv: dynamic(() => import('./fibs/tv')),
+    Settings: dynamic(() => import('./fibs/settings')),
+    Art: dynamic(() => import('./fibs/art')),
+    masterActions: [{ type: 'skip', label: 'Stop waiting and move on' }],
+  },
+  {
     kind: 'sketch',
     name: 'Sketch and Guess',
     blurb: 'One of you draws with dots on a phone. Your team races to guess before the other team steals it.',

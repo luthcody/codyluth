@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { GameView, KitPlayer } from '../../../lib/games/kit/types';
 import games from '../games.module.scss';
 import { entryOf } from '../registry';
+import { tellDots } from '../guess-who/effects';
 import { FamilyGate } from './gate';
 import styles from './kit.module.scss';
 import { MasterPanel, Paused } from './master';
@@ -56,6 +57,12 @@ function Room({ game, room, onExit }: { game: Game; room: GameView; onExit: () =
   useEffect(() => {
     if (playing) window.scrollTo(0, 0);
   }, [playing]);
+
+  // The dots behind the page spell the game's name as it opens.
+  const title = entry?.name;
+  useEffect(() => {
+    if (title) tellDots({ type: 'text', lines: title.toUpperCase().split(' ') });
+  }, [title]);
 
   if (!entry) return <p>This game needs a newer version of the site. Reload the page.</p>;
 
