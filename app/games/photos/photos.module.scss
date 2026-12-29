@@ -1,0 +1,220 @@
+@import '../../../static/variables.scss';
+
+$spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+
+.title {
+  margin-bottom: 14px;
+}
+
+// ---- adding
+
+.adder {
+  max-width: 760px;
+  margin: 20px 0;
+  padding: clamp(16px, 4vw, 24px);
+  border: 2px dashed $line;
+  border-radius: 20px;
+  background: $panel;
+  transition: border-color 0.2s, transform 0.3s $spring;
+
+  > p {
+    margin: 4px 0 0;
+  }
+}
+
+.dragging {
+  border-color: $accent;
+  transform: scale(1.015);
+}
+
+.choose {
+  display: block;
+  padding-block: 16px;
+  font-family: $display-font;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.link {
+  margin-top: 12px;
+}
+
+.already {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-top: 6px;
+  font-size: 16px;
+
+  input {
+    width: 20px;
+    height: 20px;
+    accent-color: $accent;
+  }
+}
+
+// ---- naming
+
+.namer {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: 760px;
+  margin: 20px 0;
+  padding: 14px;
+  border-radius: 20px;
+  background: $panel;
+  box-shadow: inset 0 0 0 2px $accent;
+  animation: arrive 0.5s $spring;
+
+  > span:first-child {
+    flex: none;
+    width: clamp(92px, 26vw, 150px);
+    border-radius: 14px;
+  }
+
+  > div {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.left {
+  margin-left: 16px;
+  font-size: 16px;
+  color: $strong;
+}
+
+// ---- everyone
+
+.count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  margin: 24px 0 14px;
+  font-size: 16px;
+
+  strong {
+    font-family: $display-font;
+    font-size: 20px;
+    font-weight: 800;
+    color: $strong;
+  }
+}
+
+.back {
+  margin-left: auto;
+}
+
+.drawingNote i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: $accent;
+  animation: pulse 1s ease-in-out infinite alternate;
+}
+
+.anchor {
+  scroll-margin-top: 12px;
+}
+
+.redraw {
+  margin: 8px 0 14px;
+}
+
+.picture {
+  display: block;
+  position: relative;
+  align-self: start;
+  overflow: hidden;
+}
+
+// While it's being drawn, the photo breaks into the site's dots under a passing light.
+.working {
+  img {
+    filter: grayscale(1) contrast(1.4);
+    transition: filter 0.6s;
+  }
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  &::before {
+    background: radial-gradient(circle, $accent 32%, transparent 36%) 0 0 / 9px 9px;
+    opacity: 0.55;
+    animation: drift 1.6s linear infinite;
+  }
+
+  &::after {
+    background: linear-gradient(100deg, transparent 35%, $accent 50%, transparent 65%);
+    opacity: 0.6;
+    animation: sweep 1.7s ease-in-out infinite;
+  }
+}
+
+.badge {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  z-index: 2;
+  padding: 1px 8px;
+  border-radius: 12px;
+  background: $accent;
+  color: $on-accent;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 20px;
+}
+
+.failed {
+  background: $hot;
+}
+
+.revealed {
+  animation: turnOver 0.9s $spring;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+}
+
+@keyframes drift {
+  to {
+    background-position: 9px 9px;
+  }
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes turnOver {
+  from {
+    transform: perspective(600px) rotateY(180deg) scale(0.8);
+  }
+}

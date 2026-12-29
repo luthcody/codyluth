@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { addPeople, call, database, jpeg, setUpDatabase } from './helpers';
+import { describe, expect, it, vi } from 'vitest';
+import { addPeople, call, database, env, jpeg, setUpDatabase } from './helpers';
 
 setUpDatabase();
 
@@ -25,27 +25,27 @@ describe('adding people', () => {
     expect((await (await add('')).json()).person.name).toBe('New person');
   });
 
-  it('refuses files that are not JPEGs or are over 1.5 MB', async () => {
+  it('refuses files that are not JPEGs or are over 950 KB', async () => {
     expect((await add('Ann', 'hello')).status).toBe(400);
-    const big = new Uint8Array(1.5 * 1024 * 1024 + 1);
+    const big = new Uint8Array(950 * 1000 + 1);
     big.set(jpeg());
     expect((await add('Ann', big)).status).toBe(413);
     expect(await list()).toEqual([]);
   });
 
-  it('accepts a photo of exactly 1.5 MB', async () => {
-    const largest = new Uint8Array(1.5 * 1024 * 1024);
+  it('accepts a photo of exactly 950 KB', async () => {
+    const largest = new Uint8Array(950 * 1000);
     largest.set(jpeg());
     expect((await add('Ann', largest)).status).toBe(201);
   });
 
-  it('stops at 60 people', async () => {
+  it('stops at 200 people', async () => {
     await database.batch(
-      Array.from({ length: 59 }, (_, i) =>
+      Array.from({ length: 199 }, (_, i) =>
         database.prepare("INSERT INTO people (id, name, focus, photo) VALUES (?, 'A', '{}', x'00')").bind(`p${i}`)
       )
     );
-    expect((await add('Sixtieth')).status).toBe(201);
+    expect((await add('Last one')).status).toBe(201);
     expect((await add('One too many')).status).toBe(409);
   });
 });
@@ -56,14 +56,14 @@ describe('editing people', () => {
     const [{ id }] = await list();
     await edit(id, { name: 'Grandma' });
     await edit(id, { focus: { x: 10, y: 20, zoom: 2 } });
-    expect(await list()).toEqual([{ id, name: 'Grandma', focus: { x: 10, y: 20, zoom: 2 } }]);
+    expect(await list()).toMatchObject([{ id, name: 'Grandma', focus: { x: 10, y: 20, zoom: 2 } }]);
   });
 
   it('keeps the crop inside the photo, and ignores a blank name', async () => {
     await addPeople(1);
     const [{ id }] = await list();
     await edit(id, { name: '  ', focus: { x: -5, y: 500, zoom: 'big' } });
-    expect(await list()).toEqual([{ id, name: 'Person 1', focus: { x: 0, y: 100, zoom: 1 } }]);
+    expect(await list()).toMatchObject([{ id, name: 'Person 1', focus: { x: 0, y: 100, zoom: 1 } }]);
   });
 
   it('removes a person and their photo', async () => {
@@ -74,5 +74,80 @@ describe('editing people', () => {
     expect((await call(`/people/${id}/photo`)).status).toBe(404);
     expect((await call(`/people/${id}`, { method: 'DELETE' })).status).toBe(404);
     expect((await edit(id, { name: 'Ghost' })).status).toBe(404);
+  });
+});
+
+// These never reach OpenAI: fetch is replaced with a stand-in.
+describe('cartoons', () => {
+  const draw = (id: string) => call(`/people/${id}/cartoon`, { method: 'POST' });
+  const picture = async (id: string) => [...new Uint8Array(await (await call(`/people/${id}/photo`)).arrayBuffer())];
+  const answer = (body: unknown, status = 200) =>
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(body, { status }));
+  const drawing = { data: [{ b64_json: Buffer.from(jpeg(9)).toString('base64') }], usage: { input_tokens: 1000, output_tokens: 2000 } };
+  const spent = () => database.prepare('SELECT count, cost FROM openai_usage').first<{ count: number; cost: number }>();
+
+  async function onePerson() {
+    env.OPENAI_API_KEY = 'made-up';
+    await addPeople(1);
+    return (await list())[0].id as string;
+  }
+
+  it('replaces the photo, records the real price, and can go back', async () => {
+    const id = await onePerson();
+    const openAi = answer(drawing);
+    expect((await (await draw(id)).json()).person).toMatchObject({ cartoon: 'done', hasOriginal: true, version: 2 });
+    expect(openAi).toHaveBeenCalledTimes(1);
+    expect(await picture(id)).toEqual([...jpeg(9)]);
+    expect(await spent()).toEqual({ count: 1, cost: 1000 * 8 + 2000 * 30 });
+    expect((await call(`/people/${id}/cartoon`, { method: 'DELETE' })).status).toBe(200);
+    expect(await picture(id)).toEqual([...jpeg(1)]);
+  });
+
+  it('keeps the photo and charges nothing when OpenAI refuses', async () => {
+    const id = await onePerson();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    answer({ error: { code: 'moderation_blocked' } }, 400);
+    expect((await draw(id)).status).toBe(422);
+    expect((await list())[0].cartoon).toBe('failed');
+    expect(await picture(id)).toEqual([...jpeg(1)]);
+    expect(await spent()).toEqual({ count: 0, cost: 0 });
+  });
+
+  it('stops asking OpenAI once the day or month limit is reached', async () => {
+    const id = await onePerson();
+    const openAi = answer(drawing);
+    const today = new Date().toISOString().slice(0, 10);
+    const use = (count: number, cost: number) =>
+      database.prepare('INSERT OR REPLACE INTO openai_usage VALUES (?, ?, ?, ?)').bind(today, 'cartoon', count, cost).run();
+    await use(50, 0);
+    expect((await draw(id)).status).toBe(503);
+    await use(1, 19_950_000);
+    expect((await draw(id)).status).toBe(503);
+    expect(openAi).not.toHaveBeenCalled();
+  });
+
+  it('needs a key', async () => {
+    const id = await onePerson();
+    delete env.OPENAI_API_KEY;
+    expect((await draw(id)).status).toBe(503);
+  });
+});
+
+describe('adding by link', () => {
+  const add = (url: unknown) => call('/people/link', { method: 'POST', json: { url } });
+
+  it('refuses addresses that are not ordinary websites, without visiting them', async () => {
+    const visit = vi.spyOn(globalThis, 'fetch');
+    for (const url of ['http://127.0.0.1/a.jpg', 'http://0x7f.1/', 'http://[::1]/', 'http://localhost/', 'ftp://example.com/', 'https://a.internal/', 'https://example.com:8080/']) {
+      expect((await add(url)).status, url).toBe(422);
+    }
+    expect((await add('')).status).toBe(400);
+    expect(visit).not.toHaveBeenCalled();
+  });
+
+  it('refuses a website name that leads to a private address', async () => {
+    const visit = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ Answer: [{ type: 1, data: '10.0.0.5' }] }));
+    expect((await add('https://example.com/a.jpg')).status).toBe(422);
+    expect(visit.mock.calls.every(([url]) => String(url).startsWith('https://dns.google/'))).toBe(true);
   });
 });

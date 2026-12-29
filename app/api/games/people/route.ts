@@ -1,12 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireFamily } from '../../../../lib/games/auth';
-import { MAX_PEOPLE, MAX_PHOTO_BYTES, addPerson, cleanName, isJpeg, listPeople } from '../../../../lib/games/people';
+import { cartoonsReady } from '../../../../lib/games/cartoons';
+import { MAX_PEOPLE, MAX_PHOTO_BYTES, addPerson, cleanName, isJpeg, listPool } from '../../../../lib/games/people';
 
 export async function GET(req: NextRequest) {
-  return (await requireFamily(req)) || NextResponse.json({ people: await listPeople() });
+  const denied = await requireFamily(req);
+  if (denied) return denied;
+  return NextResponse.json({ people: await listPool(), cartoonsReady: cartoonsReady(), max: MAX_PEOPLE });
 }
 
-/** The browser shrinks each photo and sends it as a JPEG body, with ?name= alongside. */
+/**
+ * The browser shrinks each photo and sends it as a JPEG body, with ?name= alongside.
+ * With ?cartoon=done the picture is a cartoon already, so it's kept as it is.
+ */
 export async function POST(req: NextRequest) {
   const denied = await requireFamily(req);
   if (denied) return denied;
@@ -17,7 +23,8 @@ export async function POST(req: NextRequest) {
   if (photo.byteLength > MAX_PHOTO_BYTES) return tooBig();
   if (!isJpeg(photo)) return NextResponse.json({ error: "That file isn't a photo we can use." }, { status: 400 });
 
-  const person = await addPerson(cleanName(req.nextUrl.searchParams.get('name')) || 'New person', photo);
+  const query = req.nextUrl.searchParams;
+  const person = await addPerson(cleanName(query.get('name')), photo, query.get('cartoon') === 'done');
   if (!person) return NextResponse.json({ error: `You can have up to ${MAX_PEOPLE} people.` }, { status: 409 });
   return NextResponse.json({ person }, { status: 201 });
 }

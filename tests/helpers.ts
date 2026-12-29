@@ -1,11 +1,13 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import * as game from '../app/api/games/guess-who/[code]/route';
 import * as games from '../app/api/games/guess-who/route';
+import * as cartoon from '../app/api/games/people/[id]/cartoon/route';
 import * as photo from '../app/api/games/people/[id]/photo/route';
 import * as person from '../app/api/games/people/[id]/route';
+import * as link from '../app/api/games/people/link/route';
 import * as people from '../app/api/games/people/route';
 import * as session from '../app/api/games/session/route';
 import type { Database } from '../lib/games/cloudflare';
@@ -13,7 +15,7 @@ import type { RoomView, Team } from '../lib/games/types';
 
 export const FAMILY_CODE = 'Test Code'; // made up for the tests, not the real one
 
-export const env: { GAMES_DB?: Database; GAMES_FAMILY_CODE?: string } = {};
+export const env: { GAMES_DB?: Database; GAMES_FAMILY_CODE?: string; OPENAI_API_KEY?: string } = {};
 export let database: Database;
 
 /** Gives each test an empty copy of the real tables, in Cloudflare's own local version of D1. */
@@ -23,7 +25,11 @@ export function setUpDatabase() {
   beforeAll(async () => {
     platform = await getPlatformProxy({ persist: false, envFiles: [] });
     database = platform.env.GAMES_DB;
-    const tables = readFileSync(new URL('../migrations/0001_games.sql', import.meta.url), 'utf8');
+    const folder = new URL('../migrations/', import.meta.url);
+    const tables = readdirSync(folder)
+      .sort()
+      .map((file) => readFileSync(new URL(file, folder), 'utf8').replace(/--.*$/gm, ''))
+      .join('\n');
     await database.batch(
       tables
         .split(';')
@@ -35,9 +41,10 @@ export function setUpDatabase() {
   beforeEach(async () => {
     env.GAMES_DB = database;
     env.GAMES_FAMILY_CODE = FAMILY_CODE;
-    (globalThis as any)[Symbol.for('__cloudflare-context__')] = { env, ctx: {}, cf: {} };
+    delete env.OPENAI_API_KEY;
+    (globalThis as any)[Symbol.for('__cloudflare-context__')] = { env, ctx: { waitUntil: () => {} }, cf: {} };
     await database.batch(
-      ['people', 'rooms', 'presence', 'sign_in_attempts'].map((table) => database.prepare(`DELETE FROM ${table}`))
+      ['people', 'person_originals', 'openai_usage', 'rooms', 'presence', 'sign_in_attempts'].map((table) => database.prepare(`DELETE FROM ${table}`))
     );
   });
 
@@ -74,6 +81,8 @@ export async function call(path: string, options: Options = {}): Promise<Respons
   if (root === 'session') route = session;
   else if (root === 'guess-who' && id) [route, context] = [game, params({ code: id })];
   else if (root === 'guess-who') route = games;
+  else if (root === 'people' && id === 'link') route = link;
+  else if (root === 'people' && last === 'cartoon') [route, context] = [cartoon, params({ id })];
   else if (root === 'people' && last === 'photo') [route, context] = [photo, params({ id })];
   else if (root === 'people' && id) [route, context] = [person, params({ id })];
   else if (root === 'people') route = people;

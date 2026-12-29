@@ -15,16 +15,35 @@ export type Database = {
   batch(statements: Statement[]): Promise<Result<any>[]>;
 };
 
-type Env = { GAMES_DB?: Database; GAMES_FAMILY_CODE?: string };
+type Env = {
+  GAMES_DB?: Database;
+  GAMES_FAMILY_CODE?: string;
+  OPENAI_API_KEY?: string;
+  /** Only for testing against a stand-in for OpenAI. */
+  OPENAI_BASE_URL?: string;
+};
+type Context = { env?: Env; ctx?: { waitUntil(work: Promise<unknown>): void } };
 
 /** Empty when the site isn't running on Cloudflare, such as under "next dev". */
-function env(): Env {
+function context(): Context {
   try {
-    return getCloudflareContext().env as Env;
+    return getCloudflareContext() as Context;
   } catch {
     return {};
   }
 }
+const env = () => context().env || {};
+
+/** Lets work finish (for up to 30 seconds) even if the phone that asked for it goes to sleep. */
+export function keepGoing<T>(work: Promise<T>) {
+  context().ctx?.waitUntil(work.catch(() => {}));
+  return work;
+}
+
+export const openAi = () => ({
+  key: (env().OPENAI_API_KEY || '').trim(),
+  url: env().OPENAI_BASE_URL || 'https://api.openai.com/v1',
+});
 
 export const familyCode = () => (env().GAMES_FAMILY_CODE || '').trim();
 export const isConfigured = () => familyCode() !== '' && !!env().GAMES_DB;
