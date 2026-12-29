@@ -111,7 +111,7 @@ export default function Tv() {
       )}
       <div className={styles.corner}>
         {offline && <span role="alert">Connection lost. Trying again...</span>}
-        <FullScreen />
+        <FullScreen always={!running.length} />
       </div>
     </div>,
     document.body,
@@ -211,15 +211,36 @@ function useWakeLock(on: boolean) {
   }, [on]);
 }
 
-function FullScreen() {
+const SHOW_BUTTON_MS = 5000;
+
+/**
+ * Offers full screen, without sitting on top of a game: the button only shows for a few
+ * seconds after the mouse, a key or the screen is touched. `always` keeps it up while nothing is playing.
+ */
+function FullScreen({ always }: { always: boolean }) {
   const [available, setAvailable] = useState(false);
+  const [woken, setWoken] = useState(false);
   useEffect(() => {
     const check = () => setAvailable(!!document.fullscreenEnabled && !document.fullscreenElement);
     check();
     document.addEventListener('fullscreenchange', check);
     return () => document.removeEventListener('fullscreenchange', check);
   }, []);
-  if (!available) return null;
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const wake = () => {
+      setWoken(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setWoken(false), SHOW_BUTTON_MS);
+    };
+    const events = ['pointermove', 'pointerdown', 'keydown'];
+    events.forEach((event) => window.addEventListener(event, wake));
+    return () => {
+      clearTimeout(timer);
+      events.forEach((event) => window.removeEventListener(event, wake));
+    };
+  }, []);
+  if (!available || !(always || woken)) return null;
   return (
     <button className={styles.fullScreen} onClick={() => document.documentElement.requestFullscreen().catch(() => undefined)}>
       Full screen
