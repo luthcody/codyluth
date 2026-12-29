@@ -15,6 +15,7 @@ const TITLES: Record<string, string[]> = {
   '/games': ['GAMES'],
   '/games/guess-who': ['GUESS', 'WHO'],
   '/games/photos': ['FAMILY', 'PHOTOS'],
+  '/games/draw': ['DRAW'],
   '/games/play': [],
   '/games/join': [],
   '/tv': ['GAMES'],

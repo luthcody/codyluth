@@ -7,12 +7,15 @@ import { burst, calm, confetti } from '../../games/guess-who/effects';
 import Face from '../../games/guess-who/face';
 import { JoinQr } from '../../games/kit/qr';
 import { cards } from '../../games/registry';
+import { loadArtworks } from './gallery';
 import { scenes } from './scenes';
 import styles from './screensaver.module.scss';
 import { Actor, Champions, Extras, MAX_CAST, Scene, Sprite, Stage, dealer } from './stage';
 
 const PEOPLE_EVERY_MS = 5 * 60 * 1000;
 const CHAMPIONS_EVERY_MS = 30 * 60 * 1000;
+// Someone who has just sent a drawing is looking up at the TV, so this is asked often.
+const DRAWINGS_EVERY_MS = 12 * 1000;
 const LEAVE_MS = 700;
 const COLORS = ['--accent', '--hot', '--strong'];
 const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
@@ -56,6 +59,7 @@ const loadChampions = async () => {
 };
 
 const NO_CHAMPIONS: Champions[] = [];
+const NO_DRAWINGS: Extras['drawings'] = [];
 
 /**
  * What the TV does while no game is running: the family's faces, in one short scene after
@@ -66,17 +70,23 @@ const NO_CHAMPIONS: Champions[] = [];
 export default function Screensaver({ site, children }: { site: string; children: React.ReactNode }) {
   const people = useEvery<Person[] | null>(PEOPLE_EVERY_MS, loadPeople, null);
   const champions = useEvery(CHAMPIONS_EVERY_MS, loadChampions, NO_CHAMPIONS);
+  const drawings = useEvery(DRAWINGS_EVERY_MS, loadArtworks, NO_DRAWINGS);
   const [still] = useState(calm);
   const [show, setShow] = useState<Show | null>(null);
   const layer = useRef<HTMLDivElement | null>(null);
   const caption = useRef<HTMLParagraphElement | null>(null);
-  const latest = useRef<{ people: Person[]; extras: Extras }>({ people: [], extras: { champions: [] } });
+  const latest = useRef<{ people: Person[]; extras: Extras }>({ people: [], extras: { champions: [], drawings: [] } });
   const [deal] = useState(() => dealer(scenes));
+  /** How many scenes have played since each one last did. */
+  const since = useRef(new Map<Scene, number>());
+  const cutShort = useRef(() => undefined as void);
   const any = !!people?.length;
 
   useEffect(() => {
-    latest.current = { people: people || [], extras: { champions } };
-  }, [people, champions]);
+    latest.current = { people: people || [], extras: { champions, drawings } };
+    // A drawing that has just arrived doesn't wait for the scene that is playing to finish.
+    if (scenes.some((scene) => scene.breaking?.(latest.current.extras))) cutShort.current();
+  }, [people, champions, drawings]);
 
   const next = useRef(() => undefined as void);
   useEffect(() => {
@@ -85,8 +95,11 @@ export default function Screensaver({ site, children }: { site: string; children
       // /tv?scene=pong plays one scene over and over, for trying it out.
       const asked = new URLSearchParams(window.location.search).get('scene');
       const ready = (s: Scene) => (!s.ready || s.ready(pool, extras)) && (!asked || s.name === asked);
-      const scene = pool.length ? deal(ready) || deal((s) => !s.ready || s.ready(pool, extras)) : undefined;
+      const waited = (s: Scene) => since.current.get(s) ?? 99;
+      const pressing = scenes.find((s) => ready(s) && s.due?.(pool, extras, waited(s)));
+      const scene = pool.length ? pressing || deal(ready) || deal((s) => !s.ready || s.ready(pool, extras)) : undefined;
       if (!scene) return setShow(null);
+      scenes.forEach((s) => since.current.set(s, s === scene ? 0 : waited(s) + 1));
       setShow((before) => {
         const side = scene.card || (Math.random() < 0.5 ? 'top' : 'bottom');
         const corners = CORNERS.filter((corner) => corner.startsWith(side) && corner !== before?.corner);
@@ -128,11 +141,14 @@ export default function Screensaver({ site, children }: { site: string; children
       }),
     );
     const words = caption.current;
+    const tidying: (() => void)[] = [];
     const stage: Stage = {
       w,
       h,
       u,
       sprites,
+      root,
+      after: (tidy) => void tidying.push(tidy),
       say(text) {
         if (!words || words.textContent === text) return;
         words.textContent = text;
@@ -156,14 +172,29 @@ export default function Screensaver({ site, children }: { site: string; children
       leaving = setTimeout(() => next.current(), LEAVE_MS);
     };
 
+    const tidy = () => {
+      for (const one of tidying.splice(0)) {
+        try {
+          one();
+        } catch {
+          // Whatever a scene left behind goes with its faces anyway.
+        }
+      }
+    };
+
     const drawn: { alpha: number; z: number }[] = sprites.map(() => ({ alpha: -1, z: -1 }));
     let step: (dt: number, t: number) => void;
     try {
       step = show.scene.start(stage, latest.current.extras);
     } catch {
       leave();
-      return () => clearTimeout(leaving);
+      return () => {
+        clearTimeout(leaving);
+        tidy();
+      };
     }
+    // A scene with news of its own is never cut short by more of it.
+    cutShort.current = show.scene.breaking ? () => undefined : leave;
     const seconds = typeof show.scene.seconds === 'number' ? show.scene.seconds : show.scene.seconds(sprites.length);
 
     const tick = (now: number) => {
@@ -196,7 +227,9 @@ export default function Screensaver({ site, children }: { site: string; children
       cancelAnimationFrame(frame);
       clearTimeout(leaving);
       window.removeEventListener('resize', leave);
+      cutShort.current = () => undefined;
       stage.say('');
+      tidy();
     };
   }, [show]);
 

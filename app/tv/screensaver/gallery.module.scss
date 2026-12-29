@@ -1,0 +1,172 @@
+@import '../../../static/variables.scss';
+
+// The drawing scenes of the TV screensaver (gallery.ts). Measured in --u like the rest of the TV.
+@function u($n) {
+  @return calc(var(--u) * #{$n});
+}
+
+$spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+
+// The six inks, as in Sketch and Guess. Drawings are stored as ink numbers, so each screen
+// shows them in colours that suit its own dark or light setting.
+.easel,
+.frame {
+  --ink0: #f4f4f0;
+  --ink1: #c6ff3d;
+  --ink2: #ff3d8b;
+  --ink3: #6cc3ff;
+  --ink4: #ffb02e;
+  --ink5: #b78cff;
+  --dot: #8d8d95;
+  --pad: #050507;
+
+  @media (prefers-color-scheme: light) {
+    --ink0: #17152a;
+    --ink1: #1f9d4d;
+    --ink2: #ff3b2f;
+    --ink3: #2b25f5;
+    --ink4: #f08a00;
+    --ink5: #8a3ffc;
+    --dot: #8b86a3;
+    --pad: #fffdf8;
+  }
+}
+
+// ---- one drawing, being made again
+
+.easel {
+  position: absolute;
+  border-radius: u(2.2);
+  background-color: var(--pad);
+  background-image: radial-gradient(var(--grid) 1.5px, transparent 1.6px);
+  background-size: 5% 5%;
+  box-shadow: 0 0 0 u(0.25) $line, 0 u(2) u(5) u(-2) var(--shadow);
+  overflow: hidden;
+  // Only slides and fades in: the pad measures itself as soon as it exists, so it must not be scaled.
+  animation: easelIn 0.9s ease-out backwards;
+  transition: box-shadow 0.6s;
+
+  canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  &.done {
+    box-shadow: 0 0 0 u(0.5) $ground, 0 0 0 u(1.1) $accent, 0 u(2) u(6) u(-1) var(--shadow);
+  }
+}
+
+.plaque {
+  text-align: center;
+  line-height: 1.15;
+}
+
+.title {
+  overflow: hidden;
+  color: $strong;
+  font-family: $display-font;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &::before {
+    content: '\201C';
+  }
+
+  &::after {
+    content: '\201D';
+  }
+}
+
+.by {
+  overflow: hidden;
+  color: $muted;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Under the artist, once the drawing is finished.
+.sign {
+  position: absolute;
+  opacity: 0;
+  transform: translateY(u(2));
+  transition: opacity 0.6s 0.5s, transform 0.7s $spring 0.5s;
+
+  .title {
+    font-size: u(2.6);
+    white-space: normal;
+  }
+
+  .by {
+    margin-top: u(0.5);
+    font-size: u(2.3);
+  }
+
+  // No title: the name is the headline.
+  .by:first-child {
+    color: $strong;
+    font-family: $display-font;
+    font-size: u(3);
+    font-weight: 900;
+  }
+
+  &.shown {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+// ---- a wall of them
+
+.frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: u(1.2) u(1.2) u(0.9);
+  border-radius: u(1.6);
+  background: $panel;
+  box-shadow: 0 0 0 u(0.2) $line, 0 u(1.6) u(4) u(-1.6) var(--shadow);
+  transform: translate3d(-200vw, 0, 0);
+  will-change: transform;
+
+  &[data-tone='0'] {
+    box-shadow: 0 0 0 u(0.3) $accent, 0 u(1.6) u(4) u(-1.6) var(--shadow);
+  }
+
+  &[data-tone='1'] {
+    box-shadow: 0 0 0 u(0.3) $hot, 0 u(1.6) u(4) u(-1.6) var(--shadow);
+  }
+
+  canvas {
+    display: block;
+    border-radius: u(0.9);
+    background: var(--pad);
+  }
+
+  .plaque {
+    margin-top: u(0.8);
+    // Leaves room for the artist's face at the corner.
+    padding-right: u(5);
+    text-align: left;
+  }
+
+  .title {
+    font-size: u(1.5);
+  }
+
+  .by {
+    font-size: u(1.4);
+  }
+}
+
+@keyframes easelIn {
+  from {
+    opacity: 0;
+    transform: translateY(u(5));
+  }
+}

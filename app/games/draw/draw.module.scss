@@ -1,0 +1,338 @@
+@import '../../../static/variables.scss';
+
+// The drawing page. The pad and its pens are Sketch and Guess's own (sketch.module.scss),
+// so a drawing feels the same in the game and out of it. This file is everything around them.
+
+$spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+
+// The six inks, as in Sketch and Guess. Drawings are stored as ink numbers, so each screen
+// shows them in colours that suit its own dark or light setting.
+.studio,
+.inks {
+  --ink0: #f4f4f0;
+  --ink1: #c6ff3d;
+  --ink2: #ff3d8b;
+  --ink3: #6cc3ff;
+  --ink4: #ffb02e;
+  --ink5: #b78cff;
+  --dot: #8d8d95;
+  --pad: #050507;
+
+  @media (prefers-color-scheme: light) {
+    --ink0: #17152a;
+    --ink1: #1f9d4d;
+    --ink2: #ff3b2f;
+    --ink3: #2b25f5;
+    --ink4: #f08a00;
+    --ink5: #8a3ffc;
+    --dot: #8b86a3;
+    --pad: #fffdf8;
+  }
+}
+
+.lead {
+  max-width: 560px;
+}
+
+.artists {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  color: $muted;
+  font-size: 16px;
+
+  > span {
+    width: 100%;
+  }
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 4px 16px 4px 5px;
+    border: 2px solid $line;
+    border-radius: 999px;
+    background: $panel;
+    color: $strong;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.3s $spring, border-color 0.15s;
+
+    &:active {
+      transform: scale(0.94);
+    }
+  }
+
+  .me {
+    border-color: $accent;
+    transform: translateY(-2px);
+  }
+}
+
+.easel {
+  max-width: 560px;
+}
+
+// Whose drawing it is, in the corner like a signature.
+.signature {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 12px 3px 3px;
+  border-radius: 999px;
+  background: $panel;
+  color: $strong;
+  font-size: 14px;
+  font-weight: 700;
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+// Sent: the pad becomes a picture in a frame.
+.framed {
+  box-shadow: 0 0 0 3px $ground, 0 0 0 9px $accent, 0 24px 50px -18px var(--shadow);
+  animation: hang 0.7s $spring;
+}
+
+.send {
+  width: 100%;
+  font-size: 19px;
+}
+
+.sent {
+  padding: 4px 2px 0;
+  animation: rise 0.5s $spring backwards;
+
+  strong {
+    display: block;
+    margin-bottom: 6px;
+    color: $strong;
+    font: 900 clamp(22px, 6.4vw, 30px) / 1.15 $display-font;
+  }
+
+  button {
+    width: 100%;
+  }
+}
+
+// ---- what is on the TV
+
+.wall {
+  margin-top: 44px;
+
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 14px;
+    max-width: 900px;
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+    border: 2px solid $line;
+    border-radius: 18px;
+    background: $panel;
+    animation: rise 0.5s $spring backwards;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 12px;
+    background: var(--pad);
+  }
+
+  a {
+    color: $strong;
+  }
+}
+
+.plaque {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: $muted;
+  font-size: 14px;
+  line-height: 1.25;
+
+  > span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  strong {
+    display: block;
+    overflow: hidden;
+    color: $strong;
+    text-overflow: ellipsis;
+  }
+}
+
+.remove {
+  align-self: flex-start;
+  min-height: 36px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: $muted;
+  font-size: 14px;
+  text-decoration: underline;
+  cursor: pointer;
+
+  &.sure {
+    color: $hot;
+    font-weight: 800;
+  }
+}
+
+// ---- the way in, on the games page
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: 900px;
+  margin: 26px 0 34px;
+  padding: 16px 18px;
+  border: 2px dashed $line;
+  border-radius: 22px;
+  background: $panel;
+  color: $text;
+  text-decoration: none;
+  animation: rise 0.6s $spring backwards 0.3s;
+  transition: transform 0.3s $spring, border-color 0.2s, background-color 0.2s;
+
+  @media (hover: hover) {
+    &:hover {
+      transform: translateY(-3px) rotate(0.4deg);
+      border-color: $hot;
+      background: $panel-hover;
+    }
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  > span:nth-child(2) {
+    flex: 1;
+    min-width: 0;
+  }
+
+  strong {
+    display: block;
+    margin-bottom: 2px;
+    color: $strong;
+    font: 800 21px / 1.2 $display-font;
+  }
+
+  @media (max-width: 480px) {
+    gap: 12px;
+
+    strong {
+      font-size: 18px;
+    }
+
+    // The whole card is the way in, so the small button can go.
+    em {
+      display: none;
+    }
+  }
+
+  small {
+    display: block;
+    font-size: 16px;
+  }
+
+  em {
+    flex: none;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: $hot;
+    color: $on-accent;
+    font-size: 15px;
+    font-style: normal;
+    font-weight: 800;
+  }
+}
+
+// A line that keeps drawing itself.
+.squiggle {
+  flex: none;
+  width: 76px;
+
+  svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+  }
+
+  path {
+    fill: none;
+    stroke: $hot;
+    stroke-width: 7;
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+    animation: scribble 3.4s ease-in-out infinite;
+  }
+
+  @media (max-width: 480px) {
+    width: 58px;
+  }
+}
+
+@keyframes scribble {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  45%,
+  75% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -1;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+}
+
+@keyframes hang {
+  0% {
+    transform: rotate(-2.5deg) scale(0.96);
+  }
+  60% {
+    transform: rotate(1.2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .squiggle path,
+  .framed,
+  .sent,
+  .banner,
+  .wall li {
+    animation: none;
+  }
+}

@@ -1,6 +1,7 @@
 // The things that can happen on the TV while nobody is playing. Each scene is on its own:
 // to add one, write it here and put it in `scenes` at the bottom.
 
+import { galleryScenes } from './gallery';
 import { Scene, Sprite, Stage, TAU, clamp, crowd, dress, ease, knock, pick, rand, resize, shuffle, some, spring, walls } from './stage';
 
 const each = (stage: Stage, set: (sprite: Sprite, i: number) => void) => stage.sprites.forEach(set);
@@ -1005,4 +1006,5 @@ export const scenes: Scene[] = [
   podium,
   shapes,
   pendulums,
+  ...galleryScenes,
 ];
