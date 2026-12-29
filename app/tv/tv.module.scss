@@ -265,6 +265,19 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   }
 }
 
+// A player's name with their face in front.
+.players .faced {
+  display: flex;
+  align-items: center;
+  padding-left: u(0.3);
+
+  > span:first-child {
+    margin-right: u(0.7);
+    background: $ground;
+    color: $strong;
+  }
+}
+
 .half .kitLobby,
 .half .lobby {
   grid-template-columns: u(70);
@@ -273,6 +286,7 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
 
 .corner {
   position: absolute;
+  z-index: 80;
   right: u(3);
   bottom: u(1.2);
   display: flex;
@@ -283,10 +297,12 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 
 .fullScreen {
+  position: relative;
+  z-index: 80;
   padding: u(0.4) u(1);
   border: 1px solid $line;
   border-radius: u(0.8);
-  background: none;
+  background: $ground;
   color: $muted;
 }
 

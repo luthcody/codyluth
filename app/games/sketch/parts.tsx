@@ -2,6 +2,7 @@
 
 import React from 'react';
 import styles from './sketch.module.scss';
+import { KitPlayer, PlayerFace } from '../kit';
 import { Guess, Round, TEAMS, TEAM_NAMES, Team, View } from '../../../lib/games/sketch/types';
 
 export type Names = (id: string | null) => string;
@@ -56,13 +57,14 @@ export function Fuse({ seconds, of }: { seconds: number; of: number }) {
 }
 
 /** The latest guesses, newest at the bottom. */
-export function Feed({ guesses, names, teams, most, empty }: { guesses: Guess[]; names: Names; teams: View['teams']; most: number; empty?: string }) {
+export function Feed({ guesses, names, teams, most, empty, players = [] }: { guesses: Guess[]; names: Names; teams: View['teams']; most: number; empty?: string; players?: KitPlayer[] }) {
   const first = Math.max(0, guesses.length - most);
   return (
     <ol className={styles.feed} aria-live="polite">
       {!guesses.length && empty && <li className={styles.feedEmpty}>{empty}</li>}
       {guesses.slice(first).map((guess, i) => (
         <li key={first + i} className={`${styles.guess} ${styles[guess.verdict]} ${teamClass(teams[guess.by])}`}>
+          <Mug player={players.find((player) => player.id === guess.by)} />
           <small>{names(guess.by)}</small>
           <span>{guess.text}</span>
           {guess.verdict === 'close' && <em>so close</em>}
@@ -96,3 +98,31 @@ export function outcomeLine(round: Round) {
 }
 
 export const namesFrom = (players: { id: string; name: string }[]): Names => (id) => players.find((player) => player.id === id)?.name || 'Someone';
+
+/** A player's face (or their initial, for a guest), sized to sit beside their name. Nothing if they have left. */
+export function Mug({ player }: { player: KitPlayer | undefined }) {
+  return player ? <PlayerFace player={player} className={styles.mug} /> : null;
+}
+
+/** Who is on each team. */
+export function Lineups({ players, teams, me }: { players: KitPlayer[]; teams: View['teams']; me?: string }) {
+  return (
+    <div className={styles.lineups}>
+      {TEAMS.map((team) => (
+        <section key={team} className={`${styles.lineup} ${teamClass(team)}`}>
+          <h3>{TEAM_NAMES[team]}</h3>
+          <ul>
+            {players
+              .filter((player) => teams[player.id] === team)
+              .map((player, i) => (
+                <li key={player.id} className={player.id === me ? styles.meChip : undefined} style={{ animationDelay: `${i * 60}ms` }}>
+                  <Mug player={player} />
+                  {player.name}
+                </li>
+              ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}

@@ -1174,3 +1174,13 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
     animation-delay: 2.6s;
   }
 }
+
+// A player's picture in the team lists.
+.teams li > span:first-child {
+  --game: var(--team);
+  font-size: 17px;
+}
+
+.awayFace {
+  filter: grayscale(1);
+}

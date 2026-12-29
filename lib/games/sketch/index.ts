@@ -360,9 +360,7 @@ function results(state: State, ctx: C) {
   }));
 }
 
-type Result = { playerId: string; points: number; won: boolean };
-
-const sketch: GameDefinition<State, View, Settings> & { results(state: State, ctx: C): Result[] } = {
+const sketch: GameDefinition<State, View, Settings> = {
   kind: 'sketch',
   minPlayers: 4,
   maxPlayers: 24,
@@ -370,11 +368,11 @@ const sketch: GameDefinition<State, View, Settings> & { results(state: State, ct
   cleanSettings,
   start,
   act,
-  due: (state) => state.deadline,
+  due: (state: State) => state.deadline,
   tick,
   master,
   playersChanged,
-  isOver: (state) => state.phase === 'done',
+  isOver: (state: State) => state.phase === 'done',
   results,
   view,
 };

@@ -28,6 +28,13 @@ export async function listPeople() {
   return results.map(toPerson);
 }
 
+/** One person as the games know them, or null if they aren't in the pool. */
+export async function getPerson(id: unknown) {
+  if (typeof id !== 'string' || !id) return null;
+  const row = await db().prepare('SELECT id, name, focus, version FROM people WHERE id = ?').bind(id).first<Row>();
+  return row && toPerson(row);
+}
+
 /** Everyone in the family pool, for the photo page. */
 export async function listPool() {
   const { results } = await db().prepare(`SELECT ${POOL_COLUMNS} FROM people ORDER BY seq`).all<PoolRow>();

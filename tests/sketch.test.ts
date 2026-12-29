@@ -134,7 +134,7 @@ test('the leaderboard credits the guesser, the artist and the winning team', () 
   sketch.act(state, 'p2', { type: 'guess', text: word }, at(31000));
   const points = state.result!.points;
   state.phase = 'done';
-  const rows = sketch.results(state, at(40000));
+  const rows = sketch.results!(state, at(40000));
   assert.deepEqual(rows.find((row) => row.playerId === 'p1'), { playerId: 'p1', points, won: true });
   assert.deepEqual(rows.find((row) => row.playerId === 'p2'), { playerId: 'p2', points, won: true });
   assert.deepEqual(rows.find((row) => row.playerId === 'p3'), { playerId: 'p3', points: 0, won: false });

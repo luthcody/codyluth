@@ -6,6 +6,32 @@ import { GameEntry } from './kit/types';
 
 const entries: GameEntry[] = [
   {
+    kind: 'most-likely',
+    name: "Who's Most Likely To",
+    blurb: 'The TV asks, everyone votes in secret, and somebody gets crowned.',
+    accent: '#ffcf3d',
+    Phone: dynamic(() => import('./most-likely/phone')),
+    Tv: dynamic(() => import('./most-likely/tv')),
+    Settings: dynamic(() => import('./most-likely/settings')),
+    Art: dynamic(() => import('./most-likely/art')),
+    masterActions: [
+      { type: 'count', label: 'Count the votes now' },
+      { type: 'next', label: 'Next question' },
+      { type: 'skip', label: 'Skip this question' },
+    ],
+  },
+  {
+    kind: 'fibs',
+    name: 'Family Fibs',
+    blurb: 'Everyone invents an answer about one of you. Spot the real one.',
+    accent: 'var(--hot)',
+    Phone: dynamic(() => import('./fibs/phone')),
+    Tv: dynamic(() => import('./fibs/tv')),
+    Settings: dynamic(() => import('./fibs/settings')),
+    Art: dynamic(() => import('./fibs/art')),
+    masterActions: [{ type: 'skip', label: 'Stop waiting and move on' }],
+  },
+  {
     kind: 'sketch',
     name: 'Sketch and Guess',
     blurb: 'One of you draws with dots on a phone. Your team races to guess before the other team steals it.',
@@ -18,6 +44,17 @@ const entries: GameEntry[] = [
       { type: 'skip', label: 'Skip this turn' },
       { type: 'shuffle', label: 'Shuffle teams' },
     ],
+  },
+  {
+    kind: 'bingo',
+    name: 'Family Bingo',
+    blurb: 'Stamp the family faces as the TV calls them. Easy enough for the little ones.',
+    accent: 'var(--hot)',
+    Phone: dynamic(() => import('./bingo/phone')),
+    Tv: dynamic(() => import('./bingo/tv')),
+    Settings: dynamic(() => import('./bingo/settings')),
+    Art: dynamic(() => import('./bingo/art')),
+    masterActions: [{ type: 'next', label: 'Next face now' }],
   },
   // An example to copy. The server only offers it when GAMES_DEMO is set, so it never shows on the real site.
   {

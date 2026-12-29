@@ -7,6 +7,7 @@ import { BOARD_SIZE, Person } from '../../../lib/games/types';
 import styles from '../games.module.scss';
 import { api, sendJson, showError } from './api';
 import FamilyCode from './family-code';
+import { WhoGate } from '../kit/who';
 import { Hero, Title } from './hero';
 import Room from './room';
 
@@ -43,7 +44,12 @@ export default function GuessWho() {
       </p>
     );
   else if (!session.signedIn) content = <FamilyCode onDone={() => setSession({ configured: true, signedIn: true })} />;
-  else if (roomCode) content = <Room key={roomCode} code={roomCode} onExit={() => router.push(PATH)} onSignedOut={lockOut} />;
+  else if (roomCode)
+    content = (
+      <WhoGate>
+        <Room key={roomCode} code={roomCode} onExit={() => router.push(PATH)} onSignedOut={lockOut} />
+      </WhoGate>
+    );
   else
     content = (
       <Welcome onRoom={(code) => router.push(`${PATH}?room=${encodeURIComponent(code)}`)} />

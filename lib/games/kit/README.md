@@ -95,6 +95,24 @@ Workers free plan: about 10 ms CPU per request. Keep state small (no images in s
 Pages outside a game wrap themselves in `<FamilyGate>` from `app/games/kit` (it shows the
 family code form until the device is signed in). Game screens are already inside it.
 
+## People as players, and leaderboards
+1. `KitPlayer` gains `person: Person | null`. It is the family member the player picked when
+   joining (`{id, name, focus, version}`), or null for a guest who typed a name. `name` is
+   still always there. Draw a player with `<PlayerFace player />` from `app/games/kit` (the
+   person's face, or an initial for a guest). `ctx.players` and `room.players` both carry it.
+   A person can only be in a game once.
+2. New optional rule: `results(state, ctx): { playerId: string; points: number; won: boolean }[]`.
+   The kit calls it once, at the moment `isOver` first turns true, and adds each family
+   member's row to that game's leaderboard (games played, wins, points). Guests are skipped.
+   Nothing is recorded when the game master ends a game early. Without `results`, the kit
+   records nothing for your game.
+3. The kit draws the leaderboards (games page, lobby, TV lobby). You don't need to.
+   `useLeaderboard(kind)` from `app/games/kit` is there if you want it on your end screen.
+4. Where people pick themselves: once per phone, on entering the games area ("Who's on this
+   phone?"). The phone carries those people into every game, and joining is one tap. A shared
+   phone holds several people. None of this changes what a game sees: you still get players
+   with `id`, `name`, `online` and now `person`.
+
 ## QR codes and the family code
 - Every games page is behind the family code (`FamilyGate`). The TV asks for it once.
 - A signed-in screen can make a QR code with `<JoinQr code="ABCD" />`. It leads to

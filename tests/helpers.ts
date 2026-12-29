@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import * as game from '../app/api/games/guess-who/[code]/route';
 import * as games from '../app/api/games/guess-who/route';
+import * as leaderboard from '../app/api/games/leaderboard/route';
 import * as cartoon from '../app/api/games/people/[id]/cartoon/route';
 import * as photo from '../app/api/games/people/[id]/photo/route';
 import * as person from '../app/api/games/people/[id]/route';
@@ -49,7 +50,7 @@ export function setUpDatabase() {
     delete env.GAMES_DEMO;
     (globalThis as any)[Symbol.for('__cloudflare-context__')] = { env, ctx: { waitUntil: () => {} }, cf: {} };
     await database.batch(
-      ['people', 'person_originals', 'openai_usage', 'rooms', 'presence', 'seats', 'sketch_strokes', 'sign_in_attempts'].map((table) => database.prepare(`DELETE FROM ${table}`))
+      ['people', 'person_originals', 'openai_usage', 'rooms', 'presence', 'seats', 'sketch_strokes', 'scores', 'sign_in_attempts'].map((table) => database.prepare(`DELETE FROM ${table}`))
     );
   });
 
@@ -87,6 +88,7 @@ export async function call(path: string, options: Options = {}): Promise<Respons
   else if (root === 'session') route = session;
   else if (root === 'play' && id) [route, context] = [playing, params({ code: id })];
   else if (root === 'play') route = play;
+  else if (root === 'leaderboard') route = leaderboard;
   else if (root === 'sketch') route = strokes;
   else if (root === 'guess-who' && id) [route, context] = [game, params({ code: id })];
   else if (root === 'guess-who') route = games;

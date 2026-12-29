@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { definitionOf } from '../lib/games/registry';
 import type { GameView } from '../lib/games/kit/types';
-import { call, env, setUpDatabase } from './helpers';
+import { addPeople, call, env, setUpDatabase } from './helpers';
 
 setUpDatabase();
 
@@ -118,5 +118,31 @@ describe('the clock', () => {
     expect((await see(code)).game.step).toBe('pick');
     at(111);
     expect((await see(code)).game.step).toBe('reveal');
+  });
+});
+
+describe('playing as yourself', () => {
+  const leaders = async (kind: string) => (await (await call(`/leaderboard?kind=${kind}`)).json()).rows;
+
+  it('counts a finished game once for each family member, and leaves guests out', async () => {
+    await addPeople(1);
+    const [person] = (await (await call('/people')).json()).people;
+    const { code, token } = await (await create()).json();
+    const at = clock();
+    const { room } = await send(code, token, { type: 'join', personId: person.id });
+    expect(room.players[0]).toMatchObject({ name: 'Person 1', person: { id: person.id } });
+    expect((await send(code, null, { type: 'join', personId: person.id })).error).toBe('Person 1 is already in this game.');
+    expect((await send(code, null, { type: 'join', personId: 'nobody' })).status).toBe(404);
+    await send(code, null, { type: 'join', name: 'Guest' });
+    await send(code, token, { type: 'settings', settings: { rounds: 1 } });
+    await send(code, token, { type: 'start' });
+    await send(code, token, { type: 'act', action: { type: 'pick', number: 5 } });
+    for (const seconds of [21, 42, 63]) {
+      at(seconds);
+      await Promise.all([see(code), see(code), see(code)]); // several screens notice at the same moment
+    }
+    expect((await see(code)).phase).toBe('over');
+    expect(await leaders('demo')).toEqual([expect.objectContaining({ person: expect.objectContaining({ id: person.id }), games: 1 })]);
+    expect(await leaders('guess-who')).toEqual([]);
   });
 });
