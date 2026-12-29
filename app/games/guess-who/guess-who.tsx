@@ -1,10 +1,12 @@
 'use client';
 
-import React, { FormEvent, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Person } from '../../../lib/games/types';
 import styles from '../games.module.scss';
-import { api, sendJson, showError } from './api';
+import { api, showError } from './api';
+import FamilyCode from './family-code';
 import { Hero, Title } from './hero';
 import Photos from './photos';
 import Room from './room';
@@ -55,54 +57,6 @@ export default function GuessWho() {
       )}
       {content}
     </div>
-  );
-}
-
-function FamilyCode({ onDone }: { onDone: () => void }) {
-  const [code, setCode] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      await api('/session', sendJson('POST', { code }));
-      onDone();
-    } catch (problem: any) {
-      setError(problem.message);
-      setBusy(false);
-    }
-  };
-
-  return (
-    <>
-      <Hero />
-      <form className={styles.narrow} onSubmit={submit}>
-        <label htmlFor="family-code">Enter the family code to see everyone&apos;s photos</label>
-        <div className={styles.inline}>
-          <input
-            id="family-code"
-            className={styles.input}
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-          />
-          <button className={styles.primary} disabled={busy || !code.trim()}>
-            Come in
-          </button>
-        </div>
-        {error && (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        )}
-        <p className={styles.hint}>You only need to do this once on each device.</p>
-      </form>
-    </>
   );
 }
 
@@ -165,6 +119,16 @@ function Welcome({ onRoom, onPhotos }: { onRoom: (code: string) => void; onPhoto
           <button className={styles.secondary} onClick={onPhotos}>
             {people?.length ? 'Edit photos' : 'Add photos'}
           </button>
+        </section>
+        <section>
+          <h2>Show it on a TV</h2>
+          <p>
+            Open <strong>{window.location.host.replace(/^www\./, '')}/tv</strong> in the TV&apos;s browser. It finds your
+            game by itself.
+          </p>
+          <Link className={styles.secondary} href="/tv">
+            Use this screen
+          </Link>
         </section>
       </div>
     </>

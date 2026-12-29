@@ -13,6 +13,7 @@ const LIGHT: Palette = { ground: '#f2eee4', dot: '#17152a', warm: '#2b25f5', hot
 const TITLES: Record<string, string[]> = {
   '/games': ['GAMES'],
   '/games/guess-who': ['GUESS', 'WHO'],
+  '/tv': ['GUESS', 'WHO'],
   '/containers': ['SERVER'],
 };
 const HOLD_MS = 1150; // how long the word stays before the dots drift into the background

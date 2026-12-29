@@ -1,0 +1,463 @@
+@import '../../static/variables.scss';
+
+// Everything here is measured in --u, one hundredth of a 16:9 screen's width, so the
+// layout is the same on every TV however many pixels its browser reports. Sizes are set
+// without aspect-ratio because older TV browsers don't have it.
+@function u($n) {
+  @return calc(var(--u) * #{$n});
+}
+
+$spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+
+.screen {
+  --u: min(1vw, 1.7778vh);
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: u(2.5) u(3); // some TVs cut off the edges
+  overflow: hidden;
+  font-size: u(1.9);
+  line-height: 1.35;
+
+  h1,
+  h2,
+  p {
+    margin: 0;
+  }
+
+  h1 {
+    font-weight: 900;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  strong {
+    color: $strong;
+  }
+}
+
+.corner {
+  position: absolute;
+  right: u(3);
+  bottom: u(1.2);
+  display: flex;
+  align-items: center;
+  gap: u(1.5);
+  font-size: u(1.4);
+  color: $hot;
+}
+
+.fullScreen {
+  padding: u(0.4) u(1);
+  border: 1px solid $line;
+  border-radius: u(0.8);
+  background: none;
+  color: $muted;
+}
+
+// ---- before a game
+
+.locked {
+  max-height: 100%;
+  overflow-y: auto;
+  width: 100%;
+  font-size: u(2.2);
+
+  h1 {
+    font-size: u(6);
+  }
+
+  form {
+    max-width: u(60);
+  }
+
+  input,
+  button {
+    min-height: u(5);
+    font-size: u(2.2);
+  }
+
+  p {
+    font-size: u(1.8);
+  }
+}
+
+.waiting {
+  width: u(90);
+
+  h1 {
+    margin-bottom: u(3);
+    font-size: u(7);
+  }
+}
+
+.scan {
+  display: flex;
+  align-items: center;
+
+  h2 {
+    margin-bottom: u(0.8);
+    font-size: u(3.4);
+  }
+
+  p {
+    font-size: u(2.3);
+  }
+}
+
+.qr {
+  flex: none;
+  width: u(17);
+  height: u(17);
+  margin-right: u(2.5);
+  border-radius: u(1.2);
+}
+
+.lobby {
+  display: grid;
+  grid-template-columns: u(48) u(40);
+  gap: u(5);
+  align-items: center;
+
+  h1 {
+    margin-bottom: u(2);
+    font-size: u(5);
+  }
+}
+
+.code {
+  display: flex;
+  margin-bottom: u(3);
+
+  span {
+    width: u(10.8);
+    height: u(13);
+    margin-right: u(1.2);
+    border-radius: u(1.6);
+    background: $accent;
+    color: $on-accent;
+    font-family: $display-font;
+    font-size: u(8);
+    font-weight: 900;
+    line-height: u(13);
+    text-align: center;
+    animation: tileFlip 0.6s $spring backwards;
+
+    @for $i from 2 through 4 {
+      &:nth-child(#{$i}) {
+        animation-delay: #{($i - 1) * 0.12}s;
+      }
+    }
+  }
+}
+
+.team {
+  min-height: u(17);
+  margin-bottom: u(2);
+  padding: u(1.6) u(2);
+  border-top: u(0.6) solid var(--team);
+  border-radius: 0 0 u(1.6) u(1.6);
+  background: $panel;
+
+  h2 {
+    margin-bottom: u(1);
+    font-size: u(2.6);
+  }
+}
+
+.next {
+  font-size: u(2.1);
+  font-weight: 700;
+  color: $strong;
+}
+
+.players {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    max-width: 100%;
+    margin: 0 u(0.6) u(0.6) 0;
+    padding: u(0.3) u(1.1);
+    overflow: hidden;
+    border-radius: u(2);
+    background: var(--team);
+    color: $on-accent;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    animation: popIn 0.55s $spring backwards;
+  }
+
+  .away {
+    background: none;
+    box-shadow: inset 0 0 0 2px $line;
+    color: $muted;
+  }
+}
+
+// ---- during a game
+
+.table {
+  position: relative;
+  display: grid;
+  grid-template-columns: u(15) u(60) u(15);
+  gap: u(2);
+  height: u(51);
+
+  main {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+  }
+}
+
+.headline {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: u(12.5);
+  text-align: center;
+  overflow-wrap: anywhere;
+  animation: popIn 0.5s $spring;
+
+  h1 {
+    margin-bottom: u(0.8);
+    font-size: u(4);
+    color: var(--team);
+  }
+
+  p {
+    font-size: u(2);
+  }
+
+  .question {
+    padding: u(0.5) u(1.8);
+    border-radius: u(1.4);
+    background: var(--team);
+    color: $on-accent;
+    font-weight: 700;
+  }
+
+  .long {
+    font-size: u(1.65);
+    line-height: 1.25;
+  }
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), calc(var(--u) * var(--size)));
+  gap: u(0.8);
+  align-content: center;
+  height: u(29);
+}
+
+.card {
+  overflow: hidden;
+  border-radius: u(0.9);
+  background: var(--team);
+  color: $on-accent;
+  transition: background-color 0.9s;
+
+  > span:first-child {
+    width: 100%;
+    height: calc(var(--u) * var(--size));
+    border: u(0.3) solid transparent;
+    border-bottom: none;
+    border-radius: u(0.9) u(0.9) 0 0;
+    background-clip: padding-box;
+  }
+}
+
+.name {
+  display: block;
+  height: u(2);
+  padding: 0 u(0.3);
+  overflow: hidden;
+  font-size: u(1.3);
+  font-weight: 800;
+  line-height: u(2);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log {
+  width: 100%;
+  max-height: u(7.8);
+  margin: u(1) 0 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  font-size: u(1.5);
+
+  li {
+    margin-bottom: u(0.4);
+    padding-left: u(0.9);
+    border-left: u(0.35) solid var(--team);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+}
+
+.side {
+  align-self: start;
+  max-height: u(46);
+  padding: u(1.4);
+  overflow: hidden;
+  border-top: u(0.6) solid var(--team);
+  border-radius: 0 0 u(1.6) u(1.6);
+  background: $panel;
+  opacity: 0.72;
+  transition: opacity 0.5s, box-shadow 0.5s;
+
+  h2 {
+    font-size: u(1.9);
+  }
+
+  .players {
+    margin-top: u(1.6);
+    font-size: u(1.5);
+  }
+}
+
+.active {
+  opacity: 1;
+  box-shadow: 0 0 0 u(0.3) var(--team);
+}
+
+.left {
+  font-size: u(1.6);
+  white-space: nowrap;
+
+  strong {
+    display: inline-block;
+    color: var(--team);
+    font-family: $display-font;
+    font-size: u(5);
+    font-weight: 900;
+    line-height: 1.3;
+    animation: popIn 0.5s $spring;
+  }
+}
+
+.pips {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: u(0.35);
+
+  i {
+    height: u(1.7);
+    border-radius: u(0.25);
+    background: var(--team);
+    transform-origin: bottom;
+    transition: transform 0.6s, background-color 0.4s;
+  }
+
+  .pipDown {
+    background: $muted;
+    transform: scaleY(0.2);
+  }
+}
+
+.late {
+  position: absolute;
+  bottom: u(-1.2);
+  left: 0;
+  font-size: u(1.4);
+}
+
+// ---- after a game
+
+.result {
+  text-align: center;
+
+  h1 {
+    margin-bottom: u(2);
+    font-size: u(8);
+    color: var(--team);
+    animation: popIn 0.6s $spring;
+  }
+
+  > p {
+    font-size: u(2);
+  }
+}
+
+.reveal {
+  display: flex;
+  justify-content: center;
+  margin-bottom: u(2);
+
+  figure {
+    width: u(22);
+    margin: 0 u(2.5);
+    padding: u(0.8);
+    border-radius: u(2);
+    background: var(--team);
+    color: $on-accent;
+    animation: turnOver 0.9s 0.3s $spring backwards;
+
+    + figure {
+      animation-delay: 0.7s;
+    }
+
+    > span {
+      width: u(20.4);
+      height: u(20.4);
+      border-radius: u(1.4);
+    }
+
+    strong {
+      display: block;
+      padding-top: u(0.6);
+      overflow: hidden;
+      color: inherit;
+      font-family: $display-font;
+      font-size: u(2.6);
+      font-weight: 800;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  figcaption {
+    padding: 0 0 u(0.6);
+    font-size: u(1.7);
+    font-weight: 700;
+  }
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: scale(0.7) translateY(12px);
+  }
+}
+
+@keyframes tileFlip {
+  from {
+    opacity: 0;
+    transform: perspective(600px) rotateX(-110deg);
+  }
+}
+
+@keyframes turnOver {
+  from {
+    opacity: 0;
+    transform: perspective(900px) rotateY(180deg) scale(0.7);
+  }
+}
