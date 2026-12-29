@@ -3,7 +3,7 @@
 // guess each to steal it. Nothing here touches the database or the real clock.
 
 import { Ctx, GameDefinition, KitPlayer } from '../kit/types';
-import { GameError } from './errors';
+import { GameError } from '../kit/store';
 import {
   Choice,
   DEFAULT_SETTINGS,

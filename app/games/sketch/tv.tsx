@@ -14,7 +14,7 @@ const SLIDE_MS = 9000;
 /** The big screen: the drawing as it happens, the guesses flying in, and the score. */
 export default function Tv({ view, room, size }: TvProps<View, Settings>) {
   const names = namesFrom(room.players);
-  const seconds = useClock(room).secondsLeft(view.deadline);
+  const seconds = useClock(room).secondsLeft(view.deadline ?? 0);
   const spelling = useSpelling(view);
   const [slide, setSlide] = useState(0);
   const result = view.result;

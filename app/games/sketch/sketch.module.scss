@@ -873,13 +873,13 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   height: 100%;
 }
 
-// ---- the TV. Sizes come from --u, which the TV frame sets: the box is 100 x 50, or 100 x 106 when tall.
+// ---- the TV. Sizes come from --u, which the TV frame sets: the box is 100 x 48, or 100 x 104 when tall.
 
 .tv {
   --g: calc(var(--u) * 1);
   position: relative;
   width: calc(var(--u) * 100);
-  height: calc(var(--u) * 50);
+  height: calc(var(--u) * 48);
   padding: calc(var(--u) * 2);
   display: flex;
   gap: calc(var(--u) * 3);
@@ -894,8 +894,8 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
 
   .tvPad {
     flex: none;
-    width: calc(var(--u) * 46);
-    height: calc(var(--u) * 46);
+    width: calc(var(--u) * 44);
+    height: calc(var(--u) * 44);
   }
 
   .stamp {
@@ -1080,15 +1080,15 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
 
 // Tall: the pad on top, everything else underneath.
 .tv[data-size='half'] {
-  height: calc(var(--u) * 106);
+  height: calc(var(--u) * 104);
   flex-direction: column;
   align-items: center;
   gap: calc(var(--u) * 2);
   font-size: calc(var(--u) * 3);
 
   .tvPad {
-    width: calc(var(--u) * 62);
-    height: calc(var(--u) * 62);
+    width: calc(var(--u) * 60);
+    height: calc(var(--u) * 60);
   }
 
   .tvSide {

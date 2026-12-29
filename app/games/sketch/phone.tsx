@@ -85,7 +85,7 @@ function SameTeam({ view, mine, send, busy }: Props) {
   return (
     <div className={styles.warning} role="alert">
       <p>
-        <b>You share this phone but you're on different teams.</b> The phone shows the secret word when one of you draws, so pick one team for all of you.
+        <b>You share this phone but you’re on different teams.</b> The phone shows the secret word when one of you draws, so pick one team for all of you.
       </p>
       <div>
         {TEAMS.map((team) => (
@@ -172,7 +172,7 @@ function Pick({ view, send, busy, names, seconds }: Props & { names: Names; seco
   }
   return (
     <div className={styles.stack}>
-      <h2 className={styles.heading}>{names(view.drawer)}, you're drawing</h2>
+      <h2 className={styles.heading}>{names(view.drawer)}, you’re drawing</h2>
       <p className={styles.lead}>Pick a word. Keep it secret. {seconds} seconds, or you get the first one.</p>
       <div className={styles.choices}>
         {view.choices.map((choice, i) => (
@@ -196,7 +196,7 @@ function Pick({ view, send, busy, names, seconds }: Props & { names: Names; seco
 export default function Phone(props: Props) {
   const { view, room, me, send, busy } = props;
   const names = namesFrom(room.players);
-  const seconds = useClock(room).secondsLeft(view.deadline);
+  const seconds = useClock(room).secondsLeft(view.deadline ?? 0);
   const spelling = useSpelling(view);
   const [slide, setSlide] = useState(0);
   const [passed, setPassed] = useState(0);
@@ -225,9 +225,9 @@ export default function Phone(props: Props) {
     body = (
       <div className={styles.stack}>
         <h2 className={styles.heading}>Pass the phone to {names(view.drawer)}</h2>
-        <p className={styles.lead}>It's {names(view.drawer)}'s turn to draw. Everyone else, eyes away: the secret word is next.</p>
+        <p className={styles.lead}>It’s {names(view.drawer)}’s turn to draw. Everyone else, eyes away: the secret word is next.</p>
         <button type="button" className={styles.primary} onClick={() => setPassed(view.n)}>
-          I'm {names(view.drawer)}. Show me ({seconds})
+          I’m {names(view.drawer)}. Show me ({seconds})
         </button>
       </div>
     );
@@ -245,7 +245,7 @@ export default function Phone(props: Props) {
         <Feed guesses={view.guesses} names={names} teams={view.teams} most={3} empty="Guesses from your team show up here." />
         <Heard {...props} />
         <button type="button" className={styles.quiet} disabled={busy} onClick={() => send({ type: 'giveUp' })}>
-          I'm stuck. Let the other team try.
+          I’m stuck. Let the other team try.
         </button>
       </div>
     );
@@ -262,7 +262,7 @@ export default function Phone(props: Props) {
         <p className={`${styles.banner} ${teamClass(upNow)}`}>
           {stealing ? (
             <>
-              <b>Time's up.</b> {TEAM_NAMES[upNow]} can steal it: one guess each.
+              <b>Time’s up.</b> {TEAM_NAMES[upNow]} can steal it: one guess each.
             </>
           ) : (
             <>
