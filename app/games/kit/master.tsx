@@ -20,11 +20,67 @@ type Props = {
 };
 
 /**
+ * A button that asks "sure?" on the page itself before it acts. A browser's own confirm box
+ * can be switched off or swallowed on a phone, and then the button would do nothing at all.
+ */
+export function ConfirmButton({
+  className,
+  disabled,
+  question,
+  yes,
+  sure = true,
+  label,
+  onConfirm,
+  children,
+}: {
+  className?: string;
+  disabled?: boolean;
+  question: string;
+  /** What the button that goes ahead says, such as "End it". */
+  yes: string;
+  /** False when there's nothing to lose, and one tap is enough. */
+  sure?: boolean;
+  /** A spoken name for a button that only shows a symbol. */
+  label?: string;
+  onConfirm(): void;
+  children: React.ReactNode;
+}) {
+  const [asking, setAsking] = useState(false);
+  if (!asking)
+    return (
+      <button type="button" className={className} aria-label={label} disabled={disabled} onClick={() => (sure ? setAsking(true) : onConfirm())}>
+        {children}
+      </button>
+    );
+  return (
+    <span className={styles.confirm} role="group" aria-label={question}>
+      <span>{question}</span>
+      <button
+        type="button"
+        className={games.primary}
+        disabled={disabled}
+        onClick={() => {
+          setAsking(false);
+          onConfirm();
+        }}
+      >
+        {yes}
+      </button>
+      <button type="button" className={games.secondary} onClick={() => setAsking(false)}>
+        No
+      </button>
+    </span>
+  );
+}
+
+/**
  * The game master's controls. They are whoever started the game, and can pause it, help it
  * along, take someone out or end it. Nothing here can change who wins.
  */
 export function MasterPanel({ isMaster, masterName, masterAway, joined, paused, canPause, players, extra = [], busy, onAction }: Props) {
   const [removing, setRemoving] = useState('');
+  const [sure, setSure] = useState(false);
+  const leaving = players.find((p) => p.id === removing);
 
   if (!isMaster)
     return (
@@ -62,25 +118,28 @@ export function MasterPanel({ isMaster, masterName, masterAway, joined, paused, 
               {action.label}
             </button>
           ))}
-        <button
-          className={games.secondary}
-          disabled={busy}
-          onClick={() => window.confirm('End this game for everyone?') && onAction('end')}
-        >
+        <ConfirmButton className={games.secondary} disabled={busy} question="End this game for everyone?" yes="End it" onConfirm={() => onAction('end')}>
           End game
-        </button>
+        </ConfirmButton>
       </div>
       {players.length > 0 && (
         <form
           className={games.inline}
           onSubmit={(event) => {
             event.preventDefault();
-            const player = players.find((p) => p.id === removing);
-            if (player && window.confirm(`Take ${player.name} out of the game?`)) onAction('remove', player.id);
+            if (!leaving) return;
+            if (!sure) return setSure(true);
+            onAction('remove', leaving.id);
             setRemoving('');
+            setSure(false);
           }}
         >
-          <select className={games.input} aria-label="Player to take out" value={removing} onChange={(event) => setRemoving(event.target.value)}>
+          <select className={games.input} aria-label="Player to take out" value={removing}
+            onChange={(event) => {
+              setRemoving(event.target.value);
+              setSure(false);
+            }}
+          >
             <option value="">Take someone out...</option>
             {players.map((p) => (
               <option key={p.id} value={p.id}>
@@ -88,9 +147,14 @@ export function MasterPanel({ isMaster, masterName, masterAway, joined, paused, 
               </option>
             ))}
           </select>
-          <button className={games.secondary} disabled={busy || !removing}>
-            Remove
+          <button className={sure && leaving ? games.primary : games.secondary} disabled={busy || !leaving}>
+            {sure && leaving ? `Yes, take ${leaving.name} out` : 'Remove'}
           </button>
+          {sure && leaving && (
+            <button type="button" className={games.secondary} onClick={() => setSure(false)}>
+              No
+            </button>
+          )}
         </form>
       )}
     </details>

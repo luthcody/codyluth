@@ -13,7 +13,7 @@ import { Moment, Show, celebrate, useMoments } from './show';
 
 // Cloudflare's free plan has a daily request limit, so check less often when nothing is
 // happening, and not at all while the page is hidden.
-import { MasterPanel, Paused } from '../kit/master';
+import { ConfirmButton, MasterPanel, Paused } from '../kit/master';
 import { JoinQr } from '../kit/qr';
 import { PlayerFace } from '../kit/faces';
 import { Who, WhoFace, joinBody, useWho, whoKey, whoName } from '../kit/who';
@@ -139,9 +139,8 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
     }
   };
 
+  const everyone = room && room.mine.length > 1 ? ` That's everyone on this device: ${listNames(room.mine)}.` : '';
   const leave = async () => {
-    const everyone = room && room.mine.length > 1 ? ` That's everyone on this device: ${listNames(room.mine)}.` : '';
-    if ((room?.phase !== 'lobby' || everyone) && !window.confirm(`Leave this game?${everyone}`)) return;
     if (await act({ type: 'leave' })) {
       localStorage.removeItem(tokenKey(code));
       onExit();
@@ -200,9 +199,9 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
         onAction={(type, playerId) => act({ type, playerId })}
       />
       {room.me && (
-        <button className={styles.textButton} onClick={leave} disabled={busy}>
+        <ConfirmButton className={styles.textButton} disabled={busy} question={`Leave this game?${everyone}`} yes="Leave" sure={room.phase !== 'lobby' || !!everyone} onConfirm={leave}>
           Leave game
-        </button>
+        </ConfirmButton>
       )}
     </div>
   );
@@ -246,11 +245,6 @@ function Sharing({ room, act, busy }: { room: RoomView; act: Act; busy: boolean 
   const [name, setName] = useState('');
   const shared = room.mine.length > 1;
 
-  const remove = (player: PlayerInfo) => {
-    if (room.phase !== 'lobby' && !window.confirm(`Take ${player.name} out of the game?`)) return;
-    act({ type: 'leave', as: player.id });
-  };
-
   return (
     <section className={styles.sharing}>
       <h2>Sharing this device?</h2>
@@ -264,9 +258,16 @@ function Sharing({ room, act, busy }: { room: RoomView; act: Act; busy: boolean 
           {room.mine.map((player) => (
             <li key={player.id}>
               {player.name}
-              <button aria-label={`Remove ${player.name}`} disabled={busy} onClick={() => remove(player)}>
+              <ConfirmButton
+                label={`Remove ${player.name}`}
+                disabled={busy}
+                question={`Take ${player.name} out of the game?`}
+                yes="Take out"
+                sure={room.phase !== 'lobby'}
+                onConfirm={() => act({ type: 'leave', as: player.id })}
+              >
                 &times;
-              </button>
+              </ConfirmButton>
             </li>
           ))}
         </ul>
