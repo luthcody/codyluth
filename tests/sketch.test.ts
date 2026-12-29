@@ -158,6 +158,20 @@ test('people can join late and leave without breaking a turn', () => {
   assert.ok(gone.some((player) => player.id === state.drawer));
 });
 
+test('the artist can vouch for a teammate who called the answer out loud', () => {
+  const { state } = drawing();
+  assert.throws(() => sketch.act(state, 'p2', { type: 'heard', by: 'p2' }, at(5000)), /person drawing/);
+  assert.throws(() => sketch.act(state, 'p1', { type: 'heard', by: 'p3' }, at(5000)), /your team/);
+  assert.throws(() => sketch.act(state, 'p1', { type: 'heard', by: 'p1' }, at(5000)), /your team/);
+  sketch.act(state, 'p1', { type: 'heard', by: 'p2' }, at(31000));
+  assert.equal(state.result!.outcome, 'guessed');
+  assert.equal(state.result!.by, 'p2');
+  assert.equal(state.scores.blue, state.stars * 100 + 50);
+  // Between drawings, people sharing a phone can still move onto one team.
+  sketch.act(state, 'p2', { type: 'team', team: 'red' }, at(32000));
+  assert.equal(state.teams.p2, 'red');
+});
+
 test('guesses forgive small slips but not wrong answers', () => {
   assert.equal(judge('Ice-Cream', 'ice cream'), 'right');
   assert.equal(judge('the dinosaurs', 'dinosaur'), 'right');

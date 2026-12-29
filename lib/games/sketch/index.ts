@@ -236,8 +236,10 @@ function act(state: State, playerId: string, action: any, ctx: C) {
     if (playerId !== state.drawer) throw new GameError("That's for the person drawing.");
   };
 
-  if (type === 'team' && state.phase === 'teams') {
+  if (type === 'team' && (state.phase === 'teams' || state.phase === 'pick' || state.phase === 'reveal')) {
+    // Between drawings too, so people who share a phone can get onto the same team.
     if (action.team !== 'blue' && action.team !== 'red') throw new GameError('Pick blue or red.');
+    if (playerId === state.drawer && state.phase === 'pick') throw new GameError("You're about to draw. Switch after your turn.");
     state.teams[playerId] = action.team;
   } else if (type === 'go' && state.phase === 'teams') {
     seatEveryone(state, ctx);
@@ -256,6 +258,13 @@ function act(state: State, playerId: string, action: any, ctx: C) {
     state.deadline = ctx.now + PICK_MS;
   } else if (type === 'guess' && (state.phase === 'draw' || state.phase === 'steal')) {
     guess(state, playerId, action.text, ctx);
+  } else if (type === 'heard' && state.phase === 'draw') {
+    // A teammate with no phone of their own shouted the answer, and the artist vouches for it.
+    mustDraw();
+    const by = ctx.players.find((player) => player.id === action.by);
+    if (!by || by.id === state.drawer || state.teams[by.id] !== state.turn) throw new GameError('Pick someone on your team.');
+    state.guesses = [...state.guesses, { by: by.id, text: state.word || '', verdict: 'right' as const, steal: false }].slice(-MAX_GUESSES);
+    finish(state, ctx, 'guessed', by.id);
   } else if (type === 'giveUp' && state.phase === 'draw') {
     mustDraw();
     beginSteal(state, ctx);
