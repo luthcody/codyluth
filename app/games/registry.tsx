@@ -5,6 +5,20 @@ import dynamic from 'next/dynamic';
 import { GameEntry } from './kit/types';
 
 const entries: GameEntry[] = [
+  {
+    kind: 'sketch',
+    name: 'Sketch and Guess',
+    blurb: 'One of you draws with dots on a phone. Your team races to guess before the other team steals it.',
+    accent: 'var(--team-blue)',
+    Phone: dynamic(() => import('./sketch/phone')),
+    Tv: dynamic(() => import('./sketch/tv')),
+    Settings: dynamic(() => import('./sketch/settings')),
+    Art: dynamic(() => import('./sketch/art'), { ssr: false }),
+    masterActions: [
+      { type: 'skip', label: 'Skip this turn' },
+      { type: 'shuffle', label: 'Shuffle teams' },
+    ],
+  },
   // An example to copy. The server only offers it when GAMES_DEMO is set, so it never shows on the real site.
   {
     kind: 'demo',

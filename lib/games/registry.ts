@@ -4,8 +4,9 @@
 import { demoMode } from './cloudflare';
 import demo from './demo';
 import { GameDefinition } from './kit/types';
+import sketch from './sketch';
 
-const games: GameDefinition[] = [];
+const games: GameDefinition[] = [sketch];
 
 /** A tiny game for trying the kit out. Only there when GAMES_DEMO is set, so never on the real site. */
 const all = () => (demoMode() ? [...games, demo] : games);
