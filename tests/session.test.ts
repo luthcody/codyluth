@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FAMILY_CODE, call, env, signIn, setUpDatabase } from './helpers';
+import { FAMILY_CODE, call, env, newGame, signIn, setUpDatabase } from './helpers';
 
 setUpDatabase();
 
@@ -84,6 +84,39 @@ describe('attempt limit', () => {
   });
 });
 
+describe('QR code passes', () => {
+  const passFor = async (room = '') => (await (await call(`/session/pass${room && `?room=${room}`}`)).json()).pass as string;
+  const scan = async (pass: unknown, room?: string) =>
+    (await call('/session', { method: 'POST', cookie: null, json: { pass, room }, ...from(`scan-${Math.random()}`) })).status;
+
+  it('sign a phone in to the game they were made for, until it ends', async () => {
+    const { code, token } = await (await call('/guess-who', { method: 'POST' })).json();
+    const other = await newGame();
+    const pass = await passFor(code);
+    expect(pass.toLowerCase()).not.toContain(FAMILY_CODE.toLowerCase());
+    expect(await scan(pass, code)).toBe(200);
+    expect(await scan(pass, other)).toBe(401);
+    expect(await scan(pass)).toBe(401);
+    expect(await scan('', code)).toBe(401);
+    await call(`/guess-who/${code}`, { method: 'POST', player: token, json: { type: 'end' } });
+    expect(await scan(pass, code)).toBe(401);
+  });
+
+  it('without a game last a day or two', async () => {
+    const pass = await passFor();
+    expect(await scan(pass)).toBe(200);
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 48 * 60 * 60 * 1000);
+    expect(await scan(pass)).toBe(401);
+  });
+
+  it('count towards the attempt limit', async () => {
+    const json = { pass: 'made-up' };
+    for (let i = 0; i < 10; i++) await call('/session', { method: 'POST', cookie: null, json, ...from('5.5.5.5') });
+    expect((await signIn(FAMILY_CODE, from('5.5.5.5'))).status).toBe(429);
+  });
+});
+
 it('keeps everything behind the family code', async () => {
   const requests: [string, string][] = [
     ['GET', '/people'],
@@ -94,6 +127,11 @@ it('keeps everything behind the family code', async () => {
     ['POST', '/people/abc/cartoon'],
     ['DELETE', '/people/abc/cartoon'],
     ['POST', '/people/link'],
+    ['GET', '/session/pass'],
+    ['GET', '/play'],
+    ['POST', '/play'],
+    ['GET', '/play/ABCD'],
+    ['POST', '/play/ABCD'],
     ['GET', '/guess-who'],
     ['POST', '/guess-who'],
     ['GET', '/guess-who/ABCD'],

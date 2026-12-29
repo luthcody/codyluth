@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { BOARD_SIZE, Person } from '../../../lib/games/types';
 import styles from '../games.module.scss';
-import { api, showError } from './api';
+import { api, sendJson, showError } from './api';
 import FamilyCode from './family-code';
 import { Hero, Title } from './hero';
 import Room from './room';
@@ -73,7 +73,10 @@ function Welcome({ onRoom }: { onRoom: (code: string) => void }) {
   const create = async () => {
     setBusy(true);
     try {
-      onRoom((await api('/guess-who', { method: 'POST' })).code);
+      // Whoever starts the game is its game master. The token proves it's this device.
+      const { code: made, token } = await api('/play', sendJson('POST', { kind: 'guess-who' }));
+      localStorage.setItem(`guess-who:${made}`, token);
+      onRoom(made);
     } catch (error) {
       showError(error);
       setBusy(false);

@@ -9,13 +9,16 @@ import * as photo from '../app/api/games/people/[id]/photo/route';
 import * as person from '../app/api/games/people/[id]/route';
 import * as link from '../app/api/games/people/link/route';
 import * as people from '../app/api/games/people/route';
+import * as play from '../app/api/games/play/route';
+import * as playing from '../app/api/games/play/[code]/route';
+import * as pass from '../app/api/games/session/pass/route';
 import * as session from '../app/api/games/session/route';
 import type { Database } from '../lib/games/cloudflare';
 import type { RoomView, Team } from '../lib/games/types';
 
 export const FAMILY_CODE = 'Test Code'; // made up for the tests, not the real one
 
-export const env: { GAMES_DB?: Database; GAMES_FAMILY_CODE?: string; OPENAI_API_KEY?: string } = {};
+export const env: { GAMES_DB?: Database; GAMES_FAMILY_CODE?: string; GAMES_DEMO?: string; OPENAI_API_KEY?: string } = {};
 export let database: Database;
 
 /** Gives each test an empty copy of the real tables, in Cloudflare's own local version of D1. */
@@ -42,9 +45,10 @@ export function setUpDatabase() {
     env.GAMES_DB = database;
     env.GAMES_FAMILY_CODE = FAMILY_CODE;
     delete env.OPENAI_API_KEY;
+    delete env.GAMES_DEMO;
     (globalThis as any)[Symbol.for('__cloudflare-context__')] = { env, ctx: { waitUntil: () => {} }, cf: {} };
     await database.batch(
-      ['people', 'person_originals', 'openai_usage', 'rooms', 'presence', 'sign_in_attempts'].map((table) => database.prepare(`DELETE FROM ${table}`))
+      ['people', 'person_originals', 'openai_usage', 'rooms', 'presence', 'seats', 'sign_in_attempts'].map((table) => database.prepare(`DELETE FROM ${table}`))
     );
   });
 
@@ -78,7 +82,10 @@ export async function call(path: string, options: Options = {}): Promise<Respons
   const [root, id, last] = req.nextUrl.pathname.replace('/api/games/', '').split('/');
   let route: any;
   let context: any;
-  if (root === 'session') route = session;
+  if (root === 'session' && id === 'pass') route = pass;
+  else if (root === 'session') route = session;
+  else if (root === 'play' && id) [route, context] = [playing, params({ code: id })];
+  else if (root === 'play') route = play;
   else if (root === 'guess-who' && id) [route, context] = [game, params({ code: id })];
   else if (root === 'guess-who') route = games;
   else if (root === 'people' && id === 'link') route = link;

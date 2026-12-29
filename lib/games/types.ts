@@ -60,6 +60,15 @@ export type RoomView = {
   /** Both teams' people, for anyone watching. Null until the game is over. */
   reveal: Record<Team, string | null> | null;
   log: LogEntry[];
+  /** The game master has stopped the clock. Nobody can move until they carry on. */
+  paused: boolean;
+  /** The game master has closed the game for good. */
+  ended: boolean;
+  /** The game master is whoever started the game. They can pause it and help it along, never change its result. */
+  masterName: string | null;
+  isMaster: boolean;
+  /** True when the game master has been gone long enough for someone else to take over. */
+  masterAway: boolean;
 };
 
 export const TEAMS: Team[] = ['blue', 'red'];

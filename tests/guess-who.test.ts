@@ -463,7 +463,7 @@ describe('coming and going', () => {
   it('allows 200 open games', async () => {
     await database.batch(
       Array.from({ length: 199 }, (_, i) =>
-        database.prepare("INSERT INTO rooms VALUES (?, 1, ?, '{}')").bind(`#${i}`, Date.now())
+        database.prepare("INSERT INTO rooms (code, version, updated_at, state) VALUES (?, 1, ?, '{}')").bind(`#${i}`, Date.now())
       )
     );
     expect((await call('/guess-who', { method: 'POST' })).status).toBe(201);
@@ -475,16 +475,17 @@ describe('watching on a TV', () => {
   const onTv = async () => (await (await call('/guess-who')).json()).code;
   const watch = async (code: string): Promise<RoomView> => (await (await call(`/guess-who/${code}`)).json()).room;
 
-  it('picks the newest game with players, and drops it two hours after its last move', async () => {
+  it('picks the newest game, and drops it once nobody has it open', async () => {
     expect(await onTv()).toBeNull();
-    const empty = await newGame();
-    expect(await onTv()).toBe(empty);
     const played = await newGame();
     await Player.join(played, 'Ann', 'blue');
-    await newGame();
     expect(await onTv()).toBe(played);
+    const empty = await newGame();
+    expect(await onTv()).toBe(empty);
     const now = Date.now();
-    vi.spyOn(Date, 'now').mockReturnValue(now + 2 * HOUR + 60_000);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 4 * 60_000);
+    expect(await onTv()).toBe(played); // a game nobody joined gives up its place sooner
+    clock.mockReturnValue(now + 11 * 60_000);
     expect(await onTv()).toBeNull();
   });
 
@@ -505,5 +506,55 @@ describe('watching on a TV', () => {
     await second.does('lockIn');
     await first.does('guess', { personId: right });
     expect((await watch(code)).reveal).toEqual(await secrets(code));
+  });
+});
+
+describe('the game master', () => {
+  /** Ann's device started the game. Bo joined from another one. */
+  async function mastered() {
+    await addPeople(4);
+    const { code, token } = await (await call('/guess-who', { method: 'POST' })).json();
+    const join = async (name: string, team: string, player?: string) =>
+      (await (await call(`/guess-who/${code}`, { method: 'POST', player, json: { type: 'join', name, team } })).json()).token;
+    const ann = new Player(code, await join('Ann', 'blue', token), 'blue');
+    const bo = new Player(code, await join('Bo', 'red'), 'red');
+    return { code, token, ann, bo };
+  }
+
+  it('is the device that started the game, and nobody else can use the controls', async () => {
+    const { token, ann, bo } = await mastered();
+    expect(ann.token).toBe(token);
+    expect(await ann.sees()).toMatchObject({ isMaster: true, masterName: 'Ann' });
+    expect((await bo.sees()).isMaster).toBe(false);
+    for (const type of ['pause', 'resume', 'end', 'remove', 'skipCaptain']) {
+      expect(await bo.refused(type)).toBe('403 Only the game master can do that.');
+    }
+  });
+
+  it('can pause, which stops every move until the game carries on', async () => {
+    const { ann, bo } = await mastered();
+    const first = (await ann.does('start')).turn === 'blue' ? ann : bo;
+    await ann.does('pause');
+    expect(await first.refused('ask')).toBe('409 The game is paused.');
+    await ann.does('resume');
+    await first.does('ask');
+  });
+
+  it('can end the game for good, which frees its place', async () => {
+    const { code, ann, bo } = await mastered();
+    await ann.does('end');
+    expect(await bo.refused('start')).toBe('409 This game has ended.');
+    expect((await (await call('/play')).json()).games).toEqual([]);
+    expect((await (await call(`/play?room=${code}`)).json()).kind).toBeNull();
+  });
+
+  it('can be replaced only once they have been away for three minutes', async () => {
+    const { ann, bo } = await mastered();
+    await ann.sees();
+    expect(await bo.refused('claimMaster')).toBe('409 The game master is back.');
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 4 * 60_000);
+    expect(await bo.does('claimMaster')).toMatchObject({ isMaster: true, masterName: 'Bo' });
+    expect(await ann.refused('pause')).toBe('403 Only the game master can do that.');
   });
 });

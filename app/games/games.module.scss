@@ -1148,3 +1148,29 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
     transition: none !important;
   }
 }
+
+// The same little board as a game's picture: it fills its box and always plays.
+.miniBoardArt {
+  position: absolute;
+  inset: 0;
+  place-content: center;
+  grid-template-columns: repeat(4, 20px);
+
+  i {
+    height: 25px;
+  }
+
+  i:nth-child(3),
+  i:nth-child(6),
+  i:nth-child(9) {
+    animation: miniFlip 4.2s ease-in-out infinite;
+  }
+
+  i:nth-child(6) {
+    animation-delay: 1.4s;
+  }
+
+  i:nth-child(9) {
+    animation-delay: 2.6s;
+  }
+}

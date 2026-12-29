@@ -8,5 +8,5 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
-  return signIn(req, body?.code);
+  return signIn(req, body?.code, body?.pass, body?.room);
 }
