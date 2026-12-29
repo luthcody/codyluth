@@ -3,12 +3,11 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Person } from '../../../lib/games/types';
+import { BOARD_SIZE, Person } from '../../../lib/games/types';
 import styles from '../games.module.scss';
-import { api, showError } from './api';
+import { api, sendJson, showError } from './api';
 import FamilyCode from './family-code';
 import { Hero, Title } from './hero';
-import Photos from './photos';
 import Room from './room';
 
 const PATH = '/games/guess-who';
@@ -18,6 +17,12 @@ export default function GuessWho() {
   const params = useSearchParams();
   const roomCode = params?.get('room')?.toUpperCase();
   const showPhotos = params?.get('view') === 'photos';
+
+  // Where the photos were before every game shared them.
+  useEffect(() => {
+    if (showPhotos) router.replace('/games/photos');
+  }, [showPhotos, router]);
+
   const [session, setSession] = useState<{ configured: boolean; signedIn: boolean } | null>(null);
   const [failed, setFailed] = useState('');
 
@@ -38,19 +43,15 @@ export default function GuessWho() {
       </p>
     );
   else if (!session.signedIn) content = <FamilyCode onDone={() => setSession({ configured: true, signedIn: true })} />;
-  else if (showPhotos) content = <Photos onDone={() => router.push(PATH)} />;
   else if (roomCode) content = <Room key={roomCode} code={roomCode} onExit={() => router.push(PATH)} onSignedOut={lockOut} />;
   else
     content = (
-      <Welcome
-        onRoom={(code) => router.push(`${PATH}?room=${encodeURIComponent(code)}`)}
-        onPhotos={() => router.push(`${PATH}?view=photos`)}
-      />
+      <Welcome onRoom={(code) => router.push(`${PATH}?room=${encodeURIComponent(code)}`)} />
     );
 
   return (
     <div className={styles.page}>
-      {session?.signedIn && (roomCode || showPhotos) ? (
+      {session?.signedIn && roomCode ? (
         <h1 className={styles.smallTitle}>Family Guess Who</h1>
       ) : (
         <Title text="Family Guess Who" />
@@ -60,7 +61,7 @@ export default function GuessWho() {
   );
 }
 
-function Welcome({ onRoom, onPhotos }: { onRoom: (code: string) => void; onPhotos: () => void }) {
+function Welcome({ onRoom }: { onRoom: (code: string) => void }) {
   const [people, setPeople] = useState<Person[] | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -72,7 +73,10 @@ function Welcome({ onRoom, onPhotos }: { onRoom: (code: string) => void; onPhoto
   const create = async () => {
     setBusy(true);
     try {
-      onRoom((await api('/guess-who', { method: 'POST' })).code);
+      // Whoever starts the game is its game master. The token proves it's this device.
+      const { code: made, token } = await api('/play', sendJson('POST', { kind: 'guess-who' }));
+      localStorage.setItem(`guess-who:${made}`, token);
+      onRoom(made);
     } catch (error) {
       showError(error);
       setBusy(false);
@@ -115,10 +119,13 @@ function Welcome({ onRoom, onPhotos }: { onRoom: (code: string) => void; onPhoto
         </section>
         <section>
           <h2>Family photos</h2>
-          <p>{people ? `${people.length} of 24 added.` : 'Loading...'}</p>
-          <button className={styles.secondary} onClick={onPhotos}>
-            {people?.length ? 'Edit photos' : 'Add photos'}
-          </button>
+          <p>
+            {people ? `${people.length} in the pool.` : 'Loading...'}
+            {people && people.length > BOARD_SIZE && ` Each game picks ${BOARD_SIZE} at random.`}
+          </p>
+          <Link className={styles.secondary} href="/games/photos">
+            {people?.length ? 'Add or edit photos' : 'Add photos'}
+          </Link>
         </section>
         <section>
           <h2>Show it on a TV</h2>

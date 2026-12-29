@@ -4,7 +4,17 @@ export type WrongGuessRule = 'turn' | 'game';
 /** Which part of the photo to show: x/y are percentages, zoom is a multiplier. */
 export type Focus = { x: number; y: number; zoom: number };
 
-export type Person = { id: string; name: string; focus: Focus };
+/** `version` goes up whenever the picture changes. Pass the whole person to <Face> so it shows the latest one. */
+export type Person = { id: string; name: string; focus: Focus; version?: number };
+
+/** waiting: not drawn yet. working: being drawn now. off: someone chose to keep the photo. */
+export type CartoonStatus = 'waiting' | 'working' | 'done' | 'failed' | 'off';
+
+/** What the photo page knows about someone, on top of what the games need. */
+export type PoolPerson = Person & { cartoon: CartoonStatus; hasOriginal: boolean };
+
+/** The name people have until someone types one. */
+export const UNNAMED = 'New person';
 
 export type LogEntry =
   | { kind: 'question'; team: Team; by: string; text: string; answer: 'yes' | 'no' | null }
@@ -50,6 +60,15 @@ export type RoomView = {
   /** Both teams' people, for anyone watching. Null until the game is over. */
   reveal: Record<Team, string | null> | null;
   log: LogEntry[];
+  /** The game master has stopped the clock. Nobody can move until they carry on. */
+  paused: boolean;
+  /** The game master has closed the game for good. */
+  ended: boolean;
+  /** The game master is whoever started the game. They can pause it and help it along, never change its result. */
+  masterName: string | null;
+  isMaster: boolean;
+  /** True when the game master has been gone long enough for someone else to take over. */
+  masterAway: boolean;
 };
 
 export const TEAMS: Team[] = ['blue', 'red'];

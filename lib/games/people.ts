@@ -1,15 +1,42 @@
 import { db, randomHex } from './cloudflare';
-import { DEFAULT_FOCUS, Focus, Person } from './types';
+import { DEFAULT_FOCUS, Focus, Person, PoolPerson, UNNAMED } from './types';
 
-export const MAX_PEOPLE = 60;
-export const MAX_PHOTO_BYTES = 1.5 * 1024 * 1024; // D1 rows can't be over 2 MB
+export const MAX_PEOPLE = 200;
+// Photos are read and saved as hex text, which is twice their size, and D1 stops at 2 MB.
+export const MAX_PHOTO_BYTES = 950 * 1000;
 
-type Row = { id: string; name: string; focus: string };
-const toPerson = (row: Row): Person => ({ id: row.id, name: row.name, focus: JSON.parse(row.focus) });
+type Row = { id: string; name: string; focus: string; version: number };
+type PoolRow = Row & { cartoon: PoolPerson['cartoon']; cartoon_at: number; has_original: number };
 
+/** A drawing that has taken this long was cut off, so let people try it again. */
+export const CARTOON_TIMEOUT_MS = 4 * 60 * 1000;
+
+const POOL_COLUMNS = `id, name, focus, version, cartoon, cartoon_at,
+  EXISTS (SELECT 1 FROM person_originals WHERE person_id = people.id) AS has_original`;
+
+const toPerson = ({ id, name, focus, version }: Row): Person => ({ id, name, focus: JSON.parse(focus), version });
+
+const toPoolPerson = (row: PoolRow): PoolPerson => ({
+  ...toPerson(row),
+  cartoon: row.cartoon === 'working' && Date.now() - row.cartoon_at > CARTOON_TIMEOUT_MS ? 'failed' : row.cartoon,
+  hasOriginal: !!row.has_original,
+});
+
+/** Everyone in the family pool, for the games. */
 export async function listPeople() {
-  const { results } = await db().prepare('SELECT id, name, focus FROM people ORDER BY seq').all<Row>();
+  const { results } = await db().prepare('SELECT id, name, focus, version FROM people ORDER BY seq').all<Row>();
   return results.map(toPerson);
+}
+
+/** Everyone in the family pool, for the photo page. */
+export async function listPool() {
+  const { results } = await db().prepare(`SELECT ${POOL_COLUMNS} FROM people ORDER BY seq`).all<PoolRow>();
+  return results.map(toPoolPerson);
+}
+
+export async function findPerson(id: string) {
+  const row = await db().prepare(`SELECT ${POOL_COLUMNS} FROM people WHERE id = ?`).bind(id).first<PoolRow>();
+  return row && toPoolPerson(row);
 }
 
 export function cleanName(value: unknown, max = 24) {
@@ -26,17 +53,27 @@ function cleanFocus(value: any): Focus {
   };
 }
 
-export function isJpeg(photo: ArrayBuffer) {
+export function isJpeg(photo: ArrayBuffer | Uint8Array) {
   const bytes = new Uint8Array(photo);
   return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
 }
 
 /** Returns null when the family is already at its limit. */
-export async function addPerson(name: string, photo: ArrayBuffer) {
-  const person: Person = { id: randomHex(8), name, focus: DEFAULT_FOCUS };
+export async function addPerson(name: string, photo: ArrayBuffer, isCartoon: boolean): Promise<PoolPerson | null> {
+  const person: PoolPerson = {
+    id: randomHex(8),
+    name: name || UNNAMED,
+    focus: DEFAULT_FOCUS,
+    version: 1,
+    cartoon: isCartoon ? 'done' : 'waiting',
+    hasOriginal: false,
+  };
   const { meta } = await db()
-    .prepare('INSERT INTO people (id, name, focus, photo) SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM people) < ?')
-    .bind(person.id, name, JSON.stringify(person.focus), photo, MAX_PEOPLE)
+    .prepare(
+      `INSERT INTO people (id, name, focus, photo, cartoon)
+       SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM people) < ?`
+    )
+    .bind(person.id, person.name, JSON.stringify(person.focus), photo, person.cartoon, MAX_PEOPLE)
     .run();
   return meta.changes ? person : null;
 }
@@ -45,16 +82,19 @@ export async function updatePerson(id: string, changes: { name?: unknown; focus?
   const row = await db()
     .prepare(
       `UPDATE people SET name = COALESCE(?, name), focus = COALESCE(?, focus)
-       WHERE id = ? RETURNING id, name, focus`
+       WHERE id = ? RETURNING ${POOL_COLUMNS}`
     )
     .bind(cleanName(changes.name) || null, changes.focus ? JSON.stringify(cleanFocus(changes.focus)) : null, id)
-    .first<Row>();
-  return row && toPerson(row);
+    .first<PoolRow>();
+  return row && toPoolPerson(row);
 }
 
 export async function removePerson(id: string) {
-  const { meta } = await db().prepare('DELETE FROM people WHERE id = ?').bind(id).run();
-  return meta.changes > 0;
+  const [removed] = await db().batch([
+    db().prepare('DELETE FROM people WHERE id = ?').bind(id),
+    db().prepare('DELETE FROM person_originals WHERE person_id = ?').bind(id),
+  ]);
+  return removed.meta.changes > 0;
 }
 
 export async function readPhoto(id: string) {
