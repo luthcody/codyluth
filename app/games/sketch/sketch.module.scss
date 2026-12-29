@@ -311,6 +311,8 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
     padding: 4px 10px;
     border-radius: 999px;
     border: 2px solid $line;
+    display: inline-flex;
+    align-items: center;
     color: $strong;
     font-weight: 700;
     font-size: 0.9em;
@@ -615,6 +617,22 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
     color: $muted;
     font-weight: 500;
   }
+}
+
+.mug {
+  font-size: 0.72em;
+  margin-right: 0.45em;
+  box-shadow: 0 0 0 0.12em var(--team);
+}
+
+.guess .mug {
+  align-self: center;
+  margin-right: 0;
+}
+
+.tvHeadline .mug {
+  font-size: 1em;
+  margin-right: 0.4em;
 }
 
 .guessing {

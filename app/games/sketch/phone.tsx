@@ -8,7 +8,7 @@ import { calm, tellDots, useClock } from '../kit';
 import { MAX_GUESS_LENGTH, Settings, TEAMS, TEAM_NAMES, Team, View, otherTeam } from '../../../lib/games/sketch/types';
 import { Board } from './board';
 import { Pad } from './pad';
-import { Blanks, Feed, Fuse, Names, Scores, Stars, namesFrom, outcomeLine, teamClass } from './parts';
+import { Blanks, Feed, Fuse, Lineups, Mug, Names, Scores, Stars, namesFrom, outcomeLine, teamClass } from './parts';
 
 type Props = PhoneProps<View, Settings>;
 
@@ -130,22 +130,7 @@ function Teams({ view, room, me, send, busy }: Props) {
     <div className={styles.stack}>
       <h2 className={styles.heading}>Two teams. One pencil.</h2>
       <p className={styles.lead}>One of you draws a secret word. Your team shouts it out by typing. Too slow, and the other team can steal it.</p>
-      <div className={styles.lineups}>
-        {TEAMS.map((team) => (
-          <section key={team} className={`${styles.lineup} ${teamClass(team)}`}>
-            <h3>{TEAM_NAMES[team]}</h3>
-            <ul>
-              {room.players
-                .filter((player) => view.teams[player.id] === team)
-                .map((player, i) => (
-                  <li key={player.id} className={player.id === me.id ? styles.meChip : undefined} style={{ animationDelay: `${i * 60}ms` }}>
-                    {player.name}
-                  </li>
-                ))}
-            </ul>
-          </section>
-        ))}
-      </div>
+      <Lineups players={room.players} teams={view.teams} me={me.id} />
       <div className={styles.actions}>
         <button type="button" className={`${styles.secondary} ${teamClass(otherTeam(my))}`} disabled={busy} onClick={() => send({ type: 'team', team: otherTeam(my) })}>
           Switch {me.name} to {TEAM_NAMES[otherTeam(my)]}
@@ -245,7 +230,7 @@ export default function Phone(props: Props) {
         </div>
         <Fuse seconds={seconds} of={view.drawFor / 1000} />
         <Pad key={view.sheet} code={room.code} pen={view.pen} sheet={view.sheet} onLost={() => undefined} />
-        <Feed guesses={view.guesses} names={names} teams={view.teams} most={3} empty="Guesses from your team show up here." />
+        <Feed players={room.players} guesses={view.guesses} names={names} teams={view.teams} most={3} empty="Guesses from your team show up here." />
         <Heard {...props} />
         <button type="button" className={styles.quiet} disabled={busy} onClick={() => send({ type: 'giveUp' })}>
           I’m stuck. Let the other team try.
@@ -269,6 +254,7 @@ export default function Phone(props: Props) {
             </>
           ) : (
             <>
+              <Mug player={room.players.find((player) => player.id === view.drawer)} />
               <b>{names(view.drawer)}</b> is drawing for {TEAM_NAMES[view.turn]}
             </>
           )}
@@ -292,7 +278,7 @@ export default function Phone(props: Props) {
                 : 'Watch closely. If they run out of time, you get one guess to steal it.'}
           </p>
         )}
-        <Feed guesses={view.guesses} names={names} teams={view.teams} most={5} />
+        <Feed players={room.players} guesses={view.guesses} names={names} teams={view.teams} most={5} />
       </div>
     );
   } else if (view.phase === 'reveal' && result) {

@@ -4,9 +4,9 @@ import React, { useEffect, useState } from 'react';
 import styles from './sketch.module.scss';
 import { TvProps } from '../kit/types';
 import { useClock } from '../kit';
-import { Settings, TEAMS, TEAM_NAMES, View, otherTeam } from '../../../lib/games/sketch/types';
+import { Settings, TEAM_NAMES, View, otherTeam } from '../../../lib/games/sketch/types';
 import { Board } from './board';
-import { Blanks, Feed, Fuse, Scores, Stars, namesFrom, outcomeLine, teamClass } from './parts';
+import { Blanks, Feed, Fuse, Lineups, Mug, Scores, Stars, namesFrom, outcomeLine, teamClass } from './parts';
 import { useSpelling } from './phone';
 
 const SLIDE_MS = 9000;
@@ -63,25 +63,13 @@ export default function Tv({ view, room, size }: TvProps<View, Settings>) {
       <div className={styles.tvSide}>
         <p className={styles.tvRound}>{view.phase === 'teams' ? 'Sketch and Guess' : done ? 'Final score' : `Drawing ${view.n} of ${view.total}`}</p>
         <p key={`${view.phase}${view.n}`} className={styles.tvHeadline}>
+          {(view.phase === 'pick' || view.phase === 'draw') && <Mug player={room.players.find((player) => player.id === view.drawer)} />}
           {headline}
           {view.phase === 'reveal' && result && result.points > 0 && <span className={styles.points}>+{result.points}</span>}
         </p>
 
         {view.phase === 'teams' && (
-          <div className={styles.lineups}>
-            {TEAMS.map((team) => (
-              <section key={team} className={`${styles.lineup} ${teamClass(team)}`}>
-                <h3>{TEAM_NAMES[team]}</h3>
-                <ul>
-                  {room.players
-                    .filter((player) => view.teams[player.id] === team)
-                    .map((player) => (
-                      <li key={player.id}>{player.name}</li>
-                    ))}
-                </ul>
-              </section>
-            ))}
-          </div>
+          <Lineups players={room.players} teams={view.teams} />
         )}
 
         {(view.phase === 'draw' || stealing || view.phase === 'reveal') && (
@@ -93,7 +81,7 @@ export default function Tv({ view, room, size }: TvProps<View, Settings>) {
         {(view.phase === 'draw' || stealing || view.phase === 'pick') && <Fuse seconds={seconds} of={view.phase === 'draw' ? view.drawFor / 1000 : view.phase === 'pick' ? 25 : 20} />}
 
         {(view.phase === 'draw' || stealing || view.phase === 'reveal') && (
-          <Feed guesses={view.guesses} names={names} teams={view.teams} most={most} empty={view.phase === 'draw' ? `${TEAM_NAMES[view.turn]}: type your guesses!` : undefined} />
+          <Feed players={room.players} guesses={view.guesses} names={names} teams={view.teams} most={most} empty={view.phase === 'draw' ? `${TEAM_NAMES[view.turn]}: type your guesses!` : undefined} />
         )}
 
         {shown && (
