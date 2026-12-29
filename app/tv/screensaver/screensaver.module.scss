@@ -217,6 +217,20 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   }
 }
 
+// Somebody running: the dancer's body with quicker legs.
+[data-role='dancer-run'] .deco {
+  &::before,
+  &::after {
+    animation-duration: 0.14s;
+  }
+}
+
+// Something to collect: a small face with a gold rim.
+[data-role='coin'] .pic {
+  border-color: #ffcf3d;
+  box-shadow: 0 0 0.25em #ffcf3d;
+}
+
 // A bat for face pong.
 [data-role^='paddle'] .deco {
   display: block;
@@ -328,6 +342,29 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   opacity: 1;
   transform-origin: 50% u(-12);
   animation: swing 2s ease-in-out infinite alternate;
+}
+
+// The ground of the side-scroller, and hills going by more slowly behind it.
+.saver[data-scene='runner']::before {
+  bottom: 0;
+  left: 0;
+  width: 200%;
+  height: u(8);
+  border-top: u(0.5) solid $accent;
+  background: repeating-linear-gradient(90deg, $panel 0 #{u(6)}, $line #{u(6)} #{u(6.5)});
+  opacity: 1;
+  animation: ground 0.25s linear infinite;
+}
+
+.saver[data-scene='runner']::after {
+  content: '';
+  position: absolute;
+  bottom: u(8);
+  left: 0;
+  width: 200%;
+  height: u(12);
+  background: radial-gradient(ellipse at 50% 100%, $panel 0 68%, transparent 70%) 0 0 / #{u(40)} 100% repeat-x;
+  animation: hills 6s linear infinite;
 }
 
 // ---- words
@@ -485,5 +522,17 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
 
   to {
     transform: rotate(4deg);
+  }
+}
+
+@keyframes ground {
+  to {
+    transform: translateX(u(-6.5));
+  }
+}
+
+@keyframes hills {
+  to {
+    transform: translateX(u(-40));
   }
 }

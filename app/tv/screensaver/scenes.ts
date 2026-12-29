@@ -883,7 +883,110 @@ const blaster: Scene = {
   },
 };
 
+const ROLLERS = 4;
+const COINS_EACH = 3;
+
+/** A side-scroller: one of you runs along, hops over the others as they roll in, collects some and stomps on a few. */
+const runner: Scene = {
+  name: 'runner',
+  seconds: 42,
+  card: 'top',
+  cast(people) {
+    const [hero] = some(people, 1);
+    const others = people.filter((person) => person !== hero.person);
+    return [hero, ...crowd(others.length ? others : people, ROLLERS * (1 + COINS_EACH))];
+  },
+  start(stage) {
+    const { u, w, h } = stage;
+    const [hero, ...rest] = stage.sprites;
+    const rollers = rest.slice(0, ROLLERS);
+    const coins = rest.slice(ROLLERS);
+    const ground = h - 8 * u; // matches the strip drawn in screensaver.module.scss
+    const speed = 26 * u; // how fast the ground goes by, also in the stylesheet
+    const gravity = 110 * u;
+    const standing = ground - 12.2 * u; // where the hero's face is when their feet are on the ground
+    let up = 0; // how high the hero is
+    let rising = 0;
+    let quiet = 4;
+
+    resize(hero, 8 * u);
+    dress(hero, 'dancer-run');
+    hero.x = 26 * u;
+    hero.z = 20;
+
+    // n for a roller: 1 while rolling, 1 if it is one to stomp on, when it was squashed
+    const send = (roller: Sprite, i: number, x: number) => {
+      roller.x = x;
+      roller.n = [1, Math.random() < 0.35 ? 1 : 0, 0];
+      roller.alpha = 1;
+      coins.slice(i * COINS_EACH, (i + 1) * COINS_EACH).forEach((coin) => (coin.n = [roller.n[1] ? 0 : 1]));
+    };
+    rollers.forEach((roller, i) => {
+      resize(roller, 6.5 * u);
+      roller.y = ground - roller.size / 2;
+      send(roller, i, w + (10 + i * 38) * u);
+    });
+    coins.forEach((coin) => {
+      resize(coin, 4.4 * u);
+      dress(coin, 'coin');
+      coin.z = 10;
+    });
+    stage.say(`Run, ${hero.person.name}, run!`);
+
+    return (dt, t) => {
+      if (quiet && t > quiet) {
+        quiet = 0;
+        stage.say('');
+      }
+      // The hero stays put while the world goes by.
+      rising -= gravity * dt;
+      up = Math.max(0, up + rising * dt);
+      if (!up) rising = 0;
+      hero.y = standing - up;
+      hero.rot = up ? clamp(-rising / u / 4, -14, 14) : Math.sin(t * 20) * 3;
+      hero.scale = Math.max(1, hero.scale - dt);
+
+      rollers.forEach((roller, i) => {
+        roller.x -= (speed + 6 * u) * dt;
+        roller.rot -= 500 * dt;
+        const away = roller.x - hero.x;
+        if (!roller.n[0]) {
+          const flat = clamp((t - roller.n[2]) / 0.2, 0, 1);
+          roller.alpha = 1 - flat;
+          roller.scale = 1 + flat * 0.5;
+        } else {
+          roller.scale = 1;
+          // A hop that clears it, or a later one that comes down on top of it.
+          if (!up && away > 0 && away < (roller.n[1] ? 12 : 16) * u) rising = (roller.n[1] ? 44 : 56) * u;
+          const feet = hero.y + 12.2 * u;
+          if (rising < 0 && Math.abs(away) < 6 * u && feet > roller.y - roller.size) {
+            roller.n = [0, 0, t];
+            rising = 40 * u;
+            hero.scale = 1.2;
+            stage.pop(roller.x, roller.y, 24);
+          }
+        }
+        coins.slice(i * COINS_EACH, (i + 1) * COINS_EACH).forEach((coin, k) => {
+          coin.x = roller.x + (k - 1) * 7 * u - 2 * u;
+          coin.y = standing - (k === 1 ? 13 : 10) * u + Math.sin(t * 5 + k) * 0.5 * u;
+          coin.scale = Math.abs(Math.cos(t * 4 + k)) * 0.8 + 0.2;
+          if (coin.n[0] && Math.hypot(coin.x - hero.x, coin.y - hero.y) < 6 * u) {
+            coin.n[0] = 0;
+            stage.pop(coin.x, coin.y, 8);
+          }
+          coin.alpha = coin.n[0];
+        });
+        if (roller.x < -20 * u) {
+          const last = Math.max(w, ...rollers.map((other) => other.x));
+          send(roller, i, last + rand(34, 52) * u);
+        }
+      });
+    };
+  },
+};
+
 export const scenes: Scene[] = [
+  runner,
   blaster,
   bounce,
   conga,
