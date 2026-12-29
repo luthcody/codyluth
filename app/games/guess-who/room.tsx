@@ -13,6 +13,10 @@ import { Moment, Show, celebrate, useMoments } from './show';
 
 // Cloudflare's free plan has a daily request limit, so check less often when nothing is
 // happening, and not at all while the page is hidden.
+import { MasterPanel, Paused } from '../kit/master';
+import { JoinQr } from '../kit/qr';
+import kit from '../kit/kit.module.scss';
+
 const POLL_MS = 1500;
 const IDLE_POLL_MS = 5000;
 const IDLE_AFTER_MS = 3 * 60 * 1000;
@@ -150,6 +154,15 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
       </div>
     );
   if (!room) return <p>{offline ? "Can't reach the game. Trying again..." : 'Loading...'}</p>;
+  if (room.ended)
+    return (
+      <div className={styles.narrow}>
+        <p>The game master has ended this game.</p>
+        <button className={styles.primary} onClick={onExit}>
+          Back
+        </button>
+      </div>
+    );
 
   return (
     <div>
@@ -165,8 +178,23 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
       ) : room.phase === 'lobby' ? (
         <Lobby room={room} act={act} busy={busy} />
       ) : (
-        <Game room={room} act={act} busy={busy} boardRef={board} showing={!!moment} />
+        <div className={kit.pausable}>
+          <Game room={room} act={act} busy={busy} boardRef={board} showing={!!moment} />
+          {room.paused && <Paused isMaster={room.isMaster} masterName={room.masterName} />}
+        </div>
       )}
+      <MasterPanel
+        isMaster={room.isMaster}
+        masterName={room.masterName}
+        masterAway={room.masterAway}
+        joined={!!room.me}
+        paused={room.paused}
+        canPause={playing}
+        players={room.players}
+        extra={room.phase === 'ask' || room.phase === 'flip' ? [{ type: 'skipCaptain', label: 'Pass the captain on' }] : []}
+        busy={busy}
+        onAction={(type, playerId) => act({ type, playerId })}
+      />
       {room.me && (
         <button className={styles.textButton} onClick={leave} disabled={busy}>
           Leave game
@@ -327,6 +355,10 @@ function Lobby({ room, act, busy }: { room: RoomView; act: Act; busy: boolean })
         <button className={styles.secondary} onClick={invite}>
           Share link
         </button>
+        <span className={kit.scan}>
+          <JoinQr code={room.code} className={kit.qr} />
+          <span>Scan to join. No password to type.</span>
+        </span>
       </div>
       <TeamLists room={room} />
       <Sharing room={room} act={act} busy={busy} />

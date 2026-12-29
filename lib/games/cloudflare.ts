@@ -16,6 +16,8 @@ export type Database = {
 type Env = {
   GAMES_DB?: Database;
   GAMES_FAMILY_CODE?: string;
+  /** Switches on the example game. Never set on the real site. */
+  GAMES_DEMO?: string;
   OPENAI_API_KEY?: string;
   /** Only for testing against a stand-in for OpenAI. */
   OPENAI_BASE_URL?: string;
@@ -39,6 +41,8 @@ export const openAi = () => ({
 });
 
 export const familyCode = () => (env().GAMES_FAMILY_CODE || '').trim();
+/** Switches on the example game, for trying things out on your own machine. */
+export const demoMode = () => !!env().GAMES_DEMO;
 export const isConfigured = () => familyCode() !== '' && !!env().GAMES_DB;
 
 export function db() {
