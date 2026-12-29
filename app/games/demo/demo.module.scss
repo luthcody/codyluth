@@ -1,0 +1,215 @@
+@import '../../../static/variables.scss';
+
+$spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+
+// On the TV everything is measured in --u, which the kit sets for each size of pane.
+@function u($n) {
+  @return calc(var(--u) * #{$n});
+}
+
+.art {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+
+  i {
+    display: grid;
+    place-items: center;
+    width: 17%;
+    height: 34%;
+    border-radius: 6px;
+    background: $hot;
+    color: $on-accent;
+    font-family: $display-font;
+    font-size: 14px;
+    font-style: normal;
+    font-weight: 800;
+    animation: hop 2.4s ease-in-out infinite;
+    animation-delay: calc(var(--i) * 0.18s);
+  }
+}
+
+.phone h2 {
+  font-size: 22px;
+}
+
+.round {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: $muted;
+}
+
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin: 18px 0;
+
+  button {
+    height: 84px;
+    border: 2px solid $line;
+    border-radius: 16px;
+    background: $panel;
+    color: $strong;
+    font-family: $display-font;
+    font-size: 30px;
+    font-weight: 800;
+    transition: transform 0.3s $spring, background-color 0.15s;
+
+    &:active {
+      transform: scale(0.9);
+    }
+  }
+
+  .chosen {
+    border-color: var(--game);
+    background: var(--game);
+    color: $on-accent;
+    transform: translateY(-6px) rotate(-3deg);
+  }
+}
+
+.scores {
+  ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    margin-bottom: 0.4em;
+    padding: 0.5em 0.8em;
+    border-radius: 0.7em;
+    background: $panel;
+    animation: slide 0.5s $spring backwards;
+    animation-delay: calc(var(--i) * 0.08s);
+  }
+
+  span {
+    flex: 1;
+    min-width: 0;
+    color: $strong;
+    font-weight: 700;
+  }
+
+  b {
+    display: grid;
+    place-items: center;
+    width: 1.8em;
+    height: 1.8em;
+    border-radius: 0.4em;
+    background: $line;
+  }
+
+  .lone {
+    background: var(--game, #{$hot});
+    color: $on-accent;
+  }
+
+  strong {
+    min-width: 1.6em;
+    font-family: $display-font;
+    text-align: right;
+  }
+}
+
+.tv {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: u(2) u(8);
+  font-size: u(2.2);
+
+  h1 {
+    display: flex;
+    align-items: center;
+    gap: u(2);
+    margin: 0 0 u(1.5);
+    font-size: u(5);
+  }
+
+  h2 {
+    margin: 0 0 u(2);
+    font-size: u(4.4);
+    line-height: 1.1;
+    color: $strong;
+  }
+
+  p {
+    margin: 0 0 u(3);
+  }
+
+  // Two games side by side: the pane is tall, so there is room for bigger type.
+  &[data-size='half'] {
+    padding: u(4) u(6);
+    font-size: u(3.6);
+
+    h1 {
+      flex-wrap: wrap;
+      font-size: u(8);
+    }
+
+    h2 {
+      font-size: u(7);
+    }
+  }
+}
+
+.waitingOn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: u(1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    padding: 0.4em 1em;
+    border: u(0.2) solid $line;
+    border-radius: 99em;
+    color: $muted;
+    transition: transform 0.4s $spring, background-color 0.2s;
+  }
+
+  .picked {
+    border-color: var(--game, #{$hot});
+    background: var(--game, #{$hot});
+    color: $on-accent;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes hop {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+
+  30% {
+    transform: translateY(-30%) rotate(-6deg);
+  }
+}
+
+@keyframes slide {
+  from {
+    opacity: 0;
+    transform: translateX(-1.5em);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .art i,
+  .scores li {
+    animation: none;
+  }
+}

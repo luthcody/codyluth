@@ -1,4 +1,21 @@
-import { db, randomHex } from './cloudflare';
+import { randomHex } from './cloudflare';
+import {
+  AWAY_MS as SKIP_AFTER_MS,
+  GameError,
+  ONLINE_MS,
+  RoomColumns,
+  Seen,
+  changeRoom as changeStored,
+  createRoom as createStored,
+  listRunning,
+  loadRoom as loadStored,
+  loadSeen,
+  markSeen,
+  masterAway,
+  randomItem,
+  seenWithin,
+  shuffle,
+} from './kit/store';
 import { cleanName, listPeople } from './people';
 import {
   BOARD_SIZE,
@@ -13,6 +30,10 @@ import {
   WrongGuessRule,
   otherTeam,
 } from './types';
+
+export { GameError };
+
+const KIND = 'guess-who';
 
 /** People who share a device have the same token. */
 type Player = { id: string; token: string; name: string; team: Team };
@@ -34,102 +55,64 @@ type Room = {
   suggestions: Suggestion[];
   proposal: Proposal | null;
   refused: RoomView['refused'];
+  /** The device of the game master: whoever started the game, unless someone took over. */
+  master: string | null;
+  paused: boolean;
+  /** Set when the game master closes the game for good. */
+  ended: boolean;
 };
 
-/** When each player was last seen. */
-type Seen = Map<string, number>;
-
-/** A problem to show to the player, as opposed to a bug. */
-export class GameError extends Error {
-  constructor(message: string, public status = 409) {
-    super(message);
-  }
-}
-
-const ROOM_LIFETIME_MS = 24 * 60 * 60 * 1000;
-const SEEN_EVERY_MS = 20 * 1000; // how often to note that a player is still here
-const ONLINE_MS = 45 * 1000;
-const SKIP_AFTER_MS = 3 * 60 * 1000; // a phone locked for a moment shouldn't cost anyone their go as captain
-const CURRENT_MS = 2 * 60 * 60 * 1000; // how long after its last move a game can still go on the TV
-const MAX_RETRIES = 10;
-const MAX_ROOMS = 200;
 const MAX_PLAYERS = 40;
-const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // no I, L or O: they look like numbers
 
 const nothingPending = (): Pick<Room, 'suggestions' | 'proposal' | 'refused'> => ({ suggestions: [], proposal: null, refused: null });
 
 const isTeam = (value: unknown): value is Team => value === 'blue' || value === 'red';
 
-const randomInt = (max: number) => crypto.getRandomValues(new Uint32Array(1))[0] % max;
-const randomItem = <T,>(items: ArrayLike<T>) => items[randomInt(items.length)];
-
-function shuffle<T>(items: T[]) {
-  const result = [...items];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1);
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
+/** Starts a game. Whoever does is its game master, and gets the token that proves it. */
+export function createRoom() {
+  return createStored(KIND, (code, master): Room => ({
+    code,
+    phase: 'lobby',
+    wrongGuess: 'turn',
+    turn: 'blue',
+    firstTurn: randomItem<Team>(['blue', 'red']),
+    winner: null,
+    players: [],
+    board: [],
+    secrets: { blue: null, red: null },
+    down: { blue: [], red: [] },
+    log: [],
+    captains: { blue: null, red: null },
+    ...nothingPending(),
+    master,
+    paused: false,
+    ended: false,
+  }));
 }
 
-export async function createRoom() {
-  const now = Date.now();
-  const expired = now - ROOM_LIFETIME_MS;
-  const [, , open] = await db().batch([
-    db().prepare('DELETE FROM presence WHERE code IN (SELECT code FROM rooms WHERE updated_at < ?)').bind(expired),
-    db().prepare('DELETE FROM rooms WHERE updated_at < ?').bind(expired),
-    db().prepare('SELECT COUNT(*) AS count FROM rooms'),
-  ]);
-  if (open.results[0].count >= MAX_ROOMS) throw new GameError('Too many games are open right now. Try again later.', 503);
-
-  for (;;) {
-    const code = Array.from({ length: 4 }, () => randomItem(CODE_LETTERS)).join('');
-    const room: Room = {
-      code,
-      phase: 'lobby',
-      wrongGuess: 'turn',
-      turn: 'blue',
-      firstTurn: randomItem<Team>(['blue', 'red']),
-      winner: null,
-      players: [],
-      board: [],
-      secrets: { blue: null, red: null },
-      down: { blue: [], red: [] },
-      log: [],
-      captains: { blue: null, red: null },
-      ...nothingPending(),
-    };
-    const { meta } = await db()
-      .prepare('INSERT INTO rooms (code, version, updated_at, state) VALUES (?, 1, ?, ?) ON CONFLICT DO NOTHING')
-      .bind(code, now, JSON.stringify(room))
-      .run();
-    if (meta.changes) return code;
-  }
-}
-
-/** The newest game in use, for the TV. A game nobody has joined yet can't take the TV from one with players. */
+/** The newest Guess Who in play. Only TVs that still have the old page open ask for this. */
 export async function currentRoom() {
-  const row = await db()
-    .prepare(
-      `SELECT code FROM rooms WHERE updated_at > ?
-       ORDER BY json_array_length(state, '$.players') > 0 DESC, rowid DESC LIMIT 1`
-    )
-    .bind(Date.now() - CURRENT_MS)
-    .first<{ code: string }>();
-  return row ? row.code : null;
+  const games = (await listRunning()).filter((game) => game.kind === KIND);
+  return games.length ? games[games.length - 1].code : null;
+}
+
+/** Games saved before there were captains or a game master don't have those fields. */
+function complete(saved: Partial<Room>): Room {
+  const room = { captains: { blue: null, red: null }, ...nothingPending(), master: null, paused: false, ended: false, ...saved } as Room;
+  fillCaptains(room);
+  return room;
 }
 
 async function loadRoom(code: string) {
-  const row = await db()
-    .prepare('SELECT version, state FROM rooms WHERE code = ?')
-    .bind(code.toUpperCase())
-    .first<{ version: number; state: string }>();
-  if (!row) throw new GameError("There's no game with that code.", 404);
-  // Games saved before there were captains don't have these fields.
-  const room: Room = { captains: { blue: null, red: null }, ...nothingPending(), ...JSON.parse(row.state) };
-  fillCaptains(room);
-  return { room, version: row.version };
+  const { room, version, kind } = await loadStored<Room>(code);
+  if (kind !== KIND) throw new GameError("There's no game with that code.", 404);
+  return { room: complete(room), version };
 }
+
+const columns = (room: Room): RoomColumns => ({
+  phase: room.ended ? 'ended' : room.phase === 'lobby' || room.phase === 'over' ? room.phase : 'playing',
+  paused: room.paused,
+});
 
 const membersOf = (room: Room, team: Team) => room.players.filter((p) => p.team === team);
 
@@ -149,8 +132,6 @@ function rotateCaptain(room: Room, team: Team, suits: (id: string) => boolean = 
   room.captains[team] = order.find(suits) ?? room.captains[team];
 }
 
-const seenWithin = (seen: Seen, ms: number) => (id: string) => Date.now() - (seen.get(id) || 0) < ms;
-
 function startTurn(room: Room, team: Team, seen: Seen) {
   room.turn = team;
   room.phase = 'ask';
@@ -164,31 +145,17 @@ function endTurn(room: Room, seen: Seen) {
   startTurn(room, otherTeam(room.turn), seen);
 }
 
-async function loadSeen(code: string): Promise<Seen> {
-  const { results } = await db()
-    .prepare('SELECT player_id, seen_at FROM presence WHERE code = ?')
-    .bind(code.toUpperCase())
-    .all<{ player_id: string; seen_at: number }>();
-  return new Map(results.map((row) => [row.player_id, row.seen_at]));
-}
-
-/**
- * Applies a change to the latest copy of a game. If someone else's change was saved
- * in the meantime, it starts again from theirs, so neither is lost.
- */
-async function changeRoom(code: string, change: (room: Room) => void) {
-  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-    const { room, version } = await loadRoom(code);
-    change(room);
-    fillCaptains(room);
-    const { meta } = await db()
-      .prepare('UPDATE rooms SET state = ?, version = version + 1, updated_at = ? WHERE code = ? AND version = ?')
-      .bind(JSON.stringify(room), Date.now(), room.code, version)
-      .run();
-    if (meta.changes) return { room, version: version + 1 };
-    await new Promise((resolve) => setTimeout(resolve, randomInt(40 * (attempt + 1))));
-  }
-  throw new GameError('Everyone tapped at once. Try that again.', 503);
+function changeRoom(code: string, change: (room: Room) => void) {
+  return changeStored<Room>(
+    code,
+    KIND,
+    (room) => {
+      change(room);
+      fillCaptains(room);
+    },
+    columns,
+    complete,
+  );
 }
 
 const playersOn = (room: Room, token: string | null) => (token ? room.players.filter((p) => p.token === token) : []);
@@ -207,12 +174,7 @@ async function view(room: Room, version: number, token: string | null): Promise<
   const me = leadOf(room, mine);
   const now = Date.now();
   const seen = await loadSeen(room.code);
-  const unseen = mine.filter((p) => now - (seen.get(p.id) || 0) > SEEN_EVERY_MS);
-  if (unseen.length) {
-    const save = db().prepare('INSERT OR REPLACE INTO presence (code, player_id, seen_at) VALUES (?, ?, ?)');
-    await db().batch(unseen.map((p) => save.bind(room.code, p.id, now)));
-    unseen.forEach((p) => seen.set(p.id, now));
-  }
+  await markSeen(room.code, mine.map((p) => p.id), seen);
   const myTurn = !!me && room.turn === me.team;
   return {
     code: room.code,
@@ -245,6 +207,11 @@ async function view(room: Room, version: number, token: string | null): Promise<
     theirSecret: me && room.phase === 'over' ? room.secrets[otherTeam(me.team)] : null,
     reveal: room.phase === 'over' ? room.secrets : null,
     log: room.log,
+    paused: room.paused,
+    ended: room.ended,
+    masterName: room.players.find((p) => p.token === room.master)?.name ?? null,
+    isMaster: !!token && token === room.master,
+    masterAway: masterAway(room, seen),
   };
 }
 
@@ -264,14 +231,19 @@ function deal(room: Room, family: Person[], seen: Seen) {
   room.firstTurn = otherTeam(room.firstTurn); // take turns going first in rematches
 }
 
-/** Adds a player and returns the private token their device uses from then on. */
-export async function joinRoom(code: string, rawName: unknown, team: unknown) {
+/**
+ * Adds a player and returns the private token their device uses from then on.
+ * The device that started the game already has one, and keeps it.
+ */
+export async function joinRoom(code: string, token: string | null, rawName: unknown, team: unknown) {
   const name = cleanName(rawName, 20);
   if (!name) throw new GameError('Type your name first.', 400);
   if (!isTeam(team)) throw new GameError('Pick a team.', 400);
   const player: Player = { id: randomHex(6), token: randomHex(24), name, team };
   const { room, version } = await changeRoom(code, (current) => {
+    if (current.ended) throw new GameError('This game has ended.');
     if (current.players.length >= MAX_PLAYERS) throw new GameError('This game is full.');
+    if (token && token === current.master && !playersOn(current, token).length) player.token = token;
     current.players.push(player);
   });
   return { room: await view(room, version, player.token), token: player.token };
@@ -285,8 +257,59 @@ export async function act(code: string, token: string | null, action: any) {
 }
 
 function applyAction(room: Room, token: string | null, action: any, family: Person[], seen: Seen) {
+  if (room.ended) throw new GameError('This game has ended.');
   const mine = playersOn(room, token);
+  const around = seenWithin(seen, SKIP_AFTER_MS);
+
+  /** Takes people out of the game, handing on anything that was theirs to do. */
+  const remove = (leaving: Player[]) => {
+    for (const player of leaving) {
+      if (room.captains[player.team] === player.id) {
+        rotateCaptain(room, player.team, around);
+        if (room.turn === player.team) room.proposal = null;
+      }
+      room.suggestions = room.suggestions.filter((s) => s.by !== player.id);
+      if (room.proposal) room.proposal.agreed = room.proposal.agreed.filter((id) => id !== player.id);
+      room.players = room.players.filter((p) => p !== player);
+    }
+  };
+
+  // The game master helps the game along: none of this touches the board, the answers or the guesses.
+  const masterActions = ['pause', 'resume', 'end', 'remove', 'skipCaptain'];
+  if (masterActions.includes(action?.type)) {
+    if (!token || token !== room.master) throw new GameError('Only the game master can do that.', 403);
+    switch (action.type) {
+      case 'pause':
+        room.paused = true;
+        break;
+      case 'resume':
+        room.paused = false;
+        break;
+      case 'end':
+        room.ended = true;
+        room.paused = false;
+        break;
+      case 'remove':
+        remove(room.players.filter((p) => p.id === action.playerId));
+        break;
+      // For a captain who has wandered off: the next player on the team asks instead.
+      case 'skipCaptain':
+        if (room.phase !== 'ask' && room.phase !== 'flip') throw new GameError('The game has already moved on.');
+        rotateCaptain(room, room.turn);
+        room.suggestions = room.suggestions.filter((s) => s.by !== room.captains[room.turn]);
+        room.proposal = null;
+        break;
+    }
+    return;
+  }
+
   if (!mine.length) throw new GameError('Join the game first.', 403);
+  if (action?.type === 'claimMaster') {
+    if (!masterAway(room, seen)) throw new GameError('The game master is back.');
+    room.master = token;
+    return;
+  }
+  if (room.paused && !['leave', 'addPlayer'].includes(action?.type)) throw new GameError('The game is paused.');
   // `as` says which of the people sharing a device this comes from.
   const me = action?.as ? mine.find((p) => p.id === action.as) : leadOf(room, mine);
   if (!me) throw new GameError("That player isn't on this device.", 403);
@@ -370,14 +393,7 @@ function applyAction(room: Room, token: string | null, action: any, family: Pers
 
     // One person when `as` says who, or everyone on this device.
     case 'leave':
-      for (const player of action.as ? [me] : mine) {
-        if (room.captains[player.team] === player.id) {
-          rotateCaptain(room, player.team, seenWithin(seen, SKIP_AFTER_MS));
-          if (room.turn === player.team) room.proposal = null;
-        }
-        room.suggestions = room.suggestions.filter((s) => s.by !== player.id);
-        room.players = room.players.filter((p) => p !== player);
-      }
+      remove(action.as ? [me] : mine);
       break;
 
     case 'flip': {

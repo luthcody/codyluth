@@ -20,7 +20,6 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: u(2.5) u(3); // some TVs cut off the edges
   overflow: hidden;
   font-size: u(1.9);
   line-height: 1.35;
@@ -40,6 +39,236 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   strong {
     color: $strong;
   }
+}
+
+// ---- one game's part of the screen
+//
+// Every pane is laid out as if it were a whole screen, then shrunk to fit its place.
+// A game therefore looks the same at any size, and because the pane is transformed,
+// anything inside it that is position: fixed stays inside it.
+
+.pane {
+  --game: #{$accent};
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  transform-origin: 0 0;
+  animation: paneIn 0.6s $spring backwards;
+}
+
+.full {
+  transform: scale(1);
+}
+
+// One of four: a whole screen at half size.
+.quarter {
+  transform: scale(0.5);
+  box-shadow: inset 0 0 0 u(0.15) $line;
+
+  &[data-place='1'],
+  &[data-place='3'] {
+    left: 50vw;
+  }
+
+  &[data-place='2'],
+  &[data-place='3'] {
+    top: 50vh;
+  }
+}
+
+// One of two, side by side: as wide as a screen and twice as tall, at half size.
+.half {
+  height: 200vh;
+  transform: scale(0.5);
+  box-shadow: inset 0 0 0 u(0.15) $line;
+
+  &[data-place='1'] {
+    left: 50vw;
+  }
+
+  .body {
+    font-size: u(2.6);
+  }
+}
+
+// The strip above every game: its name, and how to join late.
+.frame {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: u(100);
+  height: u(7);
+  margin: 0 auto;
+  padding: u(1) u(3) 0; // some TVs cut off the edges
+
+  > strong {
+    font-family: $display-font;
+    font-size: u(2.2);
+    font-weight: 800;
+    color: var(--game);
+  }
+
+  em {
+    margin-left: u(1.5);
+    padding: u(0.2) u(1.2);
+    border-radius: u(2);
+    background: $hot;
+    color: $on-accent;
+    font-size: u(1.5);
+    font-style: normal;
+    font-weight: 800;
+  }
+
+  b {
+    color: $strong;
+    font-family: $display-font;
+    letter-spacing: 0.12em;
+  }
+}
+
+.late {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  font-size: u(1.5);
+  color: $muted;
+}
+
+.frameQr {
+  display: block;
+  flex: none;
+  width: u(5.6);
+  height: u(5.6);
+  margin-left: u(1.2);
+  border-radius: u(0.5);
+  background: #fff;
+}
+
+.body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
+// The box a game from the kit draws in: 100 by 48, or 100 by 104 when it is one of two.
+.game {
+  position: relative;
+  width: u(100);
+  height: u(48);
+  overflow: hidden;
+
+  &[data-size='half'] {
+    height: u(104);
+  }
+}
+
+.paused {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, #{$ground} 82%, transparent);
+  animation: fadeIn 0.3s both;
+
+  > span {
+    display: flex;
+    margin-bottom: u(2);
+  }
+
+  i {
+    width: u(2.4);
+    height: u(9);
+    margin: 0 u(0.9);
+    border-radius: u(0.8);
+    background: var(--game);
+    animation: breathe 1.6s ease-in-out infinite;
+
+    + i {
+      animation-delay: -0.8s;
+    }
+  }
+
+  strong {
+    font-family: $display-font;
+    font-size: u(8);
+    font-weight: 900;
+    line-height: 1;
+  }
+}
+
+.spare {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.8;
+
+  h2 {
+    margin-bottom: u(0.8);
+    font-size: u(3.4);
+  }
+
+  p {
+    font-size: u(2.3);
+  }
+}
+
+.kitLobby {
+  display: grid;
+  grid-template-columns: u(52) u(36);
+  gap: u(5);
+  align-items: center;
+
+  h1 {
+    margin-bottom: u(3);
+    font-size: u(5);
+    color: var(--game);
+  }
+
+  .code {
+    margin-bottom: u(1.5);
+
+    span {
+      width: u(6.6);
+      height: u(8);
+      background: var(--game);
+      font-size: u(4.8);
+      line-height: u(8);
+    }
+  }
+
+  .players li {
+    background: var(--game);
+    font-size: u(2.2);
+  }
+
+  .players .away {
+    background: none;
+  }
+
+  .next {
+    margin-top: u(2);
+  }
+}
+
+.half .kitLobby,
+.half .lobby {
+  grid-template-columns: u(70);
+  gap: u(6);
 }
 
 .corner {
@@ -64,6 +293,7 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
 // ---- before a game
 
 .locked {
+  padding: u(2.5) u(3);
   max-height: 100%;
   overflow-y: auto;
   width: 100%;
@@ -126,8 +356,30 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   align-items: center;
 
   h1 {
+    margin-bottom: u(1.5);
+    font-size: u(4.4);
+  }
+
+  .code {
     margin-bottom: u(2);
-    font-size: u(5);
+
+    span {
+      width: u(9);
+      height: u(10.5);
+      font-size: u(6.4);
+      line-height: u(10.5);
+    }
+  }
+
+  .team {
+    min-height: u(15);
+    margin-bottom: u(1.5);
+  }
+
+  .next small {
+    display: block;
+    font-weight: 500;
+    color: $muted;
   }
 }
 
@@ -221,7 +473,7 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   display: grid;
   grid-template-columns: u(15) u(60) u(15);
   gap: u(2);
-  height: u(51);
+  height: u(47);
 
   main {
     display: flex;
@@ -237,7 +489,7 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: u(12.5);
+  height: u(11.5);
   text-align: center;
   overflow-wrap: anywhere;
   animation: popIn 0.5s $spring;
@@ -271,7 +523,7 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   grid-template-columns: repeat(var(--columns), calc(var(--u) * var(--size)));
   gap: u(0.8);
   align-content: center;
-  height: u(29);
+  height: u(27);
 }
 
 .card {
@@ -382,11 +634,47 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   }
 }
 
-.late {
-  position: absolute;
-  bottom: u(-1.2);
-  left: 0;
-  font-size: u(1.4);
+// Two games side by side: the teams sit above a bigger board.
+.half {
+  .table {
+    grid-template-columns: u(45) u(45);
+    gap: u(2) u(4);
+    height: u(102);
+
+    main {
+      grid-row: 2;
+      grid-column: 1 / span 2;
+    }
+
+    > aside:last-child {
+      grid-row: 1;
+      grid-column: 2;
+    }
+  }
+
+  .side {
+    height: u(22);
+  }
+
+  .headline {
+    height: u(17);
+
+    h1 {
+      font-size: u(5.6);
+    }
+
+    p {
+      font-size: u(2.8);
+    }
+  }
+
+  .board {
+    height: u(54);
+  }
+
+  .log {
+    font-size: u(2.2);
+  }
 }
 
 // ---- after a game
@@ -447,6 +735,25 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
     padding: 0 0 u(0.6);
     font-size: u(1.7);
     font-weight: 700;
+  }
+}
+
+@keyframes paneIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+    transform: scale(0.86);
   }
 }
 

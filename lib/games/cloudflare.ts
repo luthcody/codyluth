@@ -13,15 +13,36 @@ export type Database = {
   batch(statements: Statement[]): Promise<Result<any>[]>;
 };
 
-type Env = { GAMES_DB?: Database; GAMES_FAMILY_CODE?: string };
+type Env = {
+  GAMES_DB?: Database;
+  GAMES_FAMILY_CODE?: string;
+  /** Switches on the example game. Never set on the real site. */
+  GAMES_DEMO?: string;
+  OPENAI_API_KEY?: string;
+  /** Only for testing against a stand-in for OpenAI. */
+  OPENAI_BASE_URL?: string;
+};
+type Context = { env?: Env; ctx?: { waitUntil(work: Promise<unknown>): void } };
 
 // This is what getRequestContext() from @cloudflare/next-on-pages reads. That package
 // needs a newer Next than this site uses, so installing it would break npm install.
-function env(): Env {
-  return (globalThis as any)[Symbol.for('__cloudflare-request-context__')]?.env || {};
+const context = (): Context => (globalThis as any)[Symbol.for('__cloudflare-request-context__')] || {};
+const env = () => context().env || {};
+
+/** Lets work finish (for up to 30 seconds) even if the phone that asked for it goes to sleep. */
+export function keepGoing<T>(work: Promise<T>) {
+  context().ctx?.waitUntil(work.catch(() => {}));
+  return work;
 }
 
+export const openAi = () => ({
+  key: (env().OPENAI_API_KEY || '').trim(),
+  url: env().OPENAI_BASE_URL || 'https://api.openai.com/v1',
+});
+
 export const familyCode = () => (env().GAMES_FAMILY_CODE || '').trim();
+/** Switches on the example game, for trying things out on your own machine. */
+export const demoMode = () => !!env().GAMES_DEMO;
 export const isConfigured = () => familyCode() !== '' && !!env().GAMES_DB;
 
 export function db() {
