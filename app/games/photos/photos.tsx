@@ -9,6 +9,7 @@ import { burst, waveCards } from '../guess-who/effects';
 import Face from '../guess-who/face';
 import { tellFaces } from '../guess-who/live-faces';
 import FamilyCode from '../guess-who/family-code';
+import { ConfirmButton } from '../kit/master';
 import { useCropper } from './cropper';
 import styles from './photos.module.scss';
 import { fetchLink, linksIn, nameFromFile, shrink } from './pictures';
@@ -227,7 +228,6 @@ function Photos() {
   };
 
   const remove = async (person: PoolPerson) => {
-    if (!window.confirm(`Remove ${person.name} and their photo from every game?`)) return;
     try {
       await api(`/people/${person.id}`, { method: 'DELETE' });
       change((people) => people.filter((p) => p.id !== person.id));
@@ -542,9 +542,14 @@ function Editor(props: {
           <button type="button" className={games.secondary} onClick={props.onCancel}>
             Cancel
           </button>
-          <button type="button" className={games.textButton} onClick={props.onRemove}>
+          <ConfirmButton
+            className={games.textButton}
+            question={`Remove ${person.name} and their photo from every game?`}
+            yes="Remove"
+            onConfirm={props.onRemove}
+          >
             Remove
-          </button>
+          </ConfirmButton>
         </div>
       </div>
     </form>
