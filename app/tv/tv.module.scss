@@ -205,6 +205,15 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   }
 }
 
+.players .captain {
+  box-shadow: 0 0 0 u(0.25) $strong;
+
+  &::after {
+    content: ' (captain)';
+    font-size: 0.8em;
+  }
+}
+
 // ---- during a game
 
 .table {
