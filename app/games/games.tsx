@@ -152,8 +152,8 @@ function List() {
         </section>
         <section>
           <h2>Family photos</h2>
-          <p>Every game uses the same pool of family faces.</p>
-          <Link className={styles.secondary} href="/games/guess-who?view=photos">
+          <p>Every game uses the same pool of family faces. Add a photo and it becomes a cartoon.</p>
+          <Link className={styles.secondary} href="/games/photos">
             Add or edit photos
           </Link>
         </section>
