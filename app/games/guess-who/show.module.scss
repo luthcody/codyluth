@@ -1,0 +1,413 @@
+@import '../../../static/variables.scss';
+
+// The animated parts of Guess Who: the title, the start screen's cards and the big moments.
+
+$spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+
+.blue {
+  --team: var(--team-blue);
+}
+
+.red {
+  --team: var(--team-red);
+}
+
+@mixin still {
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    *,
+    *::before {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+
+// ---- title
+
+.title {
+  @include still;
+  margin-bottom: 22px;
+  font-size: clamp(34px, 9vw, 76px);
+  font-weight: 900;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  color: $strong;
+}
+
+.word {
+  display: inline-block;
+  margin-right: 0.28em;
+  white-space: nowrap;
+
+  span {
+    display: inline-block;
+    animation: letterIn 0.65s $spring backwards;
+    animation-delay: calc(var(--i) * 45ms);
+    transition: transform 0.35s $spring, color 0.2s;
+
+    &:hover {
+      color: $accent;
+      transform: translateY(-0.12em) rotate(-6deg);
+    }
+  }
+}
+
+.questionMark {
+  display: inline-block;
+  margin-left: -0.2em;
+  color: $accent;
+  transform-origin: 50% 90%;
+  animation: letterIn 0.65s 0.75s $spring backwards, wobble 3.2s 1.6s ease-in-out infinite;
+}
+
+@keyframes letterIn {
+  from {
+    opacity: 0;
+    transform: translateY(0.9em) rotate(14deg) scale(0.6);
+  }
+}
+
+@keyframes wobble {
+  0%,
+  55%,
+  100% {
+    transform: rotate(0);
+  }
+  65% {
+    transform: rotate(16deg) scale(1.12);
+  }
+  75% {
+    transform: rotate(-12deg) scale(1.12);
+  }
+  85% {
+    transform: rotate(7deg);
+  }
+}
+
+// ---- start screen cards
+
+.hero {
+  @include still;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 36px;
+
+  @media (max-width: 800px) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 7px;
+    margin-bottom: 28px;
+  }
+}
+
+.tile {
+  position: relative;
+  aspect-ratio: 0.8;
+  border: 2px dashed $line;
+  border-radius: 10px;
+  perspective: 500px;
+  cursor: pointer;
+  animation: tileIn 0.6s $spring backwards;
+  animation-delay: calc(0.25s + var(--i) * 50ms);
+}
+
+.tileFace {
+  position: absolute;
+  inset: -2px;
+  display: block;
+  overflow: hidden;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--team);
+  transform-origin: 50% 100%;
+  transition: transform 0.7s, opacity 0.5s;
+  transition-timing-function: var(--bounce);
+
+  > * {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 7px;
+    aspect-ratio: auto;
+  }
+}
+
+.tileDown .tileFace {
+  transform: rotateX(80deg);
+  opacity: 0.6;
+}
+
+@keyframes tileIn {
+  from {
+    opacity: 0;
+    transform: translateY(60px) rotate(8deg);
+  }
+}
+
+.toon {
+  background: var(--face);
+}
+
+.eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 4.5s infinite;
+}
+
+.tile:nth-child(3n) .eyes {
+  animation-delay: 1.7s;
+}
+
+.tile:nth-child(3n + 1) .eyes {
+  animation-delay: 3.1s;
+}
+
+@keyframes blink {
+  0%,
+  94%,
+  100% {
+    transform: none;
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+
+// ---- big moments
+
+.stage {
+  @include still;
+  // Same as in games.module.scss, which doesn't reach here.
+  --bounce: linear(0, 0.016 3.5%, 0.063 7%, 0.25 14%, 0.563 21%, 1 28%, 0.86 34%, 0.81 40%, 0.85 46%, 1 53%, 1);
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 20px;
+  overflow: hidden;
+  pointer-events: none;
+  text-align: center;
+  color: $strong;
+}
+
+// Covers the game, which already shows how the moment ends.
+.solid {
+  pointer-events: auto;
+  background: $ground;
+  animation: fadeIn 0.18s;
+
+  // Slow beams of the team's colour.
+  &::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 220vmax;
+    height: 220vmax;
+    margin: -110vmax 0 0 -110vmax;
+    background: repeating-conic-gradient(var(--team) 0 12deg, transparent 12deg 24deg);
+    -webkit-mask-image: radial-gradient(#000 5%, transparent 55%);
+    mask-image: radial-gradient(#000 5%, transparent 55%);
+    opacity: 0.28;
+    animation: turnSlowly 40s linear infinite;
+  }
+
+  > * {
+    position: relative;
+  }
+}
+
+.kicker {
+  margin: 0;
+  font-family: $display-font;
+  font-size: clamp(17px, 4.6vw, 28px);
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.unseen {
+  visibility: hidden;
+}
+
+.bigCard {
+  width: min(62vw, 38vh, 320px);
+  padding: 8px 8px 0;
+  border-radius: 22px;
+  background: var(--team);
+  color: $on-accent;
+  box-shadow: 0 24px 60px var(--shadow);
+
+  > span {
+    border-radius: 16px 16px 4px 4px;
+  }
+
+  strong {
+    display: block;
+    padding: 10px 4px 12px;
+    font-family: $display-font;
+    font-size: clamp(20px, 5.6vw, 30px);
+    font-weight: 800;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+}
+
+.rolling {
+  animation: shiver 0.16s linear infinite;
+}
+
+.landed {
+  animation: land 0.7s $spring;
+}
+
+.suspense {
+  animation: heartbeat 0.66s ease-in-out infinite;
+}
+
+.toppled {
+  transform-origin: 50% 100%;
+  transform: perspective(900px) rotateX(74deg);
+  opacity: 0.55;
+  transition: transform 0.9s, opacity 0.5s;
+  transition-timing-function: var(--bounce);
+}
+
+.verdict {
+  margin: 0;
+  font-family: $display-font;
+  font-size: clamp(52px, 17vw, 120px);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.stamped {
+  animation: slam 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+.stamp {
+  max-width: min(88vw, 640px);
+  padding: 18px 34px 22px;
+  border-radius: 28px;
+  box-shadow: 0 24px 60px var(--shadow);
+  color: $on-accent;
+  rotate: -5deg;
+  animation: slam 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.3), stampOut 0.28s 1.22s ease-in forwards;
+
+  span {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  strong {
+    display: block;
+    font-family: $display-font;
+    font-size: clamp(64px, 21vw, 150px);
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -0.04em;
+  }
+}
+
+.yes {
+  background: $accent;
+}
+
+.no {
+  background: $hot;
+  rotate: 4deg;
+}
+
+.banner {
+  width: 130vw;
+  padding: 18px 0;
+  background: var(--team);
+  color: $on-accent;
+  rotate: -4deg;
+  box-shadow: 0 18px 50px var(--shadow);
+  animation: sweep 1.3s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+
+  span {
+    display: block;
+    font-family: $display-font;
+    font-size: clamp(30px, 9.5vw, 84px);
+    font-weight: 900;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes turnSlowly {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes shiver {
+  0%,
+  100% {
+    transform: rotate(-1.5deg);
+  }
+  50% {
+    transform: rotate(1.5deg) scale(1.02);
+  }
+}
+
+@keyframes land {
+  from {
+    transform: perspective(900px) rotateY(180deg) scale(0.7);
+  }
+}
+
+@keyframes heartbeat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.07) rotate(1deg);
+  }
+}
+
+@keyframes slam {
+  from {
+    opacity: 0;
+    transform: scale(2.6) rotate(10deg);
+  }
+}
+
+@keyframes stampOut {
+  to {
+    opacity: 0;
+    transform: scale(0.6) translateY(40px);
+  }
+}
+
+@keyframes sweep {
+  0% {
+    transform: translateX(-120%);
+  }
+  26%,
+  72% {
+    transform: none;
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}

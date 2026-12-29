@@ -1,11 +1,14 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from 'react-toastify';
 import { LogEntry, Person, RoomView, Team, otherTeam } from '../../../lib/games/types';
 import styles from '../games.module.scss';
 import { ApiError, api, sendJson, showError } from './api';
+import { burst, dealCards, slumpCards, tellDots, waveCards } from './effects';
 import Face from './face';
+import { Moment, Show, celebrate, useMoments } from './show';
 
 // Cloudflare's free plan has a daily request limit, so check less often when nothing is
 // happening, and not at all while the page is hidden.
@@ -79,12 +82,41 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
     };
   }, [code, receive]);
 
+  const board = useRef<HTMLDivElement>(null);
+  const stopConfetti = useRef<(() => void) | null>(null);
+  const { moment, skip } = useMoments(room, (done: Moment) => {
+    if (done.kind === 'deal') dealCards(board.current);
+    if (done.kind === 'turn' && done.mine) waveCards(board.current);
+    if (done.kind === 'over') {
+      if (!done.won) return slumpCards(board.current);
+      stopConfetti.current = celebrate(done.team);
+      waveCards(board.current, 26);
+    }
+  });
+
+  const playing = room?.phase === 'ask' || room?.phase === 'answer';
+  const mood = playing ? room.turn : room?.phase === 'over' ? room.winner : null;
+  useEffect(() => {
+    tellDots({ type: 'tint', color: mood && `--team-${mood}` });
+  }, [mood]);
+  useEffect(
+    () => () => {
+      stopConfetti.current?.();
+      tellDots({ type: 'tint', color: null });
+    },
+    [],
+  );
+  // The start button is far down the page on a phone, and the board is at the top.
+  useEffect(() => {
+    if (playing) window.scrollTo(0, 0);
+  }, [playing]);
+
   const act: Act = async (action) => {
     setBusy(true);
     try {
       const result = await api(
         `/guess-who/${encodeURIComponent(code)}`,
-        sendJson('POST', action, token.current ? { 'x-player': token.current } : {})
+        sendJson('POST', action, token.current ? { 'x-player': token.current } : {}),
       );
       if (action.type === 'join') {
         token.current = result.token;
@@ -121,6 +153,8 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
 
   return (
     <div>
+      {createPortal(<div className={`${styles.glow} ${mood ? styles[mood] : ''}`} aria-hidden="true" />, document.body)}
+      <Show moment={moment} skip={skip} />
       {offline && (
         <p className={styles.error} role="alert">
           Connection lost. Trying again...
@@ -131,7 +165,7 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
       ) : room.phase === 'lobby' ? (
         <Lobby room={room} act={act} busy={busy} />
       ) : (
-        <Game room={room} act={act} busy={busy} />
+        <Game room={room} act={act} busy={busy} boardRef={board} showing={!!moment} />
       )}
       {room.me && (
         <button className={styles.textButton} onClick={leave} disabled={busy}>
@@ -153,9 +187,14 @@ function TeamLists({ room }: { room: RoomView }) {
               .filter((p) => p.team === team)
               .map((p) => (
                 <li key={p.id} className={p.online ? undefined : styles.away}>
-                  {p.name}
-                  {p.id === room.me?.id && ' (you)'}
-                  {!p.online && ' (away)'}
+                  <span className={styles.avatar} aria-hidden="true">
+                    {Array.from(p.name)[0]}
+                  </span>
+                  <span>
+                    {p.name}
+                    {p.id === room.me?.id && ' (you)'}
+                    {!p.online && ' (away)'}
+                  </span>
                 </li>
               ))}
             {!room.players.some((p) => p.team === team) && <li className={styles.away}>Nobody yet</li>}
@@ -218,7 +257,13 @@ function Lobby({ room, act, busy }: { room: RoomView; act: Act; busy: boolean })
     <div>
       <div className={styles.invite}>
         <span>Game code</span>
-        <strong>{room.code}</strong>
+        <strong role="img" aria-label={Array.from(room.code).join(' ')}>
+          {Array.from(room.code).map((letter, i) => (
+            <span key={i} aria-hidden="true">
+              {letter}
+            </span>
+          ))}
+        </strong>
         <button className={styles.secondary} onClick={invite}>
           Share link
         </button>
@@ -245,7 +290,11 @@ function Lobby({ room, act, busy }: { room: RoomView; act: Act; busy: boolean })
         ))}
       </fieldset>
       <div className={styles.toolbar}>
-        <button className={styles.primary} disabled={busy || !ready} onClick={() => act({ type: 'start' })}>
+        <button
+          className={`${styles.primary} ${ready ? styles.ready : ''}`}
+          disabled={busy || !ready}
+          onClick={() => act({ type: 'start' })}
+        >
           Start game
         </button>
         <button className={styles.secondary} disabled={busy} onClick={() => act({ type: 'switchTeam' })}>
@@ -257,12 +306,27 @@ function Lobby({ room, act, busy }: { room: RoomView; act: Act; busy: boolean })
   );
 }
 
-function Game({ room, act, busy }: { room: RoomView; act: Act; busy: boolean }) {
+function Game({
+  room,
+  act,
+  busy,
+  boardRef,
+  showing,
+}: {
+  room: RoomView;
+  act: Act;
+  busy: boolean;
+  boardRef: React.RefObject<HTMLDivElement>;
+  showing: boolean;
+}) {
   const me = room.me!;
   const over = room.phase === 'over';
   const canGuess = room.phase === 'ask' && room.turn === me.team;
   const [guessing, setGuessing] = useState(false);
   const [guess, setGuess] = useState<string | null>(null);
+  // Cards move as soon as they're tapped, before the server has replied.
+  const [tapped, setTapped] = useState<Record<string, boolean>>({});
+  const isDown = (id: string) => tapped[id] ?? room.down.includes(id);
 
   // Drop out of guessing when the turn ends, for example if a teammate asked something.
   useEffect(() => {
@@ -276,16 +340,25 @@ function Game({ room, act, busy }: { room: RoomView; act: Act; busy: boolean }) 
   const mine = find(room.mySecret)!;
   const guessed = find(guess);
 
-  const pick = (person: Person) => {
-    if (guessing) setGuess(person.id);
-    else act({ type: 'flip', personId: person.id, down: !room.down.includes(person.id) });
+  const pick = async ({ id }: Person, card: HTMLElement) => {
+    if (guessing) return setGuess(id);
+    const down = !isDown(id);
+    if (down) {
+      const box = card.getBoundingClientRect();
+      const at = { x: box.left + box.width / 2, y: box.bottom - 12 };
+      burst(at.x, at.y, [`--team-${me.team}`, '--strong'], 12, 220);
+      tellDots({ type: 'burst', ...at, color: `--team-${me.team}`, strength: 0.2 });
+    }
+    setTapped((now) => ({ ...now, [id]: down }));
+    await act({ type: 'flip', personId: id, down });
+    setTapped(({ [id]: latest, ...rest }) => (latest === undefined || latest === down ? rest : { ...rest, [id]: latest }));
   };
 
   return (
     <div className={styles.game}>
       <div className={`${styles.status} ${styles[over ? room.winner! : room.turn]}`}>
         {over ? (
-          <Result room={room} act={act} busy={busy} />
+          <Result key={showing ? 'waiting' : 'shown'} room={room} act={act} busy={busy} />
         ) : guessing ? (
           <div>
             <h2>{guessed ? `Is it ${guessed.name}?` : 'Tap the person you think it is'}</h2>
@@ -318,24 +391,24 @@ function Game({ room, act, busy }: { room: RoomView; act: Act; busy: boolean }) 
       </div>
 
       <div className={styles.table}>
-        <div className={`${styles.board} ${styles[me.team]}`}>
+        <div ref={boardRef} className={`${styles.board} ${styles[me.team]} ${guessing ? styles.guessing : ''}`}>
           {room.board.map((person) => {
-            const down = room.down.includes(person.id);
+            const down = isDown(person.id);
             return (
               <button
                 key={person.id}
                 className={`${styles.card} ${down ? styles.down : ''} ${guess === person.id ? styles.selected : ''}`}
-                onClick={() => pick(person)}
+                onClick={(event) => pick(person, event.currentTarget)}
                 disabled={over}
                 aria-pressed={guessing ? guess === person.id : down}
                 aria-label={guessing ? `Guess ${person.name}` : `${person.name}, ${down ? 'flipped down' : 'still up'}`}
               >
                 <span className={styles.flipper}>
-                  <span className={styles.front}>
-                    <Face person={person} />
+                  <span className={styles.back}>
                     <span className={styles.name}>{person.name}</span>
                   </span>
-                  <span className={styles.back}>
+                  <span className={styles.front}>
+                    <Face person={person} />
                     <span className={styles.name}>{person.name}</span>
                   </span>
                 </span>
@@ -353,9 +426,15 @@ function Game({ room, act, busy }: { room: RoomView; act: Act; busy: boolean }) 
               </p>
             </div>
           )}
-          <p className={styles.hint}>
-            You have {room.board.length - room.down.length} left. {TEAM_NAMES[otherTeam(me.team)]} has {room.opponentUp} left.
-          </p>
+          <div className={styles.scores}>
+            <Score label="You have" team={me.team} left={room.board.length - room.down.length} total={room.board.length} />
+            <Score
+              label={`${TEAM_NAMES[otherTeam(me.team)]} has`}
+              team={otherTeam(me.team)}
+              left={room.opponentUp}
+              total={room.board.length}
+            />
+          </div>
           <Log log={room.log} />
         </aside>
       </div>
@@ -364,6 +443,30 @@ function Game({ room, act, busy }: { room: RoomView; act: Act; busy: boolean }) 
     </div>
   );
 }
+
+/** How many faces a team has left, as a tiny board whose cards fall over. */
+function Score({ label, team, left, total }: { label: string; team: Team; left: number; total: number }) {
+  return (
+    <div className={`${styles.score} ${styles[team]}`}>
+      <span>
+        {label} <strong key={left}>{left}</strong> left
+      </span>
+      <span className={styles.pips} aria-hidden="true">
+        {Array.from({ length: total }, (_, i) => (
+          <i key={i} className={i < left ? undefined : styles.pipDown} />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+const Dots = () => (
+  <span className={styles.dots} aria-hidden="true">
+    <i />
+    <i />
+    <i />
+  </span>
+);
 
 function Turn({ room, act, busy, onGuess }: { room: RoomView; act: Act; busy: boolean; onGuess: () => void }) {
   const [text, setText] = useState('');
@@ -378,18 +481,30 @@ function Turn({ room, act, busy, onGuess }: { room: RoomView; act: Act; busy: bo
     if (myTurn)
       return (
         <div>
-          <h2>Waiting for {them.toLowerCase()} to answer</h2>
-          <p>{question?.text ? quoted : 'You asked out loud.'}</p>
+          <h2 key="waiting">
+            Waiting for {them.toLowerCase()} to answer <Dots />
+          </h2>
+          <p className={styles.bubble}>{question?.text ? quoted : 'You asked out loud.'}</p>
         </div>
       );
     return (
       <div>
-        <h2>{question?.text ? quoted : `${them} asked out loud`}</h2>
-        <div className={styles.inline}>
-          <button className={styles.primary} disabled={busy} onClick={() => act({ type: 'answer', yes: true })}>
+        <h2 key={`question-${room.log.length}`} className={styles.bubble}>
+          {question?.text ? quoted : `${them} asked out loud`}
+        </h2>
+        <div className={styles.answers}>
+          <button
+            className={`${styles.primary} ${styles.answerYes}`}
+            disabled={busy}
+            onClick={() => act({ type: 'answer', yes: true })}
+          >
             Yes
           </button>
-          <button className={styles.primary} disabled={busy} onClick={() => act({ type: 'answer', yes: false })}>
+          <button
+            className={`${styles.primary} ${styles.answerNo}`}
+            disabled={busy}
+            onClick={() => act({ type: 'answer', yes: false })}
+          >
             No
           </button>
         </div>
@@ -401,14 +516,16 @@ function Turn({ room, act, busy, onGuess }: { room: RoomView; act: Act; busy: bo
   if (!myTurn)
     return (
       <div>
-        <h2>{them}&apos;s turn</h2>
+        <h2 key="theirs">
+          {them}&apos;s turn <Dots />
+        </h2>
         {previous || <p>They&apos;re thinking of a question.</p>}
       </div>
     );
 
   return (
     <div>
-      <h2>Your team&apos;s turn</h2>
+      <h2 key="ours">Your team&apos;s turn</h2>
       {previous}
       {question && question.answer && (
         <button
@@ -463,7 +580,8 @@ function LogText({ entry }: { entry: LogEntry }) {
     );
   return (
     <>
-      {entry.by}: {entry.text || 'asked out loud'} <strong>{entry.answer ? (entry.answer === 'yes' ? 'Yes' : 'No') : '...'}</strong>
+      {entry.by}: {entry.text || 'asked out loud'}{' '}
+      <strong>{entry.answer ? (entry.answer === 'yes' ? 'Yes' : 'No') : '...'}</strong>
     </>
   );
 }
@@ -491,7 +609,7 @@ function Result({ room, act, busy }: { room: RoomView; act: Act; busy: boolean }
   ];
   return (
     <div>
-      <h2>{room.winner === me.team ? 'Your team wins!' : `${TEAM_NAMES[room.winner!]} wins`}</h2>
+      <h2 className={styles.winner}>{room.winner === me.team ? 'Your team wins!' : `${TEAM_NAMES[room.winner!]} wins`}</h2>
       <div className={styles.reveal}>
         {reveal.map(([label, id]) => {
           const person = room.board.find((p) => p.id === id);
