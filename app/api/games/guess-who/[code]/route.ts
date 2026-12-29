@@ -2,9 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireFamily } from '../../../../../lib/games/auth';
 import { GameError, act, joinRoom, viewRoom } from '../../../../../lib/games/rooms';
 
-export const runtime = 'edge';
-
-type Context = { params: { code: string } };
+type Context = { params: Promise<{ code: string }> };
 
 async function respond(req: NextRequest, handler: () => unknown) {
   const denied = await requireFamily(req);
@@ -18,13 +16,15 @@ async function respond(req: NextRequest, handler: () => unknown) {
 }
 
 export async function GET(req: NextRequest, { params }: Context) {
-  return respond(req, async () => ({ room: await viewRoom(params.code, req.headers.get('x-player')) }));
+  const { code } = await params;
+  return respond(req, async () => ({ room: await viewRoom(code, req.headers.get('x-player')) }));
 }
 
 export async function POST(req: NextRequest, { params }: Context) {
+  const { code } = await params;
   return respond(req, async () => {
     const action = await req.json().catch(() => null);
-    if (action?.type === 'join') return joinRoom(params.code, action.name, action.team);
-    return act(params.code, req.headers.get('x-player'), action);
+    if (action?.type === 'join') return joinRoom(code, action.name, action.team);
+    return act(code, req.headers.get('x-player'), action);
   });
 }

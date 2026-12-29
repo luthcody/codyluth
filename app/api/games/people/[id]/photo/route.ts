@@ -2,12 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireFamily } from '../../../../../../lib/games/auth';
 import { readPhoto } from '../../../../../../lib/games/people';
 
-export const runtime = 'edge';
-
-export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireFamily(req);
   if (denied) return denied;
-  const photo = await readPhoto(params.id);
+  const photo = await readPhoto((await params).id);
   if (!photo) return NextResponse.json({ error: 'Photo not found.' }, { status: 404 });
   return new NextResponse(photo, {
     headers: {

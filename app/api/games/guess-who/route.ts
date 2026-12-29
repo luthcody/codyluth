@@ -2,8 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireFamily } from '../../../../lib/games/auth';
 import { GameError, createRoom } from '../../../../lib/games/rooms';
 
-export const runtime = 'edge';
-
 export async function POST(req: NextRequest) {
   const denied = await requireFamily(req);
   if (denied) return denied;

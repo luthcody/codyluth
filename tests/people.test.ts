@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { addPeople, call, database, jpeg, useDatabase } from './helpers';
+import { addPeople, call, database, jpeg, setUpDatabase } from './helpers';
 
-useDatabase();
+setUpDatabase();
 
 const list = async () => (await (await call('/people')).json()).people;
 const add = (name: string, body: BodyInit = jpeg()) => call(`/people?name=${encodeURIComponent(name)}`, { method: 'POST', body });

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RoomView } from '../lib/games/types';
-import { Player, addPeople, call, database, newGame, startGame, useDatabase } from './helpers';
+import { Player, addPeople, call, database, newGame, startGame, setUpDatabase } from './helpers';
 
-useDatabase();
+setUpDatabase();
 
 const HOUR = 60 * 60 * 1000;
 const NOT_YOUR_TURN = "409 It's not your team's turn.";

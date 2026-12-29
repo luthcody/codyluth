@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FAMILY_CODE, call, env, signIn, useDatabase } from './helpers';
+import { FAMILY_CODE, call, env, signIn, setUpDatabase } from './helpers';
 
-useDatabase();
+setUpDatabase();
 
 const status = async (cookie: string | null) => (await call('/session', { cookie })).json();
 const from = (address: string) => ({ headers: { 'cf-connecting-ip': address } });

@@ -2,8 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireFamily } from '../../../../lib/games/auth';
 import { MAX_PEOPLE, MAX_PHOTO_BYTES, addPerson, cleanName, isJpeg, listPeople } from '../../../../lib/games/people';
 
-export const runtime = 'edge';
-
 export async function GET(req: NextRequest) {
   return (await requireFamily(req)) || NextResponse.json({ people: await listPeople() });
 }

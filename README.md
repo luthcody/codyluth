@@ -1,4 +1,10 @@
-This is a starter template for [Learn Next.js](https://nextjs.org/learn).
+Cody Luth's personal site. It uses Next.js and runs as a Cloudflare Worker, through the [OpenNext adapter](https://opennext.js.org/cloudflare).
+
+Every push to `master` goes live. In the Worker's build settings, the build command is `npm run build` and the deploy command is `npx wrangler deploy`.
+
+## Checks
+
+`npm test` plays through the game rules and API against a local copy of the database. `npm run lint` and `npm run typecheck` check the code. All three run on GitHub for each pull request.
 
 ## Games
 
@@ -10,7 +16,9 @@ This is a starter template for [Learn Next.js](https://nextjs.org/learn).
 To run it locally, put `GAMES_FAMILY_CODE=something` in `.dev.vars`, then:
 
 ```bash
-npx @cloudflare/next-on-pages@1
+npm ci
 npx wrangler d1 migrations apply codyluth-games --local
-npx wrangler dev
+npm run preview
 ```
+
+`npm run dev` is quicker for working on pages, but the game stays locked there because it has no database.

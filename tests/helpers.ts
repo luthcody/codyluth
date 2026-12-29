@@ -17,7 +17,7 @@ export const env: { GAMES_DB?: Database; GAMES_FAMILY_CODE?: string } = {};
 export let database: Database;
 
 /** Gives each test an empty copy of the real tables, in Cloudflare's own local version of D1. */
-export function useDatabase() {
+export function setUpDatabase() {
   let platform: Awaited<ReturnType<typeof getPlatformProxy<{ GAMES_DB: Database }>>>;
 
   beforeAll(async () => {
@@ -35,7 +35,7 @@ export function useDatabase() {
   beforeEach(async () => {
     env.GAMES_DB = database;
     env.GAMES_FAMILY_CODE = FAMILY_CODE;
-    (globalThis as any)[Symbol.for('__cloudflare-request-context__')] = { env };
+    (globalThis as any)[Symbol.for('__cloudflare-context__')] = { env, ctx: {}, cf: {} };
     await database.batch(
       ['people', 'rooms', 'presence', 'sign_in_attempts'].map((table) => database.prepare(`DELETE FROM ${table}`))
     );
@@ -56,7 +56,7 @@ type Options = {
 
 let familyCookie = '';
 
-const params = <T extends object>(value: T) => ({ params: Object.assign(Promise.resolve(value), value) }) as any;
+const params = <T extends object>(value: T) => ({ params: Promise.resolve(value) }) as any;
 
 /** Sends a request to the API route that Next would pick for this path. Signed in unless cookie is null. */
 export async function call(path: string, options: Options = {}): Promise<Response> {

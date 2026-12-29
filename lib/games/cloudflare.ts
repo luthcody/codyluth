@@ -1,3 +1,5 @@
+import { getCloudflareContext } from '@opennextjs/cloudflare';
+
 type Result<T> = { results: T[]; meta: { changes: number } };
 
 type Statement = {
@@ -15,10 +17,13 @@ export type Database = {
 
 type Env = { GAMES_DB?: Database; GAMES_FAMILY_CODE?: string };
 
-// This is what getRequestContext() from @cloudflare/next-on-pages reads. That package
-// needs a newer Next than this site uses, so installing it would break npm install.
+/** Empty when the site isn't running on Cloudflare, such as under "next dev". */
 function env(): Env {
-  return (globalThis as any)[Symbol.for('__cloudflare-request-context__')]?.env || {};
+  try {
+    return getCloudflareContext().env as Env;
+  } catch {
+    return {};
+  }
 }
 
 export const familyCode = () => (env().GAMES_FAMILY_CODE || '').trim();
