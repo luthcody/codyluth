@@ -1,39 +1,19 @@
 'use client'
 
 import React from 'react';
-import Typed from 'typed.js'; 
+import styles from './message.module.scss';
 
-export default function GlobalError({
-    error,
+export default function PageError({
     reset,
 }: {
     error: Error & { digest?: string }
     reset: () => void
 }) {
-    const el = React.useRef(null);
-
-    React.useEffect(() => {
-      const options = {
-        strings: [
-          "Sorry... ",
-          "Sorry... I haven't <span class='text-color-blue'>built</span> that page yet.",
-          "Sorry... I haven't <span class='text-color-blue'>built</span> that page yet.</br>[ 404 ]",
-        ],
-        typeSpeed: 40,
-        backSpeed: 50,
-      };
-      
-      const typed = new Typed(el.current, options);
-      
-      return () => {
-        typed.destroy();
-      }
-    })
-  
     return (
-      <h1 className="text-center h4 mt-5 pt-5">
-        <span ref={el} />
-        <button className="btn-secondary" onClick={() => reset()}>Try Again</button>
-      </h1>
+      <div className={styles.message}>
+        <h1>That broke.</h1>
+        <p>Something went wrong loading this page.</p>
+        <button className={styles.action} onClick={() => reset()}>Try again</button>
+      </div>
     );
 }

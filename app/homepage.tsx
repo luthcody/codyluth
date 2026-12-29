@@ -1,53 +1,51 @@
 'use client';
 
-import React from "react";
-import Typed from 'typed.js';
-import { useSearchParams } from "next/navigation";
+import React, { useEffect, useRef, useState } from 'react';
 import styles from './homepage.module.scss';
-import { signIn } from "next-auth/react"
-
-function getTypedStrings(ref) {
-  switch (ref) {
-    case 'self':
-      return [
-        "... ",
-        "... weren't you just here?",
-        "... weren't you just here?</br>Welcome <span class='text-color-blue'>Back</span>.",
-      ]
-    default:
-      return [
-        "Welcome! ",
-        "Welcome! I'm <span class='text-color-blue'>Cody</span>.",
-        "Welcome! I'm <span class='text-color-blue'>Cody</span>. I'm a <span class='text-color-blue'>Developer</span>.",
-      ]
-  }
-}
+import { Field, SHAPE_NAMES, createField } from './particle-field';
 
 export default function Homepage() {
-  const searchParams = useSearchParams();
-  const el = React.useRef(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const field = useRef<Field | null>(null);
+  const [shape, setShape] = useState(0);
+  const [tapped, setTapped] = useState(false);
+  // 'off' means this device can't draw the picture, so the name is shown as plain type.
+  const [state, setState] = useState<'starting' | 'on' | 'off'>('starting');
 
-  React.useEffect(() => {
-    const options = {
-      strings: getTypedStrings(searchParams ? searchParams.get('ref') : null),
-      typeSpeed: 40,
-      backSpeed: 50,
-    };
-    
-    const typed = new Typed(el.current, options);
-    
-    return () => {
-      typed.destroy();
-    }
-  }, [searchParams])
+  useEffect(() => {
+    const started = createField(canvas.current!, (index, byTap) => {
+      setShape(index);
+      if (byTap) setTapped(true);
+    });
+    field.current = started;
+    setState(started ? 'on' : 'off');
+    return () => started?.destroy();
+  }, []);
 
   return (
-    <div className="row gx-0 justify-content-center">
-      <h1 className="d-none">Cody Luth</h1>
-      <div className={'col-12 col-md-8 px-2 px-md-4 ' + styles.typed}>
-        <span ref={el} />
-      </div>
-      {/* <button onClick={() => signIn('auth0')}>Sign in</button> */}
+    <div className={styles.stage} data-home>
+      <canvas ref={canvas} className={styles.canvas} aria-hidden="true" />
+      <h1 className={state === 'off' ? styles.plainName : 'visually-hidden'}>
+        Cody
+        <br />
+        Luth
+      </h1>
+      {state === 'on' && (
+        <div className={styles.controls}>
+          <p className={`${styles.hint} ${tapped ? styles.hintGone : ''}`}>Drag to stir. Tap to change shape.</p>
+          <div className={styles.dots} role="group" aria-label="Shape">
+            {SHAPE_NAMES.map((name, i) => (
+              <button
+                key={name}
+                className={styles.dot}
+                aria-label={name}
+                aria-pressed={i === shape}
+                onClick={() => field.current?.goTo(i)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
-  )
+  );
 }

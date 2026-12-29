@@ -1,91 +1,96 @@
 @import '../node_modules/bootstrap/scss/bootstrap';
 @import './variables.scss';
 
-#__next {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
+// Both fonts are under the SIL Open Font License.
+@font-face {
+  font-family: 'Unbounded';
+  src: url('fonts/unbounded-latin-wght-normal.woff2') format('woff2');
+  font-weight: 200 900;
+  font-display: swap;
 }
 
 @font-face {
-  font-family: 'Rhodium Libre';
-  src: url('fonts/RhodiumLibre-Regular.ttf');
+  font-family: 'Manrope';
+  src: url('fonts/manrope-latin-wght-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
 }
 
-html,
-body {
-  padding: 0;
-  margin: 0 auto;
-  font-size: 24px;
-  font-family: $header-font;
-  background-color: $charcol;
-  color: $light-grey 
+html {
+  color-scheme: dark;
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  padding: 0 10px;
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  font-family: $body-font;
+  font-size: 18px;
+  line-height: 1.5;
+  color: $text;
+  background-color: $ground;
+  // A faint field of dots, echoing the homepage.
+  background-image: radial-gradient(rgba($cobalt, 0.55) 1.5px, transparent 1.6px);
+  background-size: 28px 28px;
+  overflow-x: clip;
 }
 
-.text-color-blue {
-  color: $blue;
-}
-
-a:hover { 
-  color: $blue
+// The homepage paints its own full-screen ground.
+body:has([data-home]) {
+  background: $cobalt;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 h1,
-.h1 {
-  font-size: $font-size-h1;
-  font-family: $header-font;
-}
-
 h2,
-.h2 {
-  font-size: $font-size-h2;
-  font-family: $header-font;
-}
-
 h3,
-.h3 {
-  font-size: $font-size-h3;
-  font-family: $header-font;
-}
-
 h4,
-.h4 {
-  font-size: $font-size-h4;
-  font-family: $header-font;
-}
-
 h5,
-.h5 {
-  font-size: $font-size-h5;
-  font-family: $header-font;
+h6 {
+  font-family: $display-font;
+  font-weight: 700;
+  color: $cream;
 }
 
-h6,
-.h6 {
-  font-size: $font-size-h6;
-  font-family: $header-font;
+a {
+  color: $yellow;
+
+  &:hover {
+    color: $cream;
+  }
 }
 
-.btn-primary {
-  background-color: $blue;
+::selection {
+  background: $yellow;
+  color: $ink;
+}
+
+input,
+button {
+  font: inherit;
+}
+
+.btn-primary,
+.btn-secondary {
+  min-height: 44px;
+  padding: 8px 18px;
   border: none;
-  padding: 5px 0 0;
+  border-radius: 10px;
+  font-weight: 700;
+  background-color: $yellow;
+  color: $ink;
 
   &:hover,
   &:focus {
-    background-color: $light-grey;
-    border-color: $light-grey;
-  }
-
-  &:focus {
-    box-shadow: 0 0 0 0.25rem rgb(186 186 186 / 50%)
+    background-color: $cream;
+    color: $ink;
   }
 
   &:disabled {
-    background-color: $light-grey;
+    background-color: $muted;
+    color: $ink;
   }
 }
