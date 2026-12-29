@@ -61,6 +61,8 @@ export type Game<View = any, Settings = any> = {
   post(body: Record<string, unknown>): Promise<boolean>;
   /** Sends a move to the game's `act` rule, as one of the players on this device. */
   send(action: Record<string, unknown>, as?: string): Promise<boolean>;
+  /** Starts again after the device has signed in. */
+  retry(): void;
 };
 
 /**
@@ -73,6 +75,7 @@ export function useGame<View = any, Settings = any>(code: string, watch = false)
   const [offline, setOffline] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const token = useRef<string | null>(null);
   const path = `/play/${encodeURIComponent(code)}`;
 
@@ -122,7 +125,7 @@ export function useGame<View = any, Settings = any>(code: string, watch = false)
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [code, path, watch, receive]);
+  }, [code, path, watch, receive, attempt]);
 
   const post = useCallback(
     async (body: Record<string, unknown>) => {
@@ -147,5 +150,10 @@ export function useGame<View = any, Settings = any>(code: string, watch = false)
 
   const send = useCallback((action: Record<string, unknown>, as?: string) => post({ type: 'act', as, action }), [post]);
 
-  return { room, problem, offline, signedOut, busy, post, send };
+  const retry = useCallback(() => {
+    setSignedOut(false);
+    setAttempt((now) => now + 1);
+  }, []);
+
+  return { room, problem, offline, signedOut, busy, post, send, retry };
 }

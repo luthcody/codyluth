@@ -82,6 +82,15 @@ const demo: GameDefinition<State, DemoView, DemoSettings> = {
 
   isOver: (state) => state.step === 'done',
 
+  // For the leaderboard: everyone's points, and a win for whoever has the most.
+  results(state, ctx) {
+    const best = Math.max(0, ...ctx.players.map((p) => state.scores[p.id] || 0));
+    return ctx.players.map((p) => {
+      const points = state.scores[p.id] || 0;
+      return { playerId: p.id, points, won: best > 0 && points === best };
+    });
+  },
+
   view(state, viewers) {
     const { round, rounds, step, until, scores } = state;
     const open = step !== 'pick';
