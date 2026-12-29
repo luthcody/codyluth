@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from 'react-toastify';
 import { LogEntry, Person, RoomView, Team, otherTeam } from '../../../lib/games/types';
 import styles from '../games.module.scss';
@@ -152,7 +153,7 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
 
   return (
     <div>
-      <div className={`${styles.glow} ${mood ? styles[mood] : ''}`} aria-hidden="true" />
+      {createPortal(<div className={`${styles.glow} ${mood ? styles[mood] : ''}`} aria-hidden="true" />, document.body)}
       <Show moment={moment} skip={skip} />
       {offline && (
         <p className={styles.error} role="alert">
