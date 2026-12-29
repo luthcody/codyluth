@@ -6,6 +6,21 @@ import { GameEntry } from './kit/types';
 
 const entries: GameEntry[] = [
   {
+    kind: 'most-likely',
+    name: "Who's Most Likely To",
+    blurb: 'The TV asks, everyone votes in secret, and somebody gets crowned.',
+    accent: '#ffcf3d',
+    Phone: dynamic(() => import('./most-likely/phone')),
+    Tv: dynamic(() => import('./most-likely/tv')),
+    Settings: dynamic(() => import('./most-likely/settings')),
+    Art: dynamic(() => import('./most-likely/art')),
+    masterActions: [
+      { type: 'count', label: 'Count the votes now' },
+      { type: 'next', label: 'Next question' },
+      { type: 'skip', label: 'Skip this question' },
+    ],
+  },
+  {
     kind: 'fibs',
     name: 'Family Fibs',
     blurb: 'Everyone invents an answer about one of you. Spot the real one.',
@@ -15,6 +30,20 @@ const entries: GameEntry[] = [
     Settings: dynamic(() => import('./fibs/settings')),
     Art: dynamic(() => import('./fibs/art')),
     masterActions: [{ type: 'skip', label: 'Stop waiting and move on' }],
+  },
+  {
+    kind: 'sketch',
+    name: 'Sketch and Guess',
+    blurb: 'One of you draws with dots on a phone. Your team races to guess before the other team steals it.',
+    accent: 'var(--team-blue)',
+    Phone: dynamic(() => import('./sketch/phone')),
+    Tv: dynamic(() => import('./sketch/tv')),
+    Settings: dynamic(() => import('./sketch/settings')),
+    Art: dynamic(() => import('./sketch/art'), { ssr: false }),
+    masterActions: [
+      { type: 'skip', label: 'Skip this turn' },
+      { type: 'shuffle', label: 'Shuffle teams' },
+    ],
   },
   // An example to copy. The server only offers it when GAMES_DEMO is set, so it never shows on the real site.
   {
