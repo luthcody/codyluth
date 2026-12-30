@@ -14,6 +14,7 @@ import { WhoBar, WhoGate } from './kit/who';
 import draw from './draw/draw.module.scss';
 import kit from './kit/kit.module.scss';
 import { createGame, roomPath } from './kit/use-game';
+import { Lounge } from './mini/lounge';
 import { cardOf, cards } from './registry';
 
 const accent = (color?: string) => (color ? ({ '--game': color } as React.CSSProperties) : undefined);
@@ -113,6 +114,8 @@ function List() {
           </ul>
         </>
       )}
+
+      <Lounge />
 
       <h2 className={kit.sub}>{full ? 'Four games are going, which is the most at once' : 'Start a game'}</h2>
       <div className={kit.list}>

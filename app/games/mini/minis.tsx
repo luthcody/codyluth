@@ -14,8 +14,8 @@ import { Table } from './table';
 
 type Props = {
   code: string;
-  /** The family game's name and colour. It always comes first. */
-  name: string;
+  /** The family game's name and colour. It always comes first. Null on the games page, where there isn't one. */
+  name: string | null;
   accent?: string;
   phase: string;
   players: KitPlayer[];
@@ -25,6 +25,9 @@ type Props = {
   token(): string | null;
   /** Fetches the family game again, right away. */
   refresh(): void;
+  /** On the games page: who has gone off to a family game, and a button in the page that opens this. */
+  playing?: string[];
+  banner?(open: () => void): React.ReactNode;
 };
 
 /** A tap meant for the family game shouldn't land on a challenge that pops up under it. */
@@ -36,7 +39,7 @@ const NOTICE_MS = 5000;
  * Mini games for players who are waiting. This sits beside a family game and never gets in its
  * way: as soon as the family game needs someone on this phone, whatever is open here closes.
  */
-export function Minis({ code, name, accent, phase, players, mine, summary, token, refresh }: Props) {
+export function Minis({ code, name, accent, phase, players, mine, summary, token, refresh, playing: elsewhere = [], banner }: Props) {
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -152,7 +155,8 @@ export function Minis({ code, name, accent, phase, players, mine, summary, token
   const yourMove = !!waiting?.waiting.some((id) => mine.includes(id));
 
   const colour = accent ? ({ '--game': accent } as React.CSSProperties) : undefined;
-  const launcher = (
+  // The games page has its own way in, so there the button is only for a mini game that's going.
+  const launcher = (!banner || !!waiting || invites.length > 0) && (
     <button className={`${styles.launcher} ${needed ? styles.quiet : yourMove ? styles.yours : ''}`} onClick={() => show(waiting?.id ?? null)}>
       <span className={styles.launcherIcon} aria-hidden="true">
         <i />
@@ -168,8 +172,9 @@ export function Minis({ code, name, accent, phase, players, mine, summary, token
   return (
     <>
       {/* While the family game needs someone here, the button waits at the end of the page, where it can't cover anything. */}
-      <div className={`${styles.layer} ${styles.room}`} style={colour}>
+      <div className={`${styles.layer} ${banner ? styles.inPage : styles.room}`} style={colour}>
         {needed && !open && launcher}
+        {banner?.(() => show(waiting?.id ?? null))}
       </div>
       {createPortal(
         <div className={`${games.page} ${styles.layer}`} style={colour}>
@@ -181,7 +186,7 @@ export function Minis({ code, name, accent, phase, players, mine, summary, token
 
           {!open && !needed && launcher}
 
-          {popup && <Invite key={popup.id} duel={popup} players={players} mine={mine} busy={busy} onYes={() => accept(popup)} onNo={() => decline(popup)} />}
+          {popup && <Invite key={popup.id} alone={!name} duel={popup} players={players} mine={mine} busy={busy} onYes={() => accept(popup)} onNo={() => decline(popup)} />}
           {reply && !popup && (
             <div className={styles.popup} role="alertdialog" aria-label="Challenge turned down">
               <strong>{nameOf(reply.players[1])} said not now.</strong>
@@ -206,7 +211,7 @@ export function Minis({ code, name, accent, phase, players, mine, summary, token
           {open && (
             <Sheet name={name} needed={needed} onClose={() => setOpen(false)}>
               {invites.map((duel) => (
-                <Invite key={duel.id} inline duel={duel} players={players} mine={mine} busy={busy} onYes={() => accept(duel)} onNo={() => decline(duel)} />
+                <Invite key={duel.id} inline alone={!name} duel={duel} players={players} mine={mine} busy={busy} onYes={() => accept(duel)} onNo={() => decline(duel)} />
               ))}
               {current ? (
                 <Table
@@ -236,7 +241,7 @@ export function Minis({ code, name, accent, phase, players, mine, summary, token
                   }}
                 />
               ) : (
-                <Menu players={players} mine={mine} summary={summary} going={going} finished={finished} asking={asking} refused={refused} busy={busy} nameOf={nameOf} onOpen={show} onAsk={challenge} onDismiss={(id) => ask({ type: 'dismiss', id })} />
+                <Menu alone={!name} elsewhere={elsewhere} players={players} mine={mine} summary={summary} going={going} finished={finished} asking={asking} refused={refused} busy={busy} nameOf={nameOf} onOpen={show} onAsk={challenge} onDismiss={(id) => ask({ type: 'dismiss', id })} />
               )}
             </Sheet>
           )}
@@ -274,7 +279,7 @@ function Carry({ duel, mine, nameOf }: { duel: MiniInfo; mine: string[]; nameOf(
   );
 }
 
-function Invite({ duel, players, mine, busy, inline, onYes, onNo }: { duel: MiniInfo; players: KitPlayer[]; mine: string[]; busy: boolean; inline?: boolean; onYes(): void; onNo(): void }) {
+function Invite({ duel, players, mine, busy, inline, alone, onYes, onNo }: { duel: MiniInfo; alone: boolean; players: KitPlayer[]; mine: string[]; busy: boolean; inline?: boolean; onYes(): void; onNo(): void }) {
   const [from, to] = duel.players.map((id) => players.find((p) => p.id === id)!);
   const mini = miniOf(duel.kind);
   return (
@@ -289,7 +294,9 @@ function Invite({ duel, players, mine, busy, inline, onYes, onNo }: { duel: Mini
       <strong>
         {from.name} challenges {mine.length > 1 ? to.name : 'you'}!
       </strong>
-      <span>{mini.name}. It pauses by itself when it&apos;s your turn in the main game.</span>
+      <span>
+        {mini.name}. {alone ? mini.blurb : "It pauses by itself when it's your turn in the main game."}
+      </span>
       <div className={styles.buttons}>
         <button className={games.secondary} disabled={busy} onClick={onNo}>
           Not now
@@ -302,7 +309,7 @@ function Invite({ duel, players, mine, busy, inline, onYes, onNo }: { duel: Mini
   );
 }
 
-function Sheet({ name, needed, onClose, children }: { name: string; needed: boolean; onClose(): void; children: React.ReactNode }) {
+function Sheet({ name, needed, onClose, children }: { name: string | null; needed: boolean; onClose(): void; children: React.ReactNode }) {
   const back = useRef<HTMLButtonElement>(null);
   const close = useRef(onClose);
   useEffect(() => {
@@ -323,7 +330,7 @@ function Sheet({ name, needed, onClose, children }: { name: string; needed: bool
     <div className={styles.sheet} role="dialog" aria-modal="true" aria-label="Mini games">
       <header className={needed ? styles.calling : undefined}>
         <button ref={back} onClick={onClose}>
-          <span aria-hidden="true">&larr;</span> Back to {name}
+          <span aria-hidden="true">&larr;</span> Back to {name || 'the games'}
         </button>
         <span>{needed ? 'Needs you now' : 'Mini games'}</span>
       </header>
@@ -333,6 +340,8 @@ function Sheet({ name, needed, onClose, children }: { name: string; needed: bool
 }
 
 function Menu({
+  alone,
+  elsewhere,
   players,
   mine,
   summary,
@@ -346,6 +355,9 @@ function Menu({
   onAsk,
   onDismiss,
 }: {
+  /** There's no family game around this. */
+  alone: boolean;
+  elsewhere: string[];
   players: KitPlayer[];
   mine: string[];
   summary: MiniSummary;
@@ -363,11 +375,15 @@ function Menu({
   const [rival, setRival] = useState<string | null>(null);
   const [kind, setKind] = useState<MiniKind>('rps');
   const me = mine.includes(as) ? as : mine[0];
-  const others = players.filter((p) => p.id !== me);
+  const here = (p: KitPlayer) => p.online || mine.includes(p.id);
+  // Everyone in the family can be asked from the games page, but whoever is around comes first.
+  const others = players
+    .filter((p) => p.id !== me && (!alone || p.person || here(p)))
+    .sort((a, b) => (alone ? Number(here(b)) - Number(here(a)) : 0));
   const to = others.find((p) => p.id === rival && !summary.busy.includes(p.id));
   const meBusy = summary.busy.includes(me);
   const state = (p: KitPlayer) =>
-    summary.busy.includes(p.id) ? 'In a mini game' : !p.online && !mine.includes(p.id) ? 'Phone is away' : summary.needed.includes(p.id) ? 'Taking a turn' : 'Free now';
+    summary.busy.includes(p.id) ? 'In a mini game' : !here(p) ? (elsewhere.includes(p.id) ? 'In a family game' : alone ? 'Not here now' : 'Phone is away') : summary.needed.includes(p.id) ? 'Taking a turn' : 'Free now';
 
   return (
     <div className={styles.menu}>
@@ -387,7 +403,7 @@ function Menu({
           <span className={`${styles.icon} ${styles.pulse}`}>{React.createElement(miniOf(duel.kind).Icon)}</span>
           <span>
             <strong>Waiting for {nameOf(duel.players[1])}</strong>
-            <small>{summary.needed.includes(duel.players[1]) ? 'Taking a turn now. Your challenge pops up on their next break.' : `${miniOf(duel.kind).name}. It's on their screen.`}</small>
+            <small>{alone && !players.some((p) => p.id === duel.players[1] && here(p)) ? `${miniOf(duel.kind).name}. It pops up when they're next on the games page.` : summary.needed.includes(duel.players[1]) ? 'Taking a turn now. Your challenge pops up on their next break.' : `${miniOf(duel.kind).name}. It's on their screen.`}</small>
           </span>
           <button className={games.textButton} disabled={busy} onClick={() => onDismiss(duel.id)}>
             Take back

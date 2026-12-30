@@ -6,12 +6,12 @@ import boxes, { FLAT, SIDE, linesAround } from '../lib/games/mini/boxes';
 import four, { COLUMNS } from '../lib/games/mini/four';
 import race, { FINDS } from '../lib/games/mini/race';
 import rps, { beats } from '../lib/games/mini/rps';
-import type { MiniView } from '../lib/games/mini/types';
+import type { LoungeView, MiniView } from '../lib/games/mini/types';
 import mostLikely from '../lib/games/most-likely';
 import { CROWN_AT_MS } from '../lib/games/most-likely/types';
 import sketch from '../lib/games/sketch';
 import telephone from '../lib/games/telephone';
-import { addPeople, call, env, setUpDatabase, startGame } from './helpers';
+import { addPeople, call, database, env, setUpDatabase, startGame } from './helpers';
 
 const family = Array.from({ length: 16 }, (_, i) => ({ id: `f${i}`, name: `Face ${i}`, focus: { x: 50, y: 50, zoom: 1 } }));
 
@@ -215,8 +215,14 @@ describe('challenges', () => {
     expect(await look(code, bo, id)).toMatchObject({ away: {}, needed: false });
 
     await act(code, ann, { type: 'start' });
+    // Their phones put it away. Opening it again anyway is up to them.
+    for (const token of [ann, bo]) await mini(code, token, { type: 'close', id });
     expect(await look(code, bo, id)).toMatchObject({ away: { [annId]: 'needed', [boId]: 'needed' }, needed: true });
+    await mini(code, ann, { type: 'open', id });
+    expect(await look(code, bo, id)).toMatchObject({ away: { [boId]: 'needed' }, needed: true });
+    await mini(code, ann, { type: 'close', id });
     await act(code, bo, { type: 'act', action: { type: 'pick', number: 2 } });
+    await mini(code, bo, { type: 'open', id });
     expect(await look(code, bo, id)).toMatchObject({ away: { [annId]: 'needed' }, needed: false });
     // Ann's phone is still wanted while Kid, who shares it, has yet to pick.
     await act(code, ann, { type: 'act', as: annId, action: { type: 'pick', number: 3 } });
@@ -304,5 +310,55 @@ describe('challenges', () => {
     expect((await second.sees()).minis!.needed).toEqual([answerer]);
     await second.does('answer', { yes: true });
     expect((await mini(code, second.token, { type: 'accept', id })).mini).toMatchObject({ needed: false, away: { [asker]: 'needed' } });
+  });
+
+  describe('without a family game', () => {
+    const lounge = async (ids: string) => (await (await call('/mini/MINI', { player: ids })).json()).lounge as LoungeView;
+    const guest = (name: string) => encodeURIComponent(`guest:${name}`);
+
+    it('lets anyone challenge anyone in the family, here or not', async () => {
+      await addPeople(3);
+      const { people } = await (await call('/people')).json();
+      const [a, b, c] = people.map((p: any) => p.id) as string[];
+      expect((await call('/mini/MINI', { cookie: null, player: a })).status).toBe(401);
+      expect(await lounge('nobody')).toMatchObject({ mine: [], minis: null });
+      expect((await mini('MINI', 'nobody', { type: 'challenge', as: a, to: b, kind: 'rps' })).status).toBe(403);
+      expect((await lounge(a)).players.map((p) => p.online)).toEqual([true, false, false]);
+
+      const { id } = (await mini('MINI', a, { type: 'challenge', as: a, to: b, kind: 'four' })).mini.info;
+      expect((await lounge(c)).minis!.duels).toEqual([]);
+      expect((await lounge(b)).minis).toMatchObject({ needed: [], duels: [{ id, stage: 'asked' }] });
+      expect((await mini('MINI', b, { type: 'accept', id })).mini).toMatchObject({ info: { stage: 'playing' }, needed: false });
+      expect((await lounge(c)).minis!.busy.sort()).toEqual([a, b].sort());
+      expect((await call(`/mini/MINI?id=${id}`, { player: c })).status).toBe(403);
+      // It isn't a running game: it doesn't show on the TV or use up a place.
+      expect((await (await call('/play')).json()).games).toEqual([]);
+
+      // Left alone for hours, it no longer keeps them from playing someone else.
+      await database.prepare('UPDATE duels SET updated_at = updated_at - ?').bind(3 * 60 * 60 * 1000).run();
+      expect((await lounge(c)).minis!.busy).toEqual([]);
+      expect((await mini('MINI', c, { type: 'challenge', as: c, to: a, kind: 'four' })).status).toBe(200);
+    });
+
+    it('has guests and shared phones', async () => {
+      await addPeople(1);
+      const [a] = (await (await call('/people')).json()).people.map((p: any) => p.id) as string[];
+      const both = `${a},${guest('Zoë, Jr')}`;
+      expect(await lounge(both)).toMatchObject({ mine: [a, 'guest:Zoë, Jr'], players: [{ id: a }, { name: 'Zoë, Jr', person: null, online: true }] });
+      expect((await mini('MINI', both, { type: 'challenge', as: a, to: 'guest:Zoë, Jr', kind: 'rps' })).mini.info).toMatchObject({ stage: 'playing', closed: [] });
+      expect((await lounge(guest(' '))).mine).toEqual([]);
+    });
+
+    it('says who has gone off to a family game', async () => {
+      await addPeople(2);
+      const [a, b] = (await (await call('/people')).json()).people.map((p: any) => p.id) as string[];
+      const { id } = (await mini('MINI', a, { type: 'challenge', as: a, to: b, kind: 'four' })).mini.info;
+      env.GAMES_DEMO = '1';
+      const { code } = await (await call('/play', { method: 'POST', json: { kind: 'demo' } })).json();
+      const { token } = await act(code, null, { type: 'join', personId: b });
+      await see(code, token);
+      expect((await lounge(a)).playing).toEqual([b]);
+      expect((await look('MINI', a, id)).away).toEqual({ [b]: 'playing' });
+    });
   });
 });

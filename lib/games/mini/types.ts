@@ -2,7 +2,13 @@
 // They never touch the family game: they have their own table, and the family game decides
 // who it needs (the `needs` rule), which pauses that player's mini game.
 
+import type { KitPlayer } from '../kit/types';
 import { Person } from '../types';
+
+/** Stands in for a game's code, for mini games played without a family game. No real code has an I in it. */
+export const LOUNGE = 'MINI';
+/** There, family members go by their id in the family photos, and guests by this and their name. */
+export const GUEST = 'guest:';
 
 export type MiniKind = 'rps' | 'four' | 'boxes' | 'race';
 
@@ -57,8 +63,21 @@ export type MiniSummary = {
   duels: MiniInfo[];
 };
 
-/** needed: the family game wants them. closed: they've put it away for now. offline: their phone is away. */
-export type Away = 'needed' | 'closed' | 'offline';
+/** The people to play with from the games page. */
+export type LoungeView = {
+  players: KitPlayer[];
+  /** Who the server knows on this phone. */
+  mine: string[];
+  /** Family members who are in a family game right now. */
+  playing: string[];
+  minis: MiniSummary | null;
+};
+
+/**
+ * needed: put away because the family game wants them. closed: they've put it away for now.
+ * offline: their phone is away. playing: they've gone off to a family game (without one around this).
+ */
+export type Away = 'needed' | 'closed' | 'offline' | 'playing';
 
 export type MiniView<View = any> = {
   info: MiniInfo;
