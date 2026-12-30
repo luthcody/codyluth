@@ -18,6 +18,7 @@ import * as playing from '../app/api/games/play/[code]/route';
 import * as pass from '../app/api/games/session/pass/route';
 import * as session from '../app/api/games/session/route';
 import * as strokes from '../app/api/games/sketch/strokes/route';
+import * as telephoneDrawing from '../app/api/games/telephone/drawing/route';
 import type { Database } from '../lib/games/cloudflare';
 import type { RoomView, Team } from '../lib/games/types';
 
@@ -53,7 +54,7 @@ export function setUpDatabase() {
     delete env.GAMES_DEMO;
     (globalThis as any)[Symbol.for('__cloudflare-context__')] = { env, ctx: { waitUntil: () => {} }, cf: {} };
     await database.batch(
-      ['people', 'person_originals', 'openai_usage', 'rooms', 'presence', 'seats', 'sketch_strokes', 'scores', 'drawings', 'sign_in_attempts'].map((table) => database.prepare(`DELETE FROM ${table}`))
+      ['people', 'person_originals', 'openai_usage', 'rooms', 'presence', 'seats', 'sketch_strokes', 'telephone_drawings', 'scores', 'drawings', 'sign_in_attempts'].map((table) => database.prepare(`DELETE FROM ${table}`))
     );
   });
 
@@ -95,6 +96,7 @@ export async function call(path: string, options: Options = {}): Promise<Respons
   else if (root === 'sketch') route = strokes;
   else if (root === 'drawings' && id) [route, context] = [drawing, params({ id })];
   else if (root === 'drawings') route = drawings;
+  else if (root === 'telephone') route = telephoneDrawing;
   else if (root === 'guess-who' && id) [route, context] = [game, params({ code: id })];
   else if (root === 'guess-who') route = games;
   else if (root === 'people' && id === 'link') route = link;

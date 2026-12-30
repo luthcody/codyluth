@@ -1,0 +1,1365 @@
+@import '../../../static/variables.scss';
+
+// Drawing Telephone. Its own look inside the site's: sticky notes passed along a piece of
+// string. Words are on paper notes, a little crooked; drawings use the same pad of dots as
+// Sketch and Guess, so a picture is a string of beads.
+
+$spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+
+.game,
+.tv,
+.art,
+.options {
+  --ink0: #f4f4f0;
+  --ink1: #c6ff3d;
+  --ink2: #ff3d8b;
+  --ink3: #6cc3ff;
+  --ink4: #ffb02e;
+  --ink5: #b78cff;
+  --dot: #8d8d95;
+  --pad: #050507;
+  --team: var(--game, #ffb02e);
+  --paper: #ffe98a;
+  --paper-ink: #1b1830;
+
+  @media (prefers-color-scheme: light) {
+    --ink0: #17152a;
+    --ink1: #1f9d4d;
+    --ink2: #ff3b2f;
+    --ink3: #2b25f5;
+    --ink4: #f08a00;
+    --ink5: #8a3ffc;
+    --dot: #8b86a3;
+    --pad: #fffdf8;
+    --team: #e07a00;
+    --paper: #ffe270;
+  }
+}
+
+// ---- the pad
+
+.pad {
+  position: relative;
+  width: 100%;
+  border-radius: 22px;
+  background-color: var(--pad);
+  background-image: radial-gradient(var(--grid) 1.5px, transparent 1.6px);
+  background-size: 5% 5%;
+  box-shadow: 0 0 0 2px $line, 0 18px 40px -18px var(--shadow);
+  overflow: hidden;
+
+  // Square on every browser, including TVs without aspect-ratio.
+  &::before {
+    content: '';
+    display: block;
+    padding-top: 100%;
+  }
+}
+
+.canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.drawing {
+  box-shadow: 0 0 0 3px var(--team), 0 18px 40px -18px var(--shadow);
+
+  .canvas {
+    touch-action: none;
+    cursor: crosshair;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
+.padHint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 46%;
+  margin: 0;
+  text-align: center;
+  color: $muted;
+  pointer-events: none;
+  animation: breathe 2.2s ease-in-out infinite;
+}
+
+.easel,
+.tools {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inks {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.inkButton {
+  flex: 1;
+  max-width: 56px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid $line;
+  border-radius: 16px;
+  background: $panel;
+  cursor: pointer;
+  position: relative;
+  transition: transform 0.3s $spring, border-color 0.15s;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 22px;
+    height: 22px;
+    margin: -11px;
+    border-radius: 50%;
+    background: var(--swatch);
+    box-shadow: 0 0 0 1px $line;
+    transition: transform 0.3s $spring;
+  }
+
+  &.chosen {
+    border-color: var(--swatch);
+    transform: translateY(-4px);
+
+    &::after {
+      transform: scale(1.25);
+    }
+  }
+}
+
+.toolRow {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.sizes {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+}
+
+.sizeButton {
+  flex: 1;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 2px solid $line;
+  border-radius: 14px;
+  background: $panel;
+  cursor: pointer;
+
+  i {
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px $line;
+  }
+
+  &.chosen {
+    border-color: $strong;
+  }
+}
+
+// ---- the phone
+
+.game {
+  color: $text;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: sceneIn 0.45s $spring both;
+}
+
+.heading {
+  margin: 0;
+  font: 800 clamp(22px, 6.4vw, 30px) / 1.15 $display-font;
+  color: $strong;
+}
+
+.subheading {
+  margin: 14px 0 0;
+  font: 800 17px $display-font;
+  color: $strong;
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--team);
+}
+
+.lead {
+  margin: 0;
+  color: $muted;
+}
+
+.primary,
+.secondary,
+.tool {
+  min-height: 48px;
+  padding: 10px 18px;
+  border-radius: 14px;
+  border: 2px solid var(--team);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.3s $spring, background-color 0.15s, opacity 0.15s;
+  -webkit-tap-highlight-color: transparent;
+
+  &:active:not(:disabled) {
+    transform: scale(0.95);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.primary {
+  background: var(--team);
+  color: $on-accent;
+}
+
+.secondary {
+  background: transparent;
+  color: $strong;
+}
+
+.tool {
+  min-width: 48px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-color: $line;
+  background: $panel;
+  color: $strong;
+}
+
+.danger {
+  border-color: $hot;
+  color: $hot;
+  animation: wobble 0.4s $spring;
+}
+
+// The clock: a strip that burns down, and turns hot at the end.
+.timer {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+  background: $panel;
+  overflow: hidden;
+
+  i {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--team);
+    transform-origin: left center;
+    transition: transform 0.25s linear, background-color 0.3s;
+  }
+
+  b {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 100%;
+    margin: 0 -12px 0 auto;
+    padding: 0 12px 0 10px;
+    background: $panel;
+    font: 900 17px $display-font;
+    font-variant-numeric: tabular-nums;
+    color: $strong;
+  }
+
+  &.urgent {
+    animation: wobble 0.5s $spring infinite;
+
+    i {
+      background: $hot;
+    }
+  }
+}
+
+// What you have been told to draw: a sticky note.
+.brief,
+.note {
+  background: var(--paper);
+  color: var(--paper-ink);
+  border-radius: 4px 4px 18px 4px;
+  box-shadow: 0 10px 22px -12px var(--shadow);
+}
+
+.brief {
+  position: relative;
+  padding: 12px 16px 14px;
+  transform: rotate(-1.2deg);
+  animation: stick 0.5s $spring both;
+
+  small {
+    display: block;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.6;
+  }
+
+  q {
+    display: block;
+    font: 800 clamp(20px, 6vw, 28px) / 1.15 $display-font;
+    quotes: none;
+  }
+}
+
+.answer {
+  display: flex;
+  gap: 8px;
+
+  input {
+    flex: 1;
+    min-width: 0;
+    min-height: 52px;
+    padding: 10px 14px;
+    border: 2px solid $line;
+    border-radius: 14px;
+    background: $panel;
+    color: $strong;
+    font: inherit;
+    font-size: 17px; // below 16px an iPhone zooms the page in
+
+    &:focus {
+      outline: none;
+      border-color: var(--team);
+    }
+  }
+}
+
+.ideas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  span {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: $muted;
+  }
+
+  button {
+    padding: 12px 16px;
+    border: 0;
+    border-radius: 4px 4px 16px 4px;
+    background: var(--paper);
+    color: var(--paper-ink);
+    font: inherit;
+    font-weight: 800;
+    text-align: left;
+    cursor: pointer;
+    transform: rotate(calc((var(--i) - 1) * 1.2deg));
+    animation: stick 0.5s $spring both;
+    animation-delay: calc(var(--i) * 80ms);
+    transition: transform 0.3s $spring;
+
+    &:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+    }
+  }
+}
+
+.cover {
+  align-items: stretch;
+  padding: 22px 18px;
+  border-radius: 22px;
+  border: 2px dashed var(--team);
+  text-align: center;
+}
+
+.bigWord {
+  font: 900 clamp(44px, 16vw, 76px) / 1 $display-font;
+  color: var(--team);
+  animation: stampIn 0.5s $spring both;
+}
+
+.sent {
+  align-self: flex-start;
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 4px 4px 14px 4px;
+  background: var(--paper);
+  color: var(--paper-ink);
+  font-weight: 800;
+  transform: rotate(-2deg);
+  animation: flyOff 0.7s $spring both;
+}
+
+// Everyone, and how far they have got.
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    width: 64px;
+    font-size: 22px;
+    animation: pop 0.4s $spring both;
+    animation-delay: calc(var(--i) * 50ms);
+
+    span:last-of-type {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    em {
+      position: absolute;
+      top: -4px;
+      right: 4px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--team);
+      color: $on-accent;
+      font: 900 12px/20px $body-font;
+      text-align: center;
+      transform: scale(0);
+      transition: transform 0.35s $spring;
+    }
+  }
+
+  .waiting {
+    opacity: 0.45;
+  }
+
+  .working > :first-child {
+    animation: scribble 0.7s ease-in-out infinite;
+  }
+
+  .done em {
+    transform: scale(1);
+  }
+
+  .me span:last-of-type {
+    color: var(--team);
+  }
+}
+
+// ---- a chain, played back
+
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-left: 14px;
+  border-left: 3px dashed $line; // the string
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  animation: stick 0.5s $spring both;
+
+  // The knot where it hangs on the string.
+  &::before {
+    content: '';
+    position: absolute;
+    left: -23px;
+    top: 10px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--team);
+  }
+}
+
+.by {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: $muted;
+
+  b {
+    color: $strong;
+  }
+}
+
+.votes {
+  margin-left: auto;
+  color: $hot;
+  font-size: 18px;
+  letter-spacing: 1px;
+  animation: pop 0.5s $spring both;
+}
+
+.note {
+  display: block;
+  padding: 14px 16px;
+  font: 800 clamp(18px, 5.4vw, 24px) / 1.2 $display-font;
+  quotes: none;
+  transform: rotate(var(--tilt, -1deg));
+  overflow-wrap: anywhere;
+}
+
+.pickable {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.3s $spring;
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .pad,
+  .note {
+    outline: 3px dashed transparent;
+    outline-offset: 3px;
+    transition: outline-color 0.2s;
+  }
+}
+
+.picked {
+  .pad,
+  .note {
+    outline-color: $hot;
+  }
+
+  &::before {
+    background: $hot;
+    transform: scale(1.5);
+  }
+}
+
+.best {
+  .pad,
+  .note {
+    box-shadow: 0 0 0 3px $hot, 0 0 40px -8px $hot;
+  }
+}
+
+// Voting: every step side by side, so nobody has to scroll to choose.
+[data-stage='vote'] .thread {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 14px 12px;
+  padding-left: 0;
+  border-left: 0;
+
+  .card {
+    width: calc(50% - 6px);
+
+    &::before {
+      display: none;
+    }
+  }
+
+  .by {
+    font-size: 12px;
+  }
+
+  .note {
+    padding: 10px 12px;
+    font-size: 15px;
+  }
+}
+
+.more {
+  margin: 0;
+  color: $muted;
+  font-style: italic;
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
+.callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: $panel;
+  font-weight: 800;
+  color: $strong;
+
+  span {
+    flex: 1;
+  }
+}
+
+.journey {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3em 0.5em;
+  margin: 0;
+  padding: 0.6em 0.8em;
+  border-radius: 0.8em;
+  background: $panel;
+  font-weight: 700;
+  animation: stick 0.5s $spring both;
+
+  span:first-of-type {
+    color: $muted;
+    text-decoration: line-through;
+  }
+
+  span:last-of-type {
+    color: $strong;
+  }
+
+  i {
+    font-style: normal;
+    color: var(--team);
+  }
+
+  strong {
+    margin-left: auto;
+    padding: 0.15em 0.6em;
+    border: 0.14em solid $hot;
+    border-radius: 0.4em;
+    color: $hot;
+    font-family: $display-font;
+    font-size: 0.8em;
+    text-transform: uppercase;
+    transform: rotate(-3deg);
+    animation: stampIn 0.5s 0.3s $spring both;
+  }
+
+  &.survived {
+    span:first-of-type {
+      text-decoration: none;
+    }
+
+    strong {
+      border-color: var(--team);
+      color: var(--team);
+    }
+  }
+}
+
+.ladder {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    padding: 0.3em 0.8em 0.3em 0.3em;
+    border-radius: 2em;
+    background: $panel;
+    border: 2px solid transparent;
+    animation: stick 0.5s $spring both;
+    animation-delay: calc(var(--i) * 70ms);
+
+    span:last-of-type {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 700;
+      color: $strong;
+    }
+
+    b {
+      font-family: $display-font;
+      font-variant-numeric: tabular-nums;
+      color: $strong;
+    }
+  }
+
+  .winner {
+    border-color: var(--team);
+
+    b {
+      color: var(--team);
+    }
+  }
+}
+
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  button {
+    min-height: 40px;
+    padding: 6px 14px;
+    border: 2px solid $line;
+    border-radius: 20px;
+    background: $panel;
+    color: $strong;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .chosen {
+    border-color: var(--team);
+    background: var(--team);
+    color: $on-accent;
+  }
+}
+
+// ---- lobby options
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  > span {
+    font-weight: 700;
+    color: $strong;
+  }
+
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  button {
+    min-height: 44px;
+    padding: 6px 14px;
+    border: 2px solid $line;
+    border-radius: 14px;
+    background: $panel;
+    color: $strong;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+    }
+  }
+
+  .chosen {
+    border-color: var(--team);
+    background: var(--team);
+    color: $on-accent;
+  }
+}
+
+.optionNote {
+  margin: 0;
+  font-size: 14px;
+  color: $muted;
+}
+
+// ---- the games page picture
+
+.art {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+
+  canvas {
+    display: block;
+  }
+}
+
+.artWord {
+  position: absolute;
+  bottom: 3%;
+  left: 50%;
+  padding: 4px 12px;
+  border-radius: 3px 3px 12px 3px;
+  background: var(--paper);
+  color: var(--paper-ink);
+  font: 800 14px $display-font;
+  white-space: nowrap;
+  transform: translateX(-50%) rotate(-3deg);
+  animation: artNote 0.5s $spring both;
+
+  &[data-n='1'] {
+    transform: translateX(-50%) rotate(2deg);
+  }
+
+  &[data-n='2'] {
+    background: $hot;
+    color: #fff;
+  }
+}
+
+// ---- the TV. Sizes come from --u, which the TV frame sets: the box is 100 x 48, or 100 x 104 when tall.
+
+.tv {
+  position: relative;
+  width: calc(var(--u) * 100);
+  height: calc(var(--u) * 48);
+  padding: calc(var(--u) * 2);
+  display: flex;
+  align-items: center;
+  font-size: calc(var(--u) * 1.9);
+  line-height: 1.35;
+  color: $text;
+  overflow: hidden;
+
+  > * + * {
+    margin-left: calc(var(--u) * 3);
+  }
+
+  .pad {
+    border-radius: calc(var(--u) * 1.6);
+  }
+
+  .tvPad {
+    flex: none;
+    width: calc(var(--u) * 44);
+    height: calc(var(--u) * 44);
+    animation: stick 0.6s $spring both;
+  }
+
+  .padHint {
+    font-size: calc(var(--u) * 1.6);
+  }
+
+  .ladder {
+    margin-top: auto;
+    font-size: calc(var(--u) * 1.8);
+  }
+
+  .journey {
+    font-size: calc(var(--u) * 1.9);
+  }
+}
+
+.tvSide {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+
+  > * + * {
+    margin-top: calc(var(--u) * 1.4);
+  }
+}
+
+.tvRound {
+  margin: 0;
+  font-size: calc(var(--u) * 1.5);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--team);
+}
+
+.tvHeadline {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  font: 800 calc(var(--u) * 3.6) / 1.1 $display-font;
+  color: $strong;
+  animation: stick 0.5s $spring both;
+
+  > * + * {
+    margin-left: 0.4em;
+  }
+
+  b {
+    color: var(--team);
+  }
+}
+
+.tvHint {
+  margin: 0;
+  font-size: calc(var(--u) * 2);
+
+  b {
+    color: $strong;
+  }
+}
+
+.tvWaiting {
+  margin-top: auto !important;
+  font: 800 calc(var(--u) * 2.2) $display-font;
+  color: $muted;
+  animation: breathe 2s ease-in-out infinite;
+}
+
+.tvCaption {
+  margin: 0;
+  animation: stick 0.5s $spring both;
+
+  b {
+    color: $strong;
+  }
+}
+
+.tvCount {
+  font-size: calc(var(--u) * 7);
+}
+
+.bigNote {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--u) * 4);
+  background: var(--paper);
+  color: var(--paper-ink);
+  border-radius: calc(var(--u) * 0.6) calc(var(--u) * 0.6) calc(var(--u) * 5) calc(var(--u) * 0.6);
+  box-shadow: 0 calc(var(--u) * 2) calc(var(--u) * 4) calc(var(--u) * -2) var(--shadow);
+  font: 900 calc(var(--u) * 6.4) / 1.12 $display-font;
+  text-align: center;
+  transform: rotate(-1.5deg);
+
+  q {
+    quotes: none;
+    overflow-wrap: anywhere;
+  }
+}
+
+// The chain so far, down the side.
+.trail {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 0 0 calc(var(--u) * 1.6);
+  border-left: calc(var(--u) * 0.3) dashed $line;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    padding: calc(var(--u) * 0.5) 0;
+    font-size: calc(var(--u) * 1.9);
+    color: $muted;
+    animation: stick 0.5s $spring both;
+
+    > * + * {
+      margin-left: 0.6em;
+    }
+
+    span:last-child {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    i {
+      flex: none;
+      width: 2.1em;
+      height: 2.1em;
+      border-radius: 50%;
+      border: 0.14em dashed $line;
+    }
+  }
+
+  .now {
+    color: $strong;
+    font-weight: 800;
+  }
+
+  .later {
+    opacity: 0.5;
+    animation: none;
+  }
+}
+
+// Every step of a chain at once, for the vote.
+.tvCards {
+  --card: 17;
+  flex: none;
+  width: calc(var(--u) * 66);
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+
+  &[data-many='no'] {
+    --card: 20;
+  }
+
+  &[data-many='yes'] {
+    --card: 14.4;
+  }
+
+  .card {
+    width: calc(var(--u) * var(--card));
+    margin: calc(var(--u) * 0.7) calc(var(--u) * 0.9);
+    animation-delay: calc(var(--i) * 120ms);
+
+    &::before {
+      display: none;
+    }
+
+    > * + * {
+      margin-top: calc(var(--u) * 0.6);
+    }
+  }
+
+  .by {
+    font-size: calc(var(--u) * 1.3);
+  }
+
+  .votes {
+    font-size: calc(var(--u) * 1.8);
+  }
+
+  .note {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: calc(var(--u) * var(--card));
+    padding: calc(var(--u) * 1.2);
+    font-size: calc(var(--u) * var(--card) * 0.105);
+    text-align: center;
+  }
+
+  &[data-many='some'],
+  &[data-many='yes'] {
+    .note {
+      height: calc(var(--u) * var(--card) * 0.86);
+    }
+
+    .pad {
+      width: calc(var(--u) * var(--card) * 0.86);
+      margin-left: auto;
+      margin-right: auto;
+    }
+  }
+}
+
+// Everyone on a loop of string.
+.loop {
+  position: relative;
+  flex: none;
+
+  svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  ellipse {
+    fill: none;
+    stroke: $line;
+    stroke-width: 0.35;
+    stroke-dasharray: 1.4 1.1;
+    animation: string 1.6s linear infinite;
+  }
+}
+
+.seat {
+  position: absolute;
+  width: 0;
+  height: 0;
+
+  > span:first-of-type {
+    position: absolute;
+    top: -1.05em;
+    left: -1.05em;
+    transition: opacity 0.3s, transform 0.4s $spring;
+  }
+
+  small {
+    position: absolute;
+    top: 2.9em;
+    left: -6em;
+    width: 12em;
+    font-size: 0.42em;
+    font-weight: 800;
+    text-align: center;
+    color: $strong;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &.waiting > span:first-of-type {
+    opacity: 0.45;
+  }
+
+  &.working > span:first-of-type {
+    animation: scribble 0.7s ease-in-out infinite;
+  }
+
+  &.done > span:first-of-type {
+    box-shadow: 0 0 0 0.12em var(--team);
+  }
+}
+
+.badge {
+  position: absolute;
+  top: -3.2em;
+  left: 1.1em;
+  width: 1.9em;
+  height: 1.9em;
+  border-radius: 0.2em 0.2em 0.7em 0.2em;
+  background: var(--paper);
+  color: var(--paper-ink);
+  font: 900 0.48em / 1.9em $display-font;
+  text-align: center;
+  transform: rotate(8deg);
+
+  .waiting & {
+    animation: breathe 1.4s ease-in-out infinite;
+  }
+
+  .done & {
+    background: var(--team);
+    color: $on-accent;
+    animation: pop 0.45s $spring both;
+  }
+
+  // A pencil line being scribbled.
+  b {
+    position: absolute;
+    left: 22%;
+    top: 46%;
+    width: 56%;
+    height: 12%;
+    border-radius: 1em;
+    background: var(--paper-ink);
+    transform-origin: left center;
+    animation: write 0.8s ease-in-out infinite;
+  }
+}
+
+.flying {
+  position: absolute;
+  top: -0.5em;
+  left: -0.5em;
+  width: 1em;
+  height: 1em;
+  border-radius: 0.1em 0.1em 0.35em 0.1em;
+  background: var(--paper);
+  opacity: 0;
+  animation: pass 0.9s cubic-bezier(0.5, 0, 0.2, 1) both;
+  animation-delay: calc(var(--i) * 40ms);
+}
+
+.loopWord {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  margin: -0.6em 0 0;
+  font: 900 calc(var(--u) * 5.5) / 1.2 $display-font;
+  text-align: center;
+  color: var(--team);
+  animation: stampIn 0.6s $spring both;
+}
+
+// Two games side by side: the box is tall, so everything stacks.
+.tv[data-size='half'] {
+  height: calc(var(--u) * 104);
+  flex-direction: column;
+  align-items: stretch;
+
+  > * + * {
+    margin-left: 0;
+    margin-top: calc(var(--u) * 3);
+  }
+
+  .tvPad {
+    width: calc(var(--u) * 58);
+    height: calc(var(--u) * 58);
+    align-self: center;
+  }
+
+  .tvCards {
+    --card: 28;
+    width: auto;
+
+    &[data-many='no'] {
+      --card: 28;
+    }
+
+    &[data-many='yes'] {
+      --card: 21.5;
+    }
+  }
+
+  &[data-phase='show'] .tvSide {
+    flex: none;
+  }
+
+  &[data-phase='show'] {
+    justify-content: center;
+  }
+
+  &[data-phase='play'] .tvSide {
+    flex: none;
+  }
+
+  .tvWaiting {
+    margin-top: calc(var(--u) * 1.4) !important;
+  }
+
+  .loop {
+    align-self: center;
+  }
+}
+
+@keyframes sceneIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@keyframes stick {
+  from {
+    opacity: 0;
+    transform: translateY(-0.8em) rotate(-6deg) scale(0.92);
+  }
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0);
+  }
+}
+
+@keyframes stampIn {
+  from {
+    opacity: 0;
+    transform: scale(2.2) rotate(-12deg);
+  }
+}
+
+@keyframes wobble {
+  25% {
+    transform: rotate(-1.2deg);
+  }
+  75% {
+    transform: rotate(1.2deg);
+  }
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes scribble {
+  25% {
+    transform: rotate(-7deg) translateY(-2px);
+  }
+  75% {
+    transform: rotate(7deg) translateY(1px);
+  }
+}
+
+@keyframes write {
+  0% {
+    transform: scaleX(0.1);
+  }
+  60%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes flyOff {
+  from {
+    opacity: 0;
+    transform: translate(-40px, 30px) rotate(-20deg) scale(0.6);
+  }
+}
+
+@keyframes pass {
+  0% {
+    opacity: 1;
+    transform: translate(var(--dx), var(--dy)) rotate(-30deg) scale(1.6);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0.9em, -0.9em) rotate(8deg) scale(0.9);
+  }
+}
+
+@keyframes string {
+  to {
+    stroke-dashoffset: -2.5;
+  }
+}
+
+@keyframes artNote {
+  from {
+    opacity: 0;
+    transform: translateX(-120%) rotate(-20deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game *,
+  .tv *,
+  .art * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

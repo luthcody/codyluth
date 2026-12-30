@@ -8,8 +8,9 @@ import fibs from './fibs';
 import { GameDefinition } from './kit/types';
 import mostLikely from './most-likely';
 import sketch from './sketch';
+import telephone from './telephone';
 
-const games: GameDefinition[] = [mostLikely, fibs, sketch, bingo];
+const games: GameDefinition[] = [mostLikely, fibs, sketch, bingo, telephone];
 
 /** A tiny game for trying the kit out. Only there when GAMES_DEMO is set, so never on the real site. */
 const all = () => (demoMode() ? [...games, demo] : games);
