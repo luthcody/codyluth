@@ -15,6 +15,8 @@ export type PhoneProps<View = any, Settings = any> = {
   isMaster: boolean;
   /** Sends a move to your `act` rule, from `me` unless `as` names someone else on this device. Shows errors itself. */
   send(action: Record<string, unknown>, as?: string): Promise<boolean>;
+  /** Sends a game master action to your `master` rule. Refused unless this device is the game master's. */
+  master?(action: Record<string, unknown>): Promise<boolean>;
   /** True while a move is on its way. */
   busy: boolean;
   /** Hands the phone to someone else on this device, as if their name had been tapped in the switcher. */

@@ -130,7 +130,7 @@ function Room({ game, room, onExit }: { game: Game; room: GameView; onExit: () =
             </div>
           )}
           <div className={styles.stage}>
-            <entry.Phone view={room.game} room={room} me={me} mine={mine} isMaster={room.isMaster} send={(action, as) => game.send(action, as || me.id)} busy={busy} hold={setHolder} />
+            <entry.Phone view={room.game} room={room} me={me} mine={mine} isMaster={room.isMaster} send={(action, as) => game.send(action, as || me.id)} master={(action) => post({ type: 'master', action })} busy={busy} hold={setHolder} />
             {room.paused && <Paused isMaster={room.isMaster} masterName={room.masterName} />}
           </div>
           {room.phase === 'over' && room.isMaster && (
