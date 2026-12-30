@@ -30,7 +30,8 @@ export type RoundResult = {
   votes: number;
 };
 
-export type Phase = 'ask' | 'reveal' | 'awards';
+/** `intro` is the few seconds before the first question, while the game finds questions this family hasn't had. */
+export type Phase = 'intro' | 'ask' | 'reveal' | 'awards';
 
 /** Everything saved for one game. Plain JSON, and it never leaves the server. */
 export type State = {
@@ -57,6 +58,8 @@ export type State = {
   /** On the game clock: when the current reveal began. */
   revealedAt: number | null;
   history: RoundResult[];
+  /** Whether the questions have been swapped for ones this family hasn't seen: being fetched, or done. */
+  fresh?: 'asking' | 'done';
 };
 
 export type Award = { title: string; detail: string; personId?: string; playerId?: string; playerName?: string };
@@ -93,7 +96,11 @@ export type View = {
   myWriteIns: number;
 };
 
-export type Action = { type: 'vote'; personId: string } | { type: 'write'; text: string };
+export type Action =
+  | { type: 'vote'; personId: string }
+  | { type: 'write'; text: string }
+  | { type: 'freshening' }
+  | { type: 'freshened'; questions: string[] };
 export type MasterAction = { type: 'skip' } | { type: 'count' } | { type: 'next' };
 
 export const ROUND_CHOICES = [5, 8, 12];
@@ -104,6 +111,11 @@ export const MAX_LINEUP = 12;
 export const DEALT_LINEUP = 9;
 export const MAX_WRITE_INS_EACH = 3;
 export const DEFAULT_SETTINGS: Settings = { rounds: 8, seconds: 45, showVoters: true, lineup: [] };
+
+/** How long the opening lasts before the first question. */
+export const INTRO_MS = 4500;
+/** Spare questions kept at the end of the deck for skipping. */
+export const SPARES = 12;
 
 // The reveal plays the same on every screen, timed from the moment the votes were counted.
 /** "The votes are in": nothing is shown yet. */

@@ -13,6 +13,7 @@ import {
   CROWN_AT_MS,
   DEALT_LINEUP,
   DEFAULT_SETTINGS,
+  INTRO_MS,
   MAX_LINEUP,
   MAX_WRITE_INS_EACH,
   MIN_LINEUP,
@@ -21,6 +22,7 @@ import {
   ROUND_CHOICES,
   RoundResult,
   SECOND_CHOICES,
+  SPARES,
   Settings,
   State,
   View,
@@ -28,8 +30,6 @@ import {
 
 type GameCtx = Ctx<Settings>;
 
-/** Spare questions kept at the end of the deck for skipping. */
-const SPARES = 12;
 /** How long after any vote the round stays open at least. */
 const GRACE_MS = 12 * 1000;
 /** How long to leave the winner on show before anyone goes back to a mini game. */
@@ -85,7 +85,7 @@ function start(ctx: GameCtx): State {
   const people = ctx.people.filter((p) => p.name && p.name !== UNNAMED);
   if (people.length < MIN_LINEUP) throw new GameError(`Add at least ${MIN_LINEUP} family photos with names first.`);
   const state: State = {
-    phase: 'ask',
+    phase: 'intro',
     rounds: settings.rounds,
     seconds: settings.seconds,
     showVoters: settings.showVoters,
@@ -103,7 +103,10 @@ function start(ctx: GameCtx): State {
     revealedAt: null,
     history: [],
   };
-  ask(state, ctx);
+  // The first question waits a moment. In that time a phone asks the server to swap the deck
+  // for questions this family hasn't had (see fresh.ts). If that never happens, these are used.
+  state.phase = 'intro';
+  state.deadline = ctx.now + INTRO_MS;
   return state;
 }
 
@@ -174,6 +177,7 @@ function revealIfEveryoneVoted(state: State, ctx: GameCtx) {
 function tick(state: State, ctx: GameCtx) {
   if (state.deadline === null || ctx.now < state.deadline) return;
   if (state.phase === 'reveal') return next(state, ctx);
+  if (state.phase === 'intro') return ask(state, ctx);
   if (state.phase !== 'ask') return;
   if (voteCount(state)) return reveal(state, ctx);
   // Nobody has voted, so nobody is looking. Wait for a first vote rather than reveal nothing.
@@ -193,7 +197,25 @@ function act(state: State, playerId: string, action: any, ctx: GameCtx) {
     return revealIfEveryoneVoted(state, ctx);
   }
 
+  // The two halves of swapping in fresh questions. Only the first ask of a game gets anywhere.
+  if (action?.type === 'freshening') {
+    if (state.phase !== 'intro' || state.fresh) throw new GameError('The questions are already chosen.');
+    state.fresh = 'asking';
+    return;
+  }
+
+  if (action?.type === 'freshened') {
+    if (state.phase !== 'intro' || state.fresh !== 'asking') throw new GameError('The questions are already chosen.');
+    const sent: unknown[] = Array.isArray(action.questions) ? action.questions : [];
+    const texts = sent.map(cleanPrompt).filter((text, i, all) => text.length >= 3 && all.indexOf(text) === i);
+    if (texts.length < state.rounds) throw new GameError("That isn't enough questions for a game.");
+    state.deck = texts.slice(0, state.rounds + SPARES).map((text) => ({ text, by: null }));
+    state.fresh = 'done';
+    return;
+  }
+
   if (action?.type === 'write') {
+    if (state.phase === 'intro') throw new GameError('Wait for the first question.');
     if (state.phase === 'awards') throw new GameError('This game is over. Save it for the next one.');
     const text = cleanPrompt(action.text);
     if (text.length < 3) throw new GameError('Write a few more words.');
@@ -349,9 +371,10 @@ function results(state: State, ctx: GameCtx) {
 }
 
 /** When the winner has been crowned and everyone has had a look. */
-const needsUntil = (state: State) => (state.phase === 'reveal' ? (state.revealedAt ?? 0) + CROWN_AT_MS + CROWNED_MS : null);
+const needsUntil = (state: State) =>
+  state.phase === 'reveal' ? (state.revealedAt ?? 0) + CROWN_AT_MS + CROWNED_MS : state.phase === 'intro' ? state.deadline : null;
 
-/** Whoever hasn't voted, and then everyone until the winner has been crowned. */
+/** Everyone for the opening, then whoever hasn't voted, and then everyone until the winner has been crowned. */
 function needs(state: State, ctx: GameCtx) {
   const everyone = ctx.players.map((p) => p.id);
   if (state.phase === 'ask') return everyone.filter((id) => !(id in state.votes));

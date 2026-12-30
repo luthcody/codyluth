@@ -3,6 +3,14 @@ import { it } from 'vitest';
 import game from '../lib/games/most-likely';
 import { landingOrder, REVEAL_MS } from '../lib/games/most-likely/types';
 
+/** Starts a game and steps past its opening, to the first question. */
+function begin(ctx: any) {
+  const state = game.start(ctx);
+  state.deadline = ctx.now;
+  game.tick!(state, ctx);
+  return state;
+}
+
 it('keeps votes secret until the reveal, and moves on by itself', () => {
   const people = Array.from({length: 20}, (_, i) => ({ id: 'p'+i, name: 'P'+i, focus: {x:50,y:30,zoom:1} }));
   const players = ['a','b','c'].map(id => ({ id, name: id.toUpperCase(), online: true }));
@@ -10,7 +18,7 @@ it('keeps votes secret until the reveal, and moves on by itself', () => {
   assert.deepEqual(settings.lineup, ['p1','p2','p3']);
   let now = 1000;
   const ctx = (extra = {}) => ({ now, players, settings, people: [], ...extra });
-  const s = game.start(ctx({ people }));
+  const s = begin(ctx({ people }));
   assert.equal(s.lineup.length, 3); assert.equal(s.round, 1);
   // secret until reveal
   game.act(s, 'a', { type: 'vote', personId: 'p1' }, ctx());
@@ -59,15 +67,15 @@ it('keeps votes secret until the reveal, and moves on by itself', () => {
   assert.equal(s.phase, 'awards'); assert.ok(game.isOver!(s)); assert.equal(s.history.length, 5);
   const end = game.view(s, [], ctx()); assert.ok(end.awards.length >= 2); console.log(end.awards);
   // anonymous
-  const anon = game.start({ now, players, settings: { ...settings, showVoters: false }, people });
+  const anon = begin({ now, players, settings: { ...settings, showVoters: false }, people });
   players[2].online = true;
   for (const p of ['a','b','c']) game.act(anon, p, { type: 'vote', personId: 'p1' }, ctx());
   const av = game.view(anon, ['c'], ctx());
   assert.deepEqual(av.result!.tally[0].voters, []); assert.deepEqual(av.result!.agreed, ['c']); assert.deepEqual(av.scores, { c: 1 });
   assert.deepEqual(game.view(anon, [], ctx()).scores, {});
   // random lineup of 9 from 20
-  assert.equal(game.start({ now, players, settings: game.defaultSettings!, people }).lineup.length, 9);
-  assert.throws(() => game.start({ now, players, settings, people: people.slice(0, 2) }));
+  assert.equal(begin({ now, players, settings: game.defaultSettings!, people }).lineup.length, 9);
+  assert.throws(() => begin({ now, players, settings, people: people.slice(0, 2) }));
   console.log('all rules checks passed');
 });
 
@@ -77,7 +85,7 @@ it('deals a different, reshuffled lineup for every question', () => {
   const play = (lineup: string[]) => {
     const settings = { ...game.defaultSettings!, rounds: 12, lineup };
     const ctx = { now: 0, players, settings, people: [] };
-    const state = game.start({ ...ctx, people });
+    const state = begin({ ...ctx, people });
     const lineups: string[][] = [];
     const winners: string[] = [];
     while (state.phase !== 'awards') {
@@ -110,7 +118,7 @@ it('deals a different, reshuffled lineup for every question', () => {
 
   // A game saved before this change keeps working with the lineup it had.
   const ctx = { now: 0, players, settings: game.defaultSettings!, people: [] };
-  const old = game.start({ ...ctx, people });
+  const old = begin({ ...ctx, people });
   delete old.pool;
   const before = old.lineup.map((p) => p.id).sort().join();
   game.master!(old, { type: 'skip' }, ctx);

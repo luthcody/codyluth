@@ -33,6 +33,22 @@ export default function Tv(props: Props) {
   return (
     <div ref={host} className={join(styles.tv, styles[size])} data-size={size}>
       <span className={styles.glow} aria-hidden="true" />
+      {view.phase === 'intro' && (
+        <div className={styles.reveal}>
+          <div className={styles.stage}>
+            <div className={styles.drumming} role="status">
+              <span className={styles.orb} aria-hidden="true">
+                {Array.from({ length: 12 }, (_, i) => (
+                  <i key={i} style={{ '--i': i } as React.CSSProperties} />
+                ))}
+              </span>
+              <strong>
+                <Words text="Who's most likely to" end="..." />
+              </strong>
+            </div>
+          </div>
+        </div>
+      )}
       {view.phase === 'ask' && <Ask key={view.round} {...screen} />}
       {view.phase === 'reveal' && <Reveal key={view.round} {...screen} />}
       {view.phase === 'awards' && <Awards {...screen} />}

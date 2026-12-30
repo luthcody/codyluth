@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { KitPlayer } from '../../../lib/games/kit/types';
 import { MAX_WRITE_INS_EACH, Settings, View } from '../../../lib/games/most-likely/types';
-import { PhoneProps, calm, tellDots } from '../kit';
+import { PhoneProps, api, calm, deviceToken, tellDots } from '../kit';
 import { Layer } from './fx';
 import { listNames, nameOf, useChange, useGameNow, useLayer, useReveal } from './hooks';
 import { Crown, Medal, Ring, Words, initial, join } from './parts';
@@ -38,13 +38,39 @@ export default function Phone(props: Props) {
     window.scrollTo(0, 0);
   }, [view.round, over]);
 
+  // As a game opens, one of the phones asks the server for questions this family hasn't had.
+  const opening = view.phase === 'intro';
+  useEffect(() => {
+    if (!opening) return;
+    const token = deviceToken(room.code);
+    if (token) api(`/most-likely/${room.code}/fresh`, { method: 'POST', headers: { 'x-player': token } }).catch(() => undefined);
+  }, [opening, room.code]);
+
   const screen = { ...props, now, layer };
   return (
     <div ref={host} className={styles.screen}>
+      {opening && <Intro />}
       {view.phase === 'ask' && (props.mine.length > 1 ? <SharedAsk key={view.round} {...screen} /> : <Ask key={view.round} {...screen} />)}
       {view.phase === 'reveal' && <Reveal key={view.round} {...screen} />}
       {view.phase === 'awards' && <Awards {...screen} />}
-      {view.phase !== 'awards' && <WriteIn {...screen} />}
+      {view.phase !== 'awards' && !opening && <WriteIn {...screen} />}
+    </div>
+  );
+}
+
+/** The few seconds before the first question. */
+function Intro() {
+  return (
+    <div className={styles.drum} role="status">
+      <h2 className={styles.finale}>
+        <Words text="Who's most likely to" end="..." />
+      </h2>
+      <span className={styles.orb} aria-hidden="true">
+        {Array.from({ length: 10 }, (_, i) => (
+          <i key={i} style={{ '--i': i } as React.CSSProperties} />
+        ))}
+      </span>
+      <strong>First question coming up</strong>
     </div>
   );
 }
