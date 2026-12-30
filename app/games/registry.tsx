@@ -67,6 +67,20 @@ const entries: GameEntry[] = [
     Art: dynamic(() => import('./telephone/art'), { ssr: false }),
     masterActions: [{ type: 'skip', label: 'Stop waiting and move on' }],
   },
+  {
+    kind: 'blanks',
+    name: 'Dot Dot Dot',
+    blurb: 'Fill in the blank with the funniest card in your hand. One deck for everyone, one for adults only.',
+    accent: 'var(--violet)',
+    Phone: dynamic(() => import('./blanks/phone')),
+    Tv: dynamic(() => import('./blanks/tv')),
+    Settings: dynamic(() => import('./blanks/settings')),
+    Art: dynamic(() => import('./blanks/art')),
+    masterActions: [
+      { type: 'skip', label: 'Stop waiting and move on' },
+      { type: 'reprompt', label: 'Swap the question card' },
+    ],
+  },
   // An example to copy. The server only offers it when GAMES_DEMO is set, so it never shows on the real site.
   {
     kind: 'demo',

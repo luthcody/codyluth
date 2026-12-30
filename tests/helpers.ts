@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
+import * as blankCards from '../app/api/games/blanks/[code]/cards/route';
 import * as drawing from '../app/api/games/drawings/[id]/route';
 import * as drawings from '../app/api/games/drawings/route';
 import * as fibsSort from '../app/api/games/fibs/[code]/sort/route';
@@ -58,7 +59,7 @@ export function setUpDatabase() {
     delete env.GAMES_DEMO;
     (globalThis as any)[Symbol.for('__cloudflare-context__')] = { env, ctx: { waitUntil: () => {} }, cf: {} };
     await database.batch(
-      ['people', 'person_originals', 'openai_usage', 'rooms', 'presence', 'seats', 'sketch_strokes', 'telephone_drawings', 'telephone_ideas', 'duels', 'most_likely_questions', 'scores', 'drawings', 'sign_in_attempts'].map((table) => database.prepare(`DELETE FROM ${table}`))
+      ['people', 'person_originals', 'openai_usage', 'rooms', 'presence', 'seats', 'sketch_strokes', 'telephone_drawings', 'telephone_ideas', 'duels', 'most_likely_questions', 'blank_cards', 'scores', 'drawings', 'sign_in_attempts'].map((table) => database.prepare(`DELETE FROM ${table}`))
     );
   });
 
@@ -98,6 +99,7 @@ export async function call(path: string, options: Options = {}): Promise<Respons
   else if (root === 'play') route = play;
   else if (root === 'mini') [route, context] = [mini, params({ code: id })];
   else if (root === 'fibs' && last === 'sort') [route, context] = [fibsSort, params({ code: id })];
+  else if (root === 'blanks' && last === 'cards') [route, context] = [blankCards, params({ code: id })];
   else if (root === 'most-likely' && last === 'fresh') [route, context] = [mostLikelyFresh, params({ code: id })];
   else if (root === 'leaderboard') route = leaderboard;
   else if (root === 'sketch') route = strokes;
