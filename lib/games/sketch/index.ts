@@ -407,6 +407,18 @@ function results(state: State, ctx: C) {
   }));
 }
 
+/** How long everyone gets to see the answer before going back to a mini game. */
+const ANSWER_MS = 5 * 1000;
+
+/** The artist, whoever may guess, and everyone for the answer. The team that's sitting out is free. */
+function needs(state: State, ctx: C): string[] {
+  const everyone = ctx.players.map((player) => player.id);
+  if (state.phase === 'pick') return state.drawer ? [state.drawer] : [];
+  if (state.phase === 'draw') return state.mode === 'solo' ? everyone : everyone.filter((id) => state.teams[id] === state.turn);
+  if (state.phase === 'steal') return everyone.filter((id) => state.teams[id] === otherTeam(state.turn) && !state.stole.includes(id));
+  return state.phase === 'reveal' && ctx.now < (state.deadline ?? 0) - REVEAL_MS + ANSWER_MS ? everyone : [];
+}
+
 const sketch: GameDefinition<State, View, Settings> = {
   kind: 'sketch',
   minPlayers: 2,
@@ -420,6 +432,7 @@ const sketch: GameDefinition<State, View, Settings> = {
   master,
   playersChanged,
   isOver: (state: State) => state.phase === 'done',
+  needs,
   results,
   view,
 };

@@ -3,6 +3,7 @@
 // components in the browser (see app/games/kit/types.ts). The kit does the rest:
 // storage, players, the game master, pausing, the clock, the lobby and the TV frame.
 
+import { MiniSummary } from '../mini/types';
 import { Person } from '../types';
 
 export type Phase = 'lobby' | 'playing' | 'over' | 'ended';
@@ -76,6 +77,14 @@ export type GameDefinition<State = any, View = any, Settings = any> = {
   results?(state: State, ctx: Ctx<Settings>): { playerId: string; points: number; won: boolean }[];
 
   /**
+   * Ids of the players who have something to do right now, or something they shouldn't miss.
+   * Players may play mini games while they wait; this is what pauses theirs and brings this
+   * game back to the front. Asked on every read, but never while paused, in the lobby or over.
+   * Everyone may learn who is on the list, so it mustn't give a secret away.
+   */
+  needs?(state: State, ctx: Ctx<Settings>): string[];
+
+  /**
    * What one device may see. `viewers` are the ids of the players on that device;
    * it is empty for a TV or anyone who hasn't joined, so give those nothing secret.
    */
@@ -104,6 +113,8 @@ export type GameView<View = any, Settings = any> = {
   minPlayers: number;
   /** Null in the lobby and after the game master has ended the game. */
   game: View | null;
+  /** Mini games between players who are waiting. Null on a TV. */
+  minis: MiniSummary | null;
 };
 
 /** One line of the list of running games, for the TV and the games page. */

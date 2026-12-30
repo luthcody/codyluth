@@ -82,6 +82,9 @@ const demo: GameDefinition<State, DemoView, DemoSettings> = {
 
   isOver: (state) => state.step === 'done',
 
+  // Whoever hasn't picked yet. Everyone else is free to play a mini game.
+  needs: (state, ctx) => (state.step === 'pick' ? ctx.players.filter((p) => !state.picks[p.id]).map((p) => p.id) : []),
+
   // For the leaderboard: everyone's points, and a win for whoever has the most.
   results(state, ctx) {
     const best = Math.max(0, ...ctx.players.map((p) => state.scores[p.id] || 0));

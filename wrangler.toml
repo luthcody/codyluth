@@ -1,6 +1,6 @@
 # Settings for the "codyluth" Cloudflare Worker. "npx wrangler deploy" builds and publishes it.
 name = "codyluth"
-main = ".open-next/worker.js"
+main = "worker.ts" # the built site, plus live connections for the games
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
@@ -13,6 +13,16 @@ command = "test -f .open-next/worker.js || npm run build"
 [assets]
 directory = ".open-next/assets"
 binding = "ASSETS"
+
+# Live connections: one LiveRoom for each game being played. After a deploy that adds, renames or
+# deletes a class here, Cloudflare can't roll back past it; undo the code with a new deploy instead.
+[[durable_objects.bindings]]
+name = "LIVE"
+class_name = "LiveRoom"
+
+[exports.LiveRoom]
+type = "durable-object"
+storage = "sqlite"
 
 [[d1_databases]]
 binding = "GAMES_DB"

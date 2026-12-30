@@ -1,3 +1,5 @@
+import type { MiniSummary } from './mini/types';
+
 export type Team = 'blue' | 'red';
 export type WrongGuessRule = 'turn' | 'game';
 
@@ -70,6 +72,8 @@ export type RoomView = {
   isMaster: boolean;
   /** True when the game master has been gone long enough for someone else to take over. */
   masterAway: boolean;
+  /** Mini games between players who are waiting. Null on a TV. */
+  minis: MiniSummary | null;
 };
 
 export const TEAMS: Team[] = ['blue', 'red'];

@@ -7,6 +7,7 @@ import {
   applyFibs,
   cleanFibsSettings,
   fibsDue,
+  fibsNeeds,
   fibsResults,
   fibsPlayersChanged,
   masterFibs,
@@ -29,6 +30,7 @@ const fibs: GameDefinition<FibsState, FibsView, FibsSettings> = {
   playersChanged: fibsPlayersChanged,
   isOver: (state) => state.phase === 'over',
   results: fibsResults,
+  needs: fibsNeeds,
   view: (state, viewers) => viewFibs(state, viewers),
 };
 

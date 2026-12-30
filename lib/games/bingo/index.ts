@@ -288,6 +288,19 @@ const bingo: GameDefinition<BingoState, BingoView, BingoSettings> & { results(st
 
   isOver: (state) => state.phase === 'over',
 
+  // Anyone with a face to stamp or a bingo to shout. Everyone while someone's bingo is cheered.
+  needs(state, ctx) {
+    if (state.phase !== 'play') return [];
+    if (state.hold || (state.partyUntil !== null && ctx.now < state.partyUntil)) return Object.keys(state.cards);
+    const called = new Set(state.order.slice(0, state.called).map((person) => person.id));
+    return Object.keys(state.cards).filter((id) => {
+      const card = state.cards[id];
+      const marked = stamped(state, card);
+      const won = state.winners.some((w) => w.playerId === id && w.stage === state.stage);
+      return card.cells.some((face, i) => face && called.has(face) && !marked.includes(i)) || (!won && !!winningSquares(state, marked));
+    });
+  },
+
   /** For the leaderboards. Whoever won the last thing played for has won the game. */
   results(state) {
     return Object.keys(state.cards).map((playerId) => {

@@ -317,6 +317,15 @@ export function fibsResults(state: FibsState) {
   });
 }
 
+/** Whoever still owes an answer, a fib or a vote. Everyone for the reveal, until only the scores are left. */
+export function fibsNeeds(state: FibsState, ctx: FibsContext): string[] {
+  const done: Record<string, unknown> | null = { confess: state.truths, fib: state.fibs, vote: state.votes, reveal: null, over: null }[state.phase];
+  if (done) return state.players.filter((p) => p.id !== subjectOf(state) && !(p.id in done)).map((p) => p.id);
+  if (state.phase !== 'reveal') return [];
+  const { steps } = revealTimeline(revealOptions(state), roundsPlanned(state) <= state.round);
+  return ctx.now < state.startedAt + steps[steps.length - 1].at + 3 * SECOND ? state.players.map((p) => p.id) : [];
+}
+
 export const fibsDue = (state: FibsState) => state.deadline;
 
 /** Called by the kit once the deadline has passed, or when someone comes or goes. */

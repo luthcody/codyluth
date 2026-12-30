@@ -1,4 +1,7 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare';
+import { toHex } from './family';
+
+export { toHex };
 
 type Result<T> = { results: T[]; meta: { changes: number } };
 
@@ -17,6 +20,8 @@ export type Database = {
 
 type Env = {
   GAMES_DB?: Database;
+  /** Holds the open connections of each game (LiveRoom in worker.ts). */
+  LIVE?: DurableObjectNamespace;
   GAMES_FAMILY_CODE?: string;
   /** Switches on the example game. Never set on the real site. */
   GAMES_DEMO?: string;
@@ -47,6 +52,9 @@ export const openAi = () => ({
   url: env().OPENAI_BASE_URL || 'https://api.openai.com/v1',
 });
 
+/** Missing in tests, under "next dev" and in branch previews, where screens just check now and then. */
+export const liveRooms = () => env().LIVE;
+
 export const familyCode = () => (env().GAMES_FAMILY_CODE || '').trim();
 /** Switches on the example game, for trying things out on your own machine. */
 export const demoMode = () => !!env().GAMES_DEMO;
@@ -60,8 +68,4 @@ export function db() {
 
 export function randomHex(bytes: number) {
   return toHex(crypto.getRandomValues(new Uint8Array(bytes)));
-}
-
-export function toHex(bytes: Uint8Array) {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }

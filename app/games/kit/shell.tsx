@@ -13,8 +13,9 @@ import { ConfirmButton, MasterPanel, Paused } from './master';
 import { JoinQr } from './qr';
 import { GameEntry } from './types';
 import { Leaderboard, PlayerFace } from './faces';
+import { Minis } from '../mini/minis';
 import { Who, WhoFace, WhoGate, WhoPicker, joinBody, useWho, whoKey, whoName } from './who';
-import { Game, saveDeviceToken, useGame } from './use-game';
+import { Game, deviceToken, saveDeviceToken, useGame } from './use-game';
 
 /** The whole phone side of a game: getting in, the lobby, the game master, and the game's own screen in the middle. */
 export function GameShell({ code }: { code: string }) {
@@ -151,6 +152,7 @@ function Room({ game, room, onExit }: { game: Game; room: GameView; onExit: () =
           Leave game
         </ConfirmButton>
       )}
+      <Minis code={room.code} name={entry.name} accent={entry.accent} phase={room.phase} players={room.players} mine={room.mine} summary={room.minis} token={() => deviceToken(room.code)} refresh={game.refresh} />
     </div>
   );
 }
