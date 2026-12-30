@@ -52,7 +52,7 @@ export function Lounge() {
       banner={(open) => (
         <button className={`${draw.banner} ${styles.banner}`} onClick={open}>
           <span className={styles.bannerIcons} aria-hidden="true">
-            {MINIS.map((mini) => (
+            {MINIS.slice(0, 4).map((mini) => (
               <span key={mini.kind} className={styles.icon}>
                 <mini.Icon />
               </span>

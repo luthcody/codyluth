@@ -429,6 +429,11 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
 .kinds button {
   padding: 14px;
 
+  // An odd one out fills its row.
+  &:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
   strong {
     display: block;
     margin: 10px 0 2px;
@@ -646,6 +651,43 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   background: $panel;
   color: $strong;
   font-weight: 800;
+}
+
+// ---- Tic-Tac-Toe
+
+.squares {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  max-width: 420px;
+  margin: 0 auto;
+
+  button {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    padding: 0;
+    border: 2px solid $line;
+    border-radius: 20px;
+    background: $panel;
+    color: var(--seat);
+    opacity: 1;
+
+    &:active:not(:disabled) {
+      background: $line;
+    }
+
+    &[data-won] {
+      border-color: var(--seat);
+      animation: hop 0.7s 0.3s ease-in-out infinite;
+    }
+  }
+
+  svg {
+    width: 64%;
+    height: 64%;
+    animation: pop 0.35s $spring;
+  }
 }
 
 // ---- Four in a Row

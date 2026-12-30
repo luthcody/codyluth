@@ -10,7 +10,7 @@ export const LOUNGE = 'MINI';
 /** There, family members go by their id in the family photos, and guests by this and their name. */
 export const GUEST = 'guest:';
 
-export type MiniKind = 'rps' | 'four' | 'boxes' | 'race';
+export type MiniKind = 'rps' | 'ttt' | 'four' | 'boxes' | 'race';
 
 /** Which of the two players: 0 made the challenge, 1 accepted it. */
 export type Seat = 0 | 1;

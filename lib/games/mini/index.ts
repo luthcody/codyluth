@@ -12,10 +12,11 @@ import four from './four';
 import { enterLounge } from './lounge';
 import race from './race';
 import rps from './rps';
+import ttt from './ttt';
 import { Duel, addDuel, changeDuel, listDuels, loadDuel, removeDuel, tallyOf } from './store';
 import { Away, LOUNGE, MiniInfo, MiniKind, MiniRules, MiniView, Seat } from './types';
 
-const RULES: Record<MiniKind, MiniRules> = { rps, four, boxes, race };
+const RULES: Record<MiniKind, MiniRules> = { rps, ttt, four, boxes, race };
 const isKind = (kind: unknown): kind is MiniKind => typeof kind === 'string' && Object.hasOwn(RULES, kind);
 
 /** Who is in the family game, and who it needs right now. */

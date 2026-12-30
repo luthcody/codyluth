@@ -27,7 +27,7 @@ While no game is running, `/tv` is a screensaver: the family's faces in short sc
 
 Whoever starts a game is its game master. They can pause it, help it along, take a player out or end it, but can't change who wins. At most four games run at once.
 
-Anyone who is waiting can challenge another player to a mini game (Rock Paper Scissors, Four in a Row, Dots and Boxes or Face Race). It pauses and the main game comes back to the front as soon as that player is needed. Mini games also work without a main game: challenge anyone in the family from the games page.
+Anyone who is waiting can challenge another player to a mini game (Rock Paper Scissors, Tic-Tac-Toe, Four in a Row, Dots and Boxes or Face Race). It pauses and the main game comes back to the front as soon as that player is needed. Mini games also work without a main game: challenge anyone in the family from the games page.
 
 Phones hear about changes through a WebSocket (`worker.ts` wraps the built site to add it), and check now and then as well.
 

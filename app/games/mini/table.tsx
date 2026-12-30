@@ -15,6 +15,7 @@ import { MiniProps } from './props';
 
 const SCREENS: Record<MiniKind, ComponentType<MiniProps<any>>> = {
   rps: dynamic(() => import('./rps')),
+  ttt: dynamic(() => import('./ttt')),
   four: dynamic(() => import('./four')),
   boxes: dynamic(() => import('./boxes')),
   race: dynamic(() => import('./race')),
@@ -23,7 +24,7 @@ const SCREENS: Record<MiniKind, ComponentType<MiniProps<any>>> = {
 const POLL_MS = 1000;
 const LIVE_POLL_MS = 5000; // while live news is coming in
 /** How long the last move gets to play out before the result covers it. */
-const LAST_MOVE_MS: Record<MiniKind, number> = { rps: 2100, four: 1500, boxes: 900, race: 700 };
+const LAST_MOVE_MS: Record<MiniKind, number> = { rps: 2100, ttt: 1300, four: 1500, boxes: 900, race: 700 };
 
 type Props = {
   code: string;
