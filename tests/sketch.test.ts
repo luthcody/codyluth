@@ -70,8 +70,8 @@ test('nobody types: the artist taps the teammate who shouted it, and faster scor
   const { state, word } = drawing();
   assert.throws(() => sketch.act(state, 'p2', { type: 'guess', text: word }, at(2000)), /moved on/);
   assert.throws(() => sketch.act(state, 'p2', { type: 'heard', by: 'p2' }, at(5000)), /person drawing/);
-  assert.throws(() => sketch.act(state, 'p1', { type: 'heard', by: 'p3' }, at(5000)), /your team/);
-  assert.throws(() => sketch.act(state, 'p1', { type: 'heard', by: 'p1' }, at(5000)), /your team/);
+  assert.throws(() => sketch.act(state, 'p1', { type: 'heard', by: 'p3' }, at(5000)), /artist's team/);
+  assert.throws(() => sketch.act(state, 'p1', { type: 'heard', by: 'p1' }, at(5000)), /artist's team/);
   assert.equal(state.phase, 'draw');
   sketch.act(state, 'p1', { type: 'heard', by: 'p2' }, at(31000));
   assert.equal(state.phase, 'reveal');
@@ -151,7 +151,7 @@ test('the leaderboard credits the guesser, the artist and the winning team', () 
   assert.deepEqual(rows.find((row) => row.playerId === 'p3'), { playerId: 'p3', points: 0, won: false });
 });
 
-test('the game master can move things on but never hands out points', () => {
+test('skipping moves things on without handing out points', () => {
   const { state } = drawing();
   sketch.master!(state, { type: 'skip' }, at(5000));
   assert.equal(state.result!.outcome, 'skipped');
@@ -177,6 +177,36 @@ test('people can join late and leave without breaking a turn', () => {
   sketch.tick!(state, at(4000 + REVEAL_MS, gone));
   assert.equal(state.phase, 'pick');
   assert.ok(gone.some((player) => player.id === state.drawer));
+});
+
+test('the game master taps who got it, who stole it, or nobody', () => {
+  const { state } = drawing();
+  assert.throws(() => sketch.master!(state, { type: 'heard', by: 'p3' }, at(5000)), /artist's team/);
+  assert.throws(() => sketch.master!(state, { type: 'heard', by: 'p1' }, at(5000)), /artist's team/);
+  assert.throws(() => sketch.master!(state, { type: 'nobody' }, at(5000)), /can't do that/);
+  sketch.master!(state, { type: 'heard', by: 'p2' }, at(31000));
+  assert.equal(state.result!.outcome, 'guessed');
+  assert.equal(state.result!.by, 'p2');
+  assert.equal(state.scores.blue, state.stars * 100 + 50);
+  assert.throws(() => sketch.master!(state, { type: 'heard', by: 'p2' }, at(32000)), /can't do that/);
+
+  const stolen = drawing().state;
+  sketch.tick!(stolen, at(61000));
+  assert.throws(() => sketch.master!(stolen, { type: 'heard', by: 'p2' }, at(62000)), /other team/);
+  sketch.master!(stolen, { type: 'heard', by: 'p4' }, at(62000));
+  assert.equal(stolen.result!.outcome, 'stolen');
+  assert.equal(stolen.scores.red, stolen.stars * 50);
+
+  const missed = drawing().state;
+  sketch.tick!(missed, at(61000));
+  sketch.master!(missed, { type: 'nobody' }, at(62000));
+  assert.equal(missed.result!.outcome, 'missed');
+
+  const solo = sketch.start(soloAt(0));
+  sketch.act(solo, 'p1', { type: 'pick', index: 0 }, soloAt(0));
+  assert.throws(() => sketch.master!(solo, { type: 'heard', by: 'p1' }, soloAt(1000)), /whoever said it/);
+  sketch.master!(solo, { type: 'heard', by: 'p3' }, soloAt(30000));
+  assert.equal(solo.points.p3, solo.stars * 100 + 50);
 });
 
 // ---- no teams: one person draws and everyone else races
