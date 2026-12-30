@@ -10,6 +10,7 @@ import {
   listRunning,
   loadRoom as loadStored,
   loadSeen,
+  markOpen,
   markSeen,
   masterAway,
   randomItem,
@@ -198,7 +199,8 @@ async function view(room: Room, version: number, token: string | null): Promise<
   const me = leadOf(room, mine);
   const now = Date.now();
   const seen = await loadSeen(room.code);
-  await markSeen(room.code, mine.map((p) => p.id), seen);
+  if (mine.length) await markSeen(room.code, mine.map((p) => p.id), seen);
+  else if (token && token === room.master) await markOpen(room.code);
   const myTurn = !!me && room.turn === me.team;
   return {
     code: room.code,

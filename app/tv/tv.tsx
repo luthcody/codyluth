@@ -50,8 +50,10 @@ function useRunning() {
         reached = true;
         any = next.length > 0;
         if (any) emptySince = Date.now();
+        // A game nobody has had open for a minute gives up its window until someone is back.
+        const shown = next.filter((game) => !game.away);
         // Only a real change redraws the screen.
-        setRunning((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
+        setRunning((now) => (JSON.stringify(now) === JSON.stringify(shown) ? now : shown));
         setStatus('ready');
         setOffline(false);
       } catch (error) {

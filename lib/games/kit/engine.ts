@@ -15,6 +15,7 @@ import {
   createRoom,
   loadRoom,
   loadSeen,
+  markOpen,
   markSeen,
   masterAway,
   seat,
@@ -104,7 +105,9 @@ export async function viewGame(code: string, token: string | null): Promise<Game
   let { room, version } = await loadRoom<Room>(code);
   const rules = rulesOf(room.kind);
   const seen = await loadSeen(room.code);
-  await markSeen(room.code, playersOn(room, token).map((p) => p.id), seen);
+  const here = playersOn(room, token).map((p) => p.id);
+  if (here.length) await markSeen(room.code, here, seen);
+  else if (token && token === room.master) await markOpen(room.code);
 
   if (isDue(room, rules)) {
     let results: Result[] | null = null;
