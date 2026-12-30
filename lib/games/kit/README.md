@@ -53,6 +53,7 @@ Your screens are only shown in phase `playing` and `over` (`room.game` is null o
   are no longer in `ctx.players`.
 - Shared phones: each person is a separate player. `Phone` gets `me` (who holds the phone now,
   the kit draws the switcher) and `mine` (all of them). `send(action, otherId)` acts as another.
+  `hold(otherId)` hands the phone over, as if their name had been tapped in the switcher.
 - Game master = the device that created the game. `isMaster` is passed to `Phone`. If they are
   away 3 minutes anyone can take over. Game master extras: list `masterActions` in your
   registry entry (`{type:'skip', label:'Skip this round'}`) and handle them in `master`. They

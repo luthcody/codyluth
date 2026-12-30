@@ -17,6 +17,8 @@ export type PhoneProps<View = any, Settings = any> = {
   send(action: Record<string, unknown>, as?: string): Promise<boolean>;
   /** True while a move is on its way. */
   busy: boolean;
+  /** Hands the phone to someone else on this device, as if their name had been tapped in the switcher. */
+  hold?(playerId: string): void;
 };
 
 /** What a game's TV screen is given. Nothing secret reaches it: its viewers list is empty. */

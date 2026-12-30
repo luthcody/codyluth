@@ -56,6 +56,17 @@ const entries: GameEntry[] = [
     Art: dynamic(() => import('./bingo/art')),
     masterActions: [{ type: 'next', label: 'Next face now' }],
   },
+  {
+    kind: 'telephone',
+    name: 'Drawing Telephone',
+    blurb: 'Everyone draws at once. Pass it on, guess it, draw it again, then watch how wrong it went.',
+    accent: '#ffb02e',
+    Phone: dynamic(() => import('./telephone/phone')),
+    Tv: dynamic(() => import('./telephone/tv')),
+    Settings: dynamic(() => import('./telephone/settings')),
+    Art: dynamic(() => import('./telephone/art'), { ssr: false }),
+    masterActions: [{ type: 'skip', label: 'Stop waiting and move on' }],
+  },
   // An example to copy. The server only offers it when GAMES_DEMO is set, so it never shows on the real site.
   {
     kind: 'demo',
