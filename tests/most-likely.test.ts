@@ -70,3 +70,49 @@ it('keeps votes secret until the reveal, and moves on by itself', () => {
   assert.throws(() => game.start({ now, players, settings, people: people.slice(0, 2) }));
   console.log('all rules checks passed');
 });
+
+it('deals a different, reshuffled lineup for every question', () => {
+  const people = Array.from({ length: 30 }, (_, i) => ({ id: 'p' + i, name: 'P' + i, focus: { x: 50, y: 30, zoom: 1 } }));
+  const players = ['a', 'b'].map((id) => ({ id, name: id.toUpperCase(), online: true }));
+  const play = (lineup: string[]) => {
+    const settings = { ...game.defaultSettings!, rounds: 12, lineup };
+    const ctx = { now: 0, players, settings, people: [] };
+    const state = game.start({ ...ctx, people });
+    const lineups: string[][] = [];
+    const winners: string[] = [];
+    while (state.phase !== 'awards') {
+      const shown = game.view(state, [], ctx).lineup.map((p) => p.id);
+      lineups.push(shown);
+      winners.push(shown[0]);
+      for (const p of players) game.act(state, p.id, { type: 'vote', personId: shown[0] }, ctx);
+      // Whoever was voted for can still be shown after the lineup has moved on.
+      const seen = game.view(state, [], ctx);
+      assert.ok(winners.every((id) => seen.people.some((p) => p.id === id)));
+      game.master!(state, { type: 'next' }, ctx);
+    }
+    const end = game.view(state, [], ctx);
+    assert.ok(end.awards.every((a) => !a.detail.startsWith('Someone')));
+    assert.ok(winners.every((id) => end.people.some((p) => p.id === id)));
+    return lineups;
+  };
+
+  // A surprise lineup: nine each time, and not the same nine in the same order.
+  const dealt = play([]);
+  assert.equal(dealt.length, 12);
+  assert.ok(dealt.every((ids) => ids.length === 9 && new Set(ids).size === 9));
+  assert.ok(new Set(dealt.map((ids) => [...ids].sort().join())).size > 1);
+  assert.ok(new Set(dealt.flat()).size > 9);
+
+  // The game master's own picks: always all of them, in a new order.
+  const picked = play(['p1', 'p2', 'p3', 'p4', 'p5', 'p6']);
+  assert.ok(picked.every((ids) => [...ids].sort().join() === 'p1,p2,p3,p4,p5,p6'));
+  assert.ok(new Set(picked.map((ids) => ids.join())).size > 1);
+
+  // A game saved before this change keeps working with the lineup it had.
+  const ctx = { now: 0, players, settings: game.defaultSettings!, people: [] };
+  const old = game.start({ ...ctx, people });
+  delete old.pool;
+  const before = old.lineup.map((p) => p.id).sort().join();
+  game.master!(old, { type: 'skip' }, ctx);
+  assert.equal(old.lineup.map((p) => p.id).sort().join(), before);
+});

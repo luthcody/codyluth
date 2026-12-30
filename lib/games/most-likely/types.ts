@@ -38,7 +38,11 @@ export type State = {
   rounds: number;
   seconds: number;
   showVoters: boolean;
-  /** Who can be voted for. Dealt when the game starts. */
+  /** Everyone who can come up in this game. Dealt when the game starts. */
+  pool?: Person[];
+  /** True when the game master chose those people, so every question shows all of them. */
+  picked?: boolean;
+  /** Who can be voted for on the current question. Dealt afresh, in a new order, for each one. */
   lineup: Person[];
   /** Questions still to come, next one first, with spares for skipping at the end. */
   deck: Question[];
@@ -64,7 +68,10 @@ export type View = {
   rounds: number;
   seconds: number;
   showVoters: boolean;
+  /** Who can be voted for on this question. It changes every question. */
   lineup: Person[];
+  /** The lineup plus anyone voted for earlier in the game, for showing past results. */
+  people: Person[];
   question: { text: string; by: string | null } | null;
   deadline: number | null;
   revealedAt: number | null;

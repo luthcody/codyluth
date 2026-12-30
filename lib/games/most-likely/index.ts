@@ -57,10 +57,26 @@ function cleanSettings(raw: unknown, current: Settings = DEFAULT_SETTINGS): Sett
   };
 }
 
-/** Who gets voted on: the game master's picks if enough of them still have photos, or a random handful. */
-function dealLineup(people: Person[], chosen: string[]) {
+/** The most people a game keeps to draw from, so the saved game stays small however big the family is. */
+const MAX_POOL = 40;
+
+/** Everyone who can come up in this game: the game master's picks if enough of them still have photos, or a random crowd. */
+function dealPool(people: Person[], chosen: string[]) {
   const picked = people.filter((p) => chosen.includes(p.id));
-  return picked.length >= MIN_LINEUP ? picked.slice(0, MAX_LINEUP) : shuffle(people).slice(0, DEALT_LINEUP);
+  return picked.length >= MIN_LINEUP ? picked.slice(0, MAX_LINEUP) : shuffle(people).slice(0, MAX_POOL);
+}
+
+/** Games saved before each question had its own lineup only have the one. */
+const poolOf = (state: State) => (state.pool?.length ? state.pool : state.lineup);
+
+/**
+ * Who to vote on for one question: a fresh handful in a fresh order every time, so the
+ * same faces aren't always in the same places. A lineup the game master picked keeps
+ * all its people and only changes their order.
+ */
+function dealLineup(state: State) {
+  const pool = poolOf(state);
+  return shuffle(pool).slice(0, state.picked || !state.pool?.length ? MAX_LINEUP : DEALT_LINEUP);
 }
 
 function start(ctx: GameCtx): State {
@@ -73,7 +89,9 @@ function start(ctx: GameCtx): State {
     rounds: settings.rounds,
     seconds: settings.seconds,
     showVoters: settings.showVoters,
-    lineup: dealLineup(people, settings.lineup),
+    pool: dealPool(people, settings.lineup),
+    picked: people.filter((p) => settings.lineup.includes(p.id)).length >= MIN_LINEUP,
+    lineup: [],
     deck: shuffle(PROMPTS)
       .slice(0, settings.rounds + SPARES)
       .map((text) => ({ text, by: null })),
@@ -94,6 +112,7 @@ function ask(state: State, ctx: GameCtx) {
   if (!question) return finish(state);
   state.phase = 'ask';
   state.question = question;
+  state.lineup = dealLineup(state);
   state.round += 1;
   state.votes = {};
   state.askedAt = ctx.now;
@@ -239,7 +258,8 @@ const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times
 
 /** The prizes handed out at the end. */
 function awardsOf(state: State, ctx: GameCtx): Award[] {
-  const { history, lineup } = state;
+  const { history } = state;
+  const lineup = poolOf(state);
   if (!history.length) return [];
   const awards: Award[] = [];
   const personName = (id: string) => lineup.find((p) => p.id === id)?.name || 'Someone';
@@ -280,6 +300,13 @@ function awardsOf(state: State, ctx: GameCtx): Award[] {
   return awards;
 }
 
+/** Everyone the screens need a face for: this question's lineup and whoever has got a vote so far. */
+function castOf(state: State) {
+  const seen = new Set(state.lineup.map((p) => p.id));
+  const voted = new Set(state.history.flatMap((r) => r.tally.map((t) => t.personId)));
+  return [...state.lineup, ...poolOf(state).filter((p) => voted.has(p.id) && !seen.has(p.id))];
+}
+
 function view(state: State, viewers: string[], ctx: GameCtx): View {
   const asking = state.phase === 'ask';
   const myVotes: Record<string, string> = {};
@@ -295,6 +322,7 @@ function view(state: State, viewers: string[], ctx: GameCtx): View {
     seconds: state.seconds,
     showVoters: state.showVoters,
     lineup: state.lineup,
+    people: castOf(state),
     question: state.question && { text: state.question.text, by: state.question.by },
     deadline: state.deadline,
     revealedAt: state.revealedAt,
