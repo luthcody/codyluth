@@ -262,7 +262,7 @@ function Awards({ view, room, layer }: ScreenProps) {
   const [shown, setShown] = useState(0);
   const awards = view.awards;
   const award = awards[shown % Math.max(1, awards.length)];
-  const person = (id?: string) => view.lineup.find((p) => p.id === id);
+  const person = (id?: string) => (view.people || view.lineup).find((p) => p.id === id);
   const card = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -279,7 +279,7 @@ function Awards({ view, room, layer }: ScreenProps) {
     return () => clearTimeout(timer);
   }, [shown, awards.length, layer]);
 
-  const ranked = view.lineup
+  const ranked = (view.people || view.lineup)
     .map((p) => ({ person: p, crowns: view.crowns[p.id] || 0 }))
     .filter((row) => row.crowns > 0)
     .sort((a, b) => b.crowns - a.crowns)

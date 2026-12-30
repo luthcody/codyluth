@@ -84,7 +84,7 @@ export function useChange<T>(value: T, effect: (before: T) => void) {
   }, [value]);
 }
 
-export const nameOf = (view: View, id: string) => view.lineup.find((p) => p.id === id)?.name || 'Someone';
+export const nameOf = (view: View, id: string) => (view.people || view.lineup).find((p) => p.id === id)?.name || 'Someone';
 
 /** "Nana", "Nana and Pops", "Nana, Pops and Mia". */
 export function listNames(names: string[]) {

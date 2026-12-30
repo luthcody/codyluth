@@ -418,7 +418,7 @@ function Reveal({ view, room, me, mine, now, layer }: ScreenProps) {
 // ---- the end
 
 function Awards({ view, room, mine, layer }: ScreenProps) {
-  const person = (id?: string) => view.lineup.find((p) => p.id === id);
+  const person = (id?: string) => (view.people || view.lineup).find((p) => p.id === id);
   const board = room.players
     .map((player) => ({ player, score: view.scores[player.id] || 0 }))
     .filter((row) => view.showVoters || mine.some((p) => p.id === row.player.id))
