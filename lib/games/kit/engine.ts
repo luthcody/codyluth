@@ -76,11 +76,19 @@ export async function createGame(kind: string) {
   }));
 }
 
+/** When the game next moves on by itself, or null if it's waiting for someone. */
+const dueAt = (room: Room, rules: GameDefinition) =>
+  room.phase === 'playing' && room.clock.pausedAt === null && rules.tick ? (rules.due?.(room.game) ?? null) : null;
+
+const isDue = (room: Room, rules: GameDefinition) => {
+  const due = dueAt(room, rules);
+  return due !== null && due <= gameNow(room);
+};
+
 /** Lets the game move on by itself once its deadline has passed. Returns the results if that finished it. */
 function tick(room: Room, rules: GameDefinition, ctx: Ctx): Result[] | null {
-  if (room.phase !== 'playing' || room.clock.pausedAt !== null || !rules.tick) return null;
-  const due = rules.due?.(room.game);
-  if (due == null || due > ctx.now) return null;
+  const due = dueAt(room, rules);
+  if (due === null || due > ctx.now || !rules.tick) return null;
   rules.tick(room.game, ctx);
   return finishIfOver(room, rules, ctx);
 }
@@ -98,13 +106,15 @@ export async function viewGame(code: string, token: string | null): Promise<Game
   const seen = await loadSeen(room.code);
   await markSeen(room.code, playersOn(room, token).map((p) => p.id), seen);
 
-  const due = room.phase === 'playing' && room.clock.pausedAt === null && rules.tick ? rules.due?.(room.game) : null;
-  if (due != null && due <= gameNow(room)) {
+  if (isDue(room, rules)) {
     let results: Result[] | null = null;
     ({ room, version } = await changeRoom<Room>(
       room.code,
       null,
       (latest) => {
+        results = null; // this runs again if someone else's change got in first
+        // Every screen asks at about the same moment. Only the first moves the game on.
+        if (!isDue(latest, rules)) return false;
         results = tick(latest, rules, context(latest, seen));
       },
       columns,
@@ -117,6 +127,13 @@ export async function viewGame(code: string, token: string | null): Promise<Game
 /** Who the game is waiting for, or wants watching. Nobody while it's paused or not being played. */
 const neededIn = (room: Room, rules: GameDefinition, ctx: Ctx) =>
   room.phase === 'playing' && room.clock.pausedAt === null ? (rules.needs?.(room.game, ctx) ?? []) : [];
+
+/** When there'll be something new to see even if nobody does anything. */
+function nextChange(room: Room, rules: GameDefinition, now: number) {
+  if (room.phase !== 'playing' || room.clock.pausedAt !== null) return null;
+  const times = [dueAt(room, rules), rules.needsUntil?.(room.game) ?? null].filter((at): at is number => at !== null && at > now);
+  return times.length ? Math.min(...times) : null;
+}
 
 /** Who is in the game and who it needs, for the mini games. */
 export async function attention(code: string) {
@@ -135,6 +152,7 @@ async function view(room: Room, version: number, token: string | null, seen: See
     phase: room.phase,
     paused: room.clock.pausedAt !== null,
     now: ctx.now,
+    next: nextChange(room, rules, ctx.now),
     players: ctx.players,
     mine,
     masterName: room.players.find((p) => p.token === room.master)?.name ?? null,

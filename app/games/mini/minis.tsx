@@ -66,9 +66,9 @@ export function Minis({ code, name, accent, phase, players, mine, summary, token
     [code],
   );
 
-  // A turn that starts, a challenge or an answer to one shows up here at once.
+  // A challenge, or an answer to one, shows up here at once. The family game's own news is heard where it's kept up to date.
   useLive(code, (news) => {
-    if (news.topic !== 'mini' || news.players.some((id) => mine.includes(id))) refresh();
+    if (news.topic === 'mini' && news.players.some((id) => mine.includes(id))) refresh();
   });
 
   const ask = async (body: Record<string, unknown>) => {

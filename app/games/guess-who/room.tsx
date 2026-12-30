@@ -11,18 +11,13 @@ import Face from './face';
 import { Dots, LogText, TEAMS, TEAM_NAMES, captainName } from './parts';
 import { Moment, Show, celebrate, useMoments } from './show';
 
-// Cloudflare's free plan has a daily request limit, so check less often when nothing is
-// happening, and not at all while the page is hidden.
 import { ConfirmButton, MasterPanel, Paused } from '../kit/master';
 import { JoinQr } from '../kit/qr';
 import { PlayerFace } from '../kit/faces';
 import { Who, WhoFace, joinBody, useWho, whoKey, whoName } from '../kit/who';
 import kit from '../kit/kit.module.scss';
+import { KeepUp, keepUp } from '../kit/keep-up';
 import { Minis } from '../mini/minis';
-
-const POLL_MS = 1500;
-const IDLE_POLL_MS = 5000;
-const IDLE_AFTER_MS = 3 * 60 * 1000;
 
 type Act = (action: Record<string, unknown>) => Promise<boolean>;
 
@@ -33,8 +28,8 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
   const [problem, setProblem] = useState('');
   const [offline, setOffline] = useState(false);
   const [busy, setBusy] = useState(false);
-  const checkNow = useRef<() => void>(() => undefined);
-  const refresh = useCallback(() => checkNow.current(), []);
+  const keeper = useRef<KeepUp | null>(null);
+  const refresh = useCallback(() => keeper.current?.now(), []);
   const token = useRef<string | null>(null);
   const signedOut = useRef(onSignedOut);
   useEffect(() => {
@@ -44,63 +39,40 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
   // Updates can arrive out of order, so never step back to an older one.
   const receive = useCallback((next: RoomView) => {
     setRoom((current) => (current && next.version < current.version ? current : next));
+    keeper.current?.saw(next);
   }, []);
 
   useEffect(() => {
     token.current = localStorage.getItem(tokenKey(code));
     let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    let lastVersion = 0;
-    let lastChange = Date.now();
-
-    let asking = false;
-    let askAgain = false;
-    checkNow.current = () => {
-      lastChange = Date.now();
-      if (asking) askAgain = true;
-      else poll();
-    };
-
-    const poll = async () => {
-      clearTimeout(timer);
-      asking = true;
-      askAgain = false;
+    const made = keepUp(code, async () => {
       const sentToken = token.current;
       try {
         const result = await api(`/guess-who/${encodeURIComponent(code)}`, {
           headers: sentToken ? { 'x-player': sentToken } : {},
           signal: AbortSignal.timeout(8000),
         });
-        if (stopped) return;
+        if (stopped) return 'stop';
         // Ignore a reply that was requested before this device joined or left.
         if (sentToken === token.current) receive(result.room);
         setOffline(false);
-        if (result.room.version !== lastVersion) {
-          lastVersion = result.room.version;
-          lastChange = Date.now();
-        }
+        return true;
       } catch (error) {
-        if (stopped) return;
+        if (stopped) return 'stop';
         const status = (error as ApiError).status;
-        if (status === 401) return signedOut.current();
-        if (status === 404) return setProblem((error as ApiError).message);
-        setOffline(true);
+        if (status === 401) signedOut.current();
+        else if (status === 404) setProblem((error as ApiError).message);
+        else {
+          setOffline(true);
+          return false;
+        }
+        return 'stop';
       }
-      asking = false;
-      clearTimeout(timer);
-      if (askAgain) return poll();
-      if (!document.hidden) timer = setTimeout(poll, Date.now() - lastChange > IDLE_AFTER_MS ? IDLE_POLL_MS : POLL_MS);
-    };
-
-    const onVisible = () => {
-      if (!document.hidden) poll();
-    };
-    poll();
-    document.addEventListener('visibilitychange', onVisible);
+    });
+    keeper.current = made;
     return () => {
       stopped = true;
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVisible);
+      made.stop();
     };
   }, [code, receive]);
 
