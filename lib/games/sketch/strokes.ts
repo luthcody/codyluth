@@ -3,6 +3,7 @@
 // the rows they haven't seen.
 
 import { db } from '../cloudflare';
+import { isInk, isSize } from '../ink';
 import { tell } from '../live';
 
 const MAX_BATCHES = 2500; // about twelve minutes of non-stop drawing
@@ -22,7 +23,7 @@ export function cleanOps(raw: unknown): string | null {
     if (op[0] === 'c' && op.length === 1) continue;
     if (op[0] === 'u' && op.length === 2 && whole(op[1], 0, 99999)) continue;
     if (op[0] !== 's' || op.length < 6 || op.length % 2) return null;
-    if (!whole(op[1], 0, 99999) || !whole(op[2], 0, 5) || !whole(op[3], 0, 2)) return null;
+    if (!whole(op[1], 0, 99999) || !isInk(op[2]) || !isSize(op[3])) return null;
     numbers += op.length;
     if (numbers > MAX_NUMBERS) return null;
     for (let i = 4; i < op.length; i++) if (!whole(op[i], 0, 1000)) return null;

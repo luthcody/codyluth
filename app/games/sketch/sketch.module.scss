@@ -257,12 +257,6 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   color: $strong;
 }
 
-.danger {
-  border-color: $hot;
-  color: $hot;
-  animation: wobble 0.4s $spring;
-}
-
 .quiet {
   border-color: transparent;
   background: none;
@@ -416,88 +410,6 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.tools {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.inks {
-  display: flex;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.inkButton {
-  flex: 1;
-  max-width: 56px;
-  height: 48px;
-  padding: 0;
-  border: 2px solid $line;
-  border-radius: 16px;
-  background: $panel;
-  cursor: pointer;
-  position: relative;
-  transition: transform 0.3s $spring, border-color 0.15s;
-
-  &::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 24px;
-    height: 24px;
-    margin: -12px;
-    border-radius: 50%;
-    background: var(--swatch);
-    box-shadow: 0 0 0 1px $line;
-    transition: transform 0.3s $spring;
-  }
-
-  &.chosen {
-    border-color: var(--swatch);
-    transform: translateY(-4px);
-
-    &::after {
-      transform: scale(1.25);
-    }
-  }
-}
-
-.toolRow {
-  display: flex;
-  gap: 8px;
-  align-items: stretch;
-}
-
-.sizes {
-  display: flex;
-  flex: 1;
-  gap: 6px;
-}
-
-.sizeButton {
-  flex: 1;
-  min-height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 2px solid $line;
-  border-radius: 14px;
-  background: $panel;
-  cursor: pointer;
-
-  i {
-    border-radius: 50%;
-    box-shadow: 0 0 0 1px $line;
-  }
-
-  &.chosen {
-    border-color: $strong;
-  }
 }
 
 // The timer

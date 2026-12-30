@@ -51,6 +51,15 @@ function Work({ task, view, room, send }: Props & { task: MyTask }) {
     if (expired) latest.current(true);
   }, [expired]);
 
+  // The pad and its tools need most of a phone's screen, so the page's header makes way.
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (task.kind !== 'draw') return;
+    // Once the screen has settled into place, or it would stop short or go too far.
+    const timer = setTimeout(() => top.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 500);
+    return () => clearTimeout(timer);
+  }, [task.kind]);
+
   const form = (label: string, placeholder: string, button: string) => (
     <form
       className={styles.answer}
@@ -67,7 +76,7 @@ function Work({ task, view, room, send }: Props & { task: MyTask }) {
   );
 
   return (
-    <div className={styles.stack}>
+    <div className={styles.stack} ref={top}>
       <Timer room={room} deadline={task.deadline} seconds={view.seconds} />
       {task.kind === 'write' && (
         <>

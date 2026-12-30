@@ -227,6 +227,7 @@ test('small differences do not stop a phrase from surviving', () => {
 
 test('drawings from the browser are checked', () => {
   assert.equal(cleanDrawing([['s', 1, 0, 1, 10, 10, 20, 20]]), '[["s",1,0,1,10,10,20,20]]');
+  assert.ok(cleanDrawing([['s', 1, 0x1ff8800, 3, 10, 10]]));
   for (const bad of [null, [], [['c']], [['u', 1]], [['s', 1, 9, 1, 10, 10]], [['s', 1, 0, 1, 10, 2000]], [['s', 1, 0, 1, 10]], 'x']) {
     assert.equal(cleanDrawing(bad), null);
   }

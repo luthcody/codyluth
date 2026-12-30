@@ -1,0 +1,234 @@
+@import '../../../static/variables.scss';
+
+// Everything under a drawing pad: colours, pen sizes, undo, clear and zoom. Used by every
+// page with a pad; the inks (--ink0 to --ink5) come from the page around it.
+
+$spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+$rainbow: conic-gradient(#ff3b2f, #ffb02e, #ffe93d, #4fd84a, #2bc4d8, #3b6bff, #b04bff, #ff3d8b, #ff3b2f);
+
+.tools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  touch-action: manipulation; // quick taps never zoom the page
+
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.colors {
+  position: relative;
+}
+
+.inks {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ink {
+  flex: 1;
+  max-width: 56px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid $line;
+  border-radius: 16px;
+  background: $panel;
+  cursor: pointer;
+  position: relative;
+  transition: transform 0.3s $spring, border-color 0.15s;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 22px;
+    height: 22px;
+    margin: -11px;
+    border-radius: 50%;
+    background: var(--swatch);
+    box-shadow: 0 0 0 1px $line;
+    transition: transform 0.3s $spring;
+  }
+
+  &.chosen {
+    border-color: var(--swatch);
+    transform: translateY(-4px);
+
+    &::after {
+      transform: scale(1.25);
+    }
+  }
+}
+
+// A rainbow ring around the colour picked last.
+.more {
+  &::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 32px;
+    height: 32px;
+    margin: -16px;
+    border-radius: 50%;
+    background: $rainbow;
+  }
+
+  &::after,
+  &.chosen::after {
+    width: 18px;
+    height: 18px;
+    margin: -9px;
+    box-shadow: 0 0 0 2px $panel;
+    transform: none;
+  }
+
+  &.chosen {
+    border-color: $strong;
+  }
+}
+
+// Opens upwards over the pad, so nothing below jumps.
+.palette {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  padding: 10px;
+  border: 2px solid $line;
+  border-radius: 20px;
+  background: $panel;
+  box-shadow: 0 18px 40px -10px var(--shadow);
+  animation: up 0.25s $spring;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(11, 1fr);
+  gap: 3px;
+
+  button {
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.35);
+    cursor: pointer;
+
+    &[aria-pressed='true'] {
+      outline: 3px solid $strong;
+      outline-offset: 1px;
+      position: relative;
+    }
+  }
+}
+
+.any {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 8px 0 0;
+  color: $strong;
+  font-weight: 700;
+  cursor: pointer;
+
+  input {
+    width: 64px;
+    height: 36px;
+    padding: 2px;
+    border: 2px solid $line;
+    border-radius: 12px;
+    background: none;
+    cursor: pointer;
+  }
+}
+
+.row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.sizes {
+  display: flex;
+  flex: 1;
+  gap: 5px;
+
+  button {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 2px solid $line;
+    border-radius: 14px;
+    background: $panel;
+    cursor: pointer;
+  }
+
+  i {
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px $line;
+  }
+
+  .chosen {
+    border-color: $strong;
+  }
+}
+
+.tool {
+  min-width: 48px;
+  min-height: 44px;
+  padding: 6px 13px;
+  border: 2px solid $line;
+  border-radius: 14px;
+  background: $panel;
+  color: $strong;
+  font: inherit;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.3s $spring, opacity 0.15s;
+
+  &:active:not(:disabled) {
+    transform: scale(0.95);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.danger {
+  border-color: $hot;
+  color: $hot;
+}
+
+.hint {
+  flex: 1;
+  align-self: center;
+  color: $muted;
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+@keyframes up {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .palette {
+    animation: none;
+  }
+}

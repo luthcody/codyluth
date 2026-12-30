@@ -2,7 +2,7 @@
 // their lines, and a plain way to paint one that isn't being drawn any more.
 
 import type { Drawing } from '../../../lib/games/drawings';
-import { INKS, SIZES, UNITS } from '../sketch/ink';
+import { SIZES, UNITS, inkColors } from '../sketch/ink';
 
 export type { Drawing };
 
@@ -33,12 +33,6 @@ export const keepStrokes = (id: string, strokes: Stroke[]) => kept.set(id, Promi
 /** How many points a drawing has. */
 export const pointsIn = (strokes: Stroke[]) => strokes.reduce((sum, stroke) => sum + (stroke.length - 2) / 2, 0);
 
-/** The six ink colours as this element sees them, which depends on dark or light. */
-export function inkColors(element: Element) {
-  const style = getComputedStyle(element);
-  return Array.from({ length: INKS }, (_, i) => style.getPropertyValue(`--ink${i}`).trim() || '#fff');
-}
-
 /**
  * Paints a whole drawing onto a canvas in one go, in the same beaded look the pad has.
  * The canvas is sized to its box, or to `width` when the box can't be trusted (mid-animation). Costs nothing afterwards: no animation is left running.
@@ -49,12 +43,12 @@ export function paint(canvas: HTMLCanvasElement, strokes: Stroke[], sharp = 2, w
   canvas.width = canvas.height = Math.max(2, Math.round(side * ratio));
   const g = canvas.getContext('2d');
   if (!g) return;
-  const colors = inkColors(canvas);
+  const colorOf = inkColors(canvas);
   const k = canvas.width / UNITS;
   g.lineCap = g.lineJoin = 'round';
   for (const stroke of strokes) {
     const size = SIZES[stroke[1]] || SIZES[1];
-    g.strokeStyle = g.fillStyle = colors[stroke[0]] || colors[0];
+    g.strokeStyle = g.fillStyle = colorOf(stroke[0]);
     // A soft line underneath...
     g.globalAlpha = 0.5;
     if (stroke.length === 4) {

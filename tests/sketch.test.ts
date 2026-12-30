@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import sketch from '../lib/games/sketch';
+import { inkFrom } from '../lib/games/ink';
 import { cleanOps } from '../lib/games/sketch/strokes';
 import { PICK_MS, REVEAL_MS, STEAL_MS, Settings, State } from '../lib/games/sketch/types';
 import { WORDS, judge } from '../lib/games/sketch/words';
@@ -276,6 +277,9 @@ test('strokes from the browser are checked before they are stored', () => {
   assert.ok(cleanOps([['u', 3], ['c']]));
   assert.equal(cleanOps([['s', 1, 0, 1, 10]]), null);
   assert.equal(cleanOps([['s', 1, 9, 1, 10, 20]]), null);
+  assert.equal(cleanOps([['s', 1, 0, 4, 10, 20]]), null);
+  assert.ok(cleanOps([['s', 1, inkFrom('#ff8800'), 3, 10, 20]]));
+  assert.equal(cleanOps([['s', 1, 0x2000000, 1, 10, 20]]), null);
   assert.equal(cleanOps([['s', 1, 0, 1, 10, 2000]]), null);
   assert.equal(cleanOps([['s', 1, 0, 1, 10.5, 20]]), null);
   assert.equal(cleanOps([['x']]), null);
