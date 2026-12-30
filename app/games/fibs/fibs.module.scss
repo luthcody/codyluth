@@ -2044,3 +2044,29 @@ $out: cubic-bezier(0.2, 0.9, 0.3, 1);
     font-size: u(10);
   }
 }
+
+/* The moment between the last fib and the vote: three dots that take turns. */
+.sorting i {
+  font-style: normal;
+  animation: sortingDot 1.2s ease-in-out infinite;
+
+  &:nth-of-type(2) {
+    animation-delay: 0.2s;
+  }
+
+  &:nth-of-type(3) {
+    animation-delay: 0.4s;
+  }
+}
+
+@keyframes sortingDot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.2;
+  }
+
+  30% {
+    opacity: 1;
+  }
+}

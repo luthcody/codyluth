@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FibsView, MAX_ANSWER } from '../../../lib/games/fibs/game';
-import { PhoneProps, tellDots } from '../kit';
+import { PhoneProps, api, deviceToken, tellDots } from '../kit';
 import styles from './fibs.module.scss';
 import { Avatar, Booths, Fuse, Letters, cx, listNames, usePhotos } from './parts';
 import Polygraph from './polygraph';
@@ -43,13 +43,22 @@ export default function Phone({ view, room, me, mine, send, busy }: PhoneProps<F
   const measure = useUnit();
 
   // The site's floating dots blush while people are fibbing.
-  const mood = view.phase === 'fib' || view.phase === 'vote' ? '--hot' : null;
+  const mood = view.phase === 'fib' || view.phase === 'sort' || view.phase === 'vote' ? '--hot' : null;
   useEffect(() => {
     tellDots({ type: 'tint', color: mood });
     return () => {
       tellDots({ type: 'tint', color: null });
     };
   }, [mood]);
+
+  // Once everyone has fibbed, the answers that mean the same are put together before the vote.
+  // Every phone asks for that, the game listens to the first, and it moves on by itself if none gets through.
+  const sorting = view.phase === 'sort';
+  useEffect(() => {
+    if (!sorting) return;
+    const token = deviceToken(room.code);
+    if (token) api(`/fibs/${room.code}/sort`, { method: 'POST', headers: { 'x-player': token } }).catch(() => undefined);
+  }, [sorting, view.round, room.code]);
 
   // Each part of the game starts at the top of the page, and with a fresh choice to make.
   useEffect(() => {
@@ -97,6 +106,18 @@ export default function Phone({ view, room, me, mine, send, busy }: PhoneProps<F
     ) : (
       <Confess key={holder.id} my={my} send={act} busy={busy} name={sharing ? holder.name : null} />
     );
+  } else if (view.phase === 'sort') {
+    body = (
+      <section className={cx(styles.card, styles.done)}>
+        <p className={cx(styles.kicker, styles.sorting)}>
+          Shuffling the answers<i>.</i>
+          <i>.</i>
+          <i>.</i>
+        </p>
+        <p className={styles.phoneQuestion}>{view.question}</p>
+        <p className={styles.hint}>{my.subject ? 'Yours is in the pile. Get your poker face ready.' : 'All the fibs are in. The vote is next.'}</p>
+      </section>
+    );
   } else if (my.subject) {
     body = <AboutYou my={my} question={view.question} voting={view.phase === 'vote'} />;
   } else if (view.phase === 'fib') {
@@ -121,12 +142,12 @@ export default function Phone({ view, room, me, mine, send, busy }: PhoneProps<F
         <span className={styles.round}>
           {view.phase === 'confess' ? 'Before we start' : `Round ${view.round} of ${Math.max(view.rounds, view.round)}`}
         </span>
-        <Fuse room={room} from={view.startedAt} until={view.deadline} />
+        {view.phase !== 'sort' && <Fuse room={room} from={view.startedAt} until={view.deadline} />}
       </header>
 
       {body}
 
-      {(meDone || my.subject) && !next && view.phase !== 'confess' && (
+      {(meDone || my.subject) && !next && view.phase !== 'confess' && view.phase !== 'sort' && (
         <div className={styles.waiting}>
           <Booths
             players={view.players}

@@ -161,6 +161,9 @@ describe('who each game needs', () => {
     fibs.act(state, others[0], { type: 'fib', text: 'something else' }, c);
     expect(fibs.needs!(state, c)).toEqual([others[1]]);
     fibs.act(state, others[1], { type: 'fib', text: 'another thing' }, c);
+    // The answers are sorted for a moment before the vote, and nobody should wander off in it.
+    expect(fibs.needs!(state, c)).toEqual(others);
+    fibs.act(state, others[0], { type: 'sorted', key: state.sort!.key, groups: [] }, c);
     for (const id of others) fibs.act(state, id, { type: 'vote', optionId: state.options.find((o) => o.truth)!.id }, c);
     expect(fibs.needs!(state, c)).toHaveLength(3);
     expect(fibs.needs!(state, { ...c, now: state.deadline! - 1000 })).toEqual([]);
