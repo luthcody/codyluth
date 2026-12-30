@@ -3,7 +3,7 @@
 import React from 'react';
 import styles from './sketch.module.scss';
 import { KitPlayer, PlayerFace } from '../kit';
-import { Guess, Round, TEAMS, TEAM_NAMES, Team, View } from '../../../lib/games/sketch/types';
+import { Round, TEAMS, TEAM_NAMES, Team, View } from '../../../lib/games/sketch/types';
 
 export type Names = (id: string | null) => string;
 
@@ -53,25 +53,6 @@ export function Fuse({ seconds, of }: { seconds: number; of: number }) {
       </span>
       <b key={seconds <= 10 ? seconds : 'steady'}>{seconds}</b>
     </div>
-  );
-}
-
-/** The latest guesses, newest at the bottom. */
-export function Feed({ guesses, names, teams, most, empty, players = [] }: { guesses: Guess[]; names: Names; teams: View['teams']; most: number; empty?: string; players?: KitPlayer[] }) {
-  const first = Math.max(0, guesses.length - most);
-  return (
-    <ol className={styles.feed} aria-live="polite">
-      {!guesses.length && empty && <li className={styles.feedEmpty}>{empty}</li>}
-      {guesses.slice(first).map((guess, i) => (
-        <li key={first + i} className={`${styles.guess} ${styles[guess.verdict]} ${teamClass(teams[guess.by])}`}>
-          <Mug player={players.find((player) => player.id === guess.by)} />
-          <small>{names(guess.by)}</small>
-          <span>{guess.text}</span>
-          {guess.verdict === 'close' && <em>so close</em>}
-          {guess.verdict === 'right' && <em>yes!</em>}
-        </li>
-      ))}
-    </ol>
   );
 }
 

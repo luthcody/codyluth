@@ -593,31 +593,7 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   animation: flipIn 0.5s $spring both;
 }
 
-// Guessing
-
-.guessBox {
-  display: flex;
-  gap: 8px;
-
-  input {
-    flex: 1;
-    min-width: 0;
-    min-height: 52px;
-    padding: 8px 14px;
-    border: 2px solid var(--team);
-    border-radius: 14px;
-    background: $panel;
-    color: $strong;
-    font: inherit;
-    font-size: 18px; // 16px or more stops iPhones zooming in
-    font-weight: 700;
-  }
-
-  input::placeholder {
-    color: $muted;
-    font-weight: 500;
-  }
-}
+// Who got it
 
 .mug {
   font-size: 0.72em;
@@ -625,57 +601,9 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   box-shadow: 0 0 0 0.12em var(--team);
 }
 
-.guess .mug {
-  align-self: center;
-  margin-right: 0;
-}
-
 .tvHeadline .mug {
   font-size: 1em;
   margin-right: 0.4em;
-}
-
-.guessing {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.who {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-
-  span {
-    font-weight: 700;
-    color: $muted;
-    margin-right: 2px;
-  }
-
-  button {
-    min-height: 44px;
-    padding: 6px 14px;
-    border: 2px solid $line;
-    border-radius: 999px;
-    background: $panel;
-    color: $strong;
-    font: inherit;
-    font-weight: 700;
-    cursor: pointer;
-    animation: pop 0.4s $spring both;
-  }
-
-  .chosen {
-    border-color: var(--team);
-    background: var(--team);
-    color: $on-accent;
-  }
-
-  .cancel {
-    border-style: dashed;
-    color: $muted;
-  }
 }
 
 .warning {
@@ -700,79 +628,6 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
 
   button {
     flex: 1;
-  }
-}
-
-.feed {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.feedEmpty {
-  color: $muted;
-  font-size: 0.92em;
-  text-align: center;
-}
-
-.guess {
-  align-self: flex-start;
-  max-width: 100%;
-  display: flex;
-  align-items: baseline;
-  gap: 0.5em;
-  padding: 0.3em 0.75em;
-  border-radius: 1em 1em 1em 0.25em;
-  background: $panel;
-  border: 2px solid transparent;
-  animation: bubble 0.4s $spring both;
-
-  small {
-    font-weight: 800;
-    font-size: 0.78em;
-    color: var(--team);
-    white-space: nowrap;
-  }
-
-  span {
-    color: $strong;
-    font-weight: 700;
-    overflow-wrap: anywhere;
-  }
-
-  em {
-    font-style: normal;
-    font-weight: 800;
-    font-size: 0.78em;
-    white-space: nowrap;
-  }
-}
-
-.wrong span {
-  text-decoration: line-through;
-  text-decoration-color: $muted;
-  color: $text;
-}
-
-.close {
-  border-color: var(--ink4);
-
-  em {
-    color: var(--ink4);
-  }
-}
-
-.right {
-  background: var(--team);
-  animation: bubble 0.4s $spring both, cheer 0.7s 0.3s $spring;
-
-  small,
-  span,
-  em {
-    color: $on-accent;
   }
 }
 
@@ -973,16 +828,6 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
     font-size: calc(var(--u) * 2.2);
   }
 
-  .feed {
-    flex: 1;
-    min-height: 0;
-    justify-content: flex-end;
-    gap: calc(var(--u) * 0.7);
-    overflow: hidden;
-    font-size: calc(var(--u) * 2.1);
-  }
-
-  .guess,
   .score {
     border-width: calc(var(--u) * 0.2);
   }
@@ -1136,13 +981,6 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
     font-size: calc(var(--u) * 3.2);
   }
 
-  .feed {
-    font-size: calc(var(--u) * 2.8);
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-content: flex-end;
-    justify-content: flex-start;
-  }
 
   .fuse,
   .scores {
@@ -1174,22 +1012,6 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   from {
     opacity: 0;
     transform: translateY(40px) rotate(-4deg) scale(0.9);
-  }
-}
-
-@keyframes bubble {
-  from {
-    opacity: 0;
-    transform: translateY(0.8em) scale(0.6);
-  }
-}
-
-@keyframes cheer {
-  30% {
-    transform: scale(1.18) rotate(-3deg);
-  }
-  60% {
-    transform: scale(1.1) rotate(3deg);
   }
 }
 
@@ -1351,4 +1173,105 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   b {
     margin-left: 0.3em;
   }
+}
+
+// ---- shouted guesses: the artist taps whoever said it first
+
+.gotIt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 18px;
+  background: $panel;
+  border: 2px solid var(--team);
+
+  > span {
+    font: 900 18px $display-font;
+    color: $strong;
+  }
+
+  > button {
+    width: 100%;
+  }
+}
+
+.callers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+
+  button {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 56px;
+    padding: 6px 12px;
+    border: 2px solid $line;
+    border-radius: 16px;
+    background: transparent;
+    color: $strong;
+    font: inherit;
+    font-size: 18px;
+    font-weight: 800;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    animation: pop 0.4s $spring both;
+    touch-action: manipulation;
+  }
+
+  button:active {
+    border-color: var(--team);
+    background: var(--team);
+    color: $on-accent;
+  }
+
+  .mug {
+    flex: none;
+    font-size: 1.1em;
+  }
+}
+
+.shout {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  text-align: center;
+  color: $muted;
+}
+
+.shoutNow {
+  border: 2px dashed var(--team);
+  font: 900 20px / 1.25 $display-font;
+  color: $strong;
+  animation: shoutPulse 1.6s ease-in-out infinite;
+}
+
+.tvShout {
+  margin: 0;
+  padding: calc(var(--u) * 0.8) calc(var(--u) * 1.2);
+  border: calc(var(--u) * 0.25) dashed var(--team);
+  border-radius: calc(var(--u) * 1.4);
+  font: 900 1.25em / 1.2 $display-font;
+  color: $strong;
+  animation: shoutPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes shoutPulse {
+  50% {
+    transform: scale(1.03);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shoutNow,
+  .tvShout,
+  .callers button {
+    animation: none;
+  }
+}
+
+.tv .scores {
+  margin-top: auto;
 }
