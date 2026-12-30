@@ -5,10 +5,10 @@ import styles from './sketch.module.scss';
 import { PhoneProps } from '../kit/types';
 import { KitPlayer } from '../../../lib/games/kit/types';
 import { calm, tellDots, useClock } from '../kit';
-import { MAX_GUESS_LENGTH, Settings, TEAMS, TEAM_NAMES, Team, View, otherTeam } from '../../../lib/games/sketch/types';
+import { Settings, TEAMS, TEAM_NAMES, Team, View, otherTeam } from '../../../lib/games/sketch/types';
 import { Board } from './board';
 import { Pad } from './pad';
-import { Blanks, Feed, Fuse, Lineups, Mug, Names, Scores, Stars, namesFrom, outcomeLine, teamClass, winnerLine } from './parts';
+import { Blanks, Fuse, Lineups, Mug, Names, Scores, Stars, namesFrom, outcomeLine, teamClass, winnerLine } from './parts';
 
 type Props = PhoneProps<View, Settings>;
 
@@ -28,54 +28,6 @@ export function useSpelling(view: View) {
 }
 
 const inkOf = (team: Team | null | undefined) => (team === 'blue' ? 3 : team === 'red' ? 2 : 1);
-
-/** Where people type what they think the drawing is. On a shared phone, `who` lists everyone who may guess. */
-function GuessBox({ send, busy, label, placeholder, who, me }: { send: Props['send']; busy: boolean; label: string; placeholder: string; who: KitPlayer[]; me: KitPlayer }) {
-  const [text, setText] = useState('');
-  const [picked, setPicked] = useState(me.id);
-  const input = useRef<HTMLInputElement>(null);
-  const as = who.find((player) => player.id === picked) || who.find((player) => player.id === me.id) || who[0];
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const guess = text.trim();
-    if (!guess) return;
-    setText('');
-    input.current?.focus();
-    if (!(await send({ type: 'guess', text: guess }, as.id))) setText((now) => now || guess);
-  };
-  return (
-    <div className={styles.guessing}>
-      {who.length > 1 && (
-        <div className={styles.who} role="radiogroup" aria-label="Who is guessing">
-          <span>Guessing:</span>
-          {who.map((player) => (
-            <button key={player.id} type="button" role="radio" aria-checked={player.id === as.id} className={player.id === as.id ? styles.chosen : undefined} onClick={() => setPicked(player.id)}>
-              {player.name}
-            </button>
-          ))}
-        </div>
-      )}
-      <form className={styles.guessBox} onSubmit={submit}>
-        <input
-          ref={input}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          maxLength={MAX_GUESS_LENGTH}
-          placeholder={placeholder}
-          aria-label={who.length > 1 ? `${as.name}'s guess` : label}
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          enterKeyHint="send"
-        />
-        <button type="submit" className={styles.primary} disabled={!text.trim() || busy}>
-          Guess
-        </button>
-      </form>
-    </div>
-  );
-}
 
 /** People who share a phone see each other's screens, so they have to be on one team. */
 function SameTeam({ view, mine, send, busy }: Props) {
@@ -98,28 +50,44 @@ function SameTeam({ view, mine, send, busy }: Props) {
   );
 }
 
-/** For a teammate with no phone of their own, who called out the answer instead of typing it. */
-function Heard({ view, room, send, busy }: Props) {
-  const [open, setOpen] = useState(false);
-  const team = room.players.filter((player) => (view.mode === 'solo' || view.teams[player.id] === view.turn) && player.id !== view.drawer);
-  if (!open) {
+/**
+ * Nobody types a guess: people shout, and the artist taps whoever said it first.
+ * A second tap confirms, so a stray finger while drawing can't end the turn.
+ */
+function GotIt({ view, room, send, busy }: Props) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const steal = view.phase === 'steal';
+  const side = steal ? otherTeam(view.turn) : view.turn;
+  const callers = room.players.filter((player) => player.id !== view.drawer && (view.mode === 'solo' || view.teams[player.id] === side));
+  const chosen = callers.find((player) => player.id === picked);
+  if (chosen) {
     return (
-      <button type="button" className={styles.secondary} onClick={() => setOpen(true)}>
-        Someone said it out loud
-      </button>
+      <div className={`${styles.gotIt} ${view.mode === 'solo' ? '' : teamClass(side)}`} role="group" aria-label="Confirm who got it">
+        <button type="button" className={styles.primary} disabled={busy} onClick={() => send({ type: 'heard', by: chosen.id }, view.drawer || undefined)}>
+          Yes, {chosen.name} got it
+        </button>
+        <button type="button" className={styles.secondary} onClick={() => setPicked(null)}>
+          Not yet
+        </button>
+      </div>
     );
   }
   return (
-    <div className={styles.who} role="group" aria-label="Who said it">
-      <span>Who got it?</span>
-      {team.map((player) => (
-        <button key={player.id} type="button" disabled={busy} onClick={() => send({ type: 'heard', by: player.id })}>
-          {player.name}
+    <div className={`${styles.gotIt} ${view.mode === 'solo' ? '' : teamClass(side)}`} role="group" aria-label="Who got it">
+      <span>{steal ? 'Who stole it?' : 'Who shouted it first?'}</span>
+      <div className={styles.callers}>
+        {callers.map((player) => (
+          <button key={player.id} type="button" onClick={() => setPicked(player.id)}>
+            <Mug player={player} />
+            {player.name}
+          </button>
+        ))}
+      </div>
+      {steal && (
+        <button type="button" className={styles.secondary} disabled={busy} onClick={() => send({ type: 'nobody' }, view.drawer || undefined)}>
+          Nobody got it
         </button>
-      ))}
-      <button type="button" className={styles.cancel} onClick={() => setOpen(false)}>
-        Nobody yet
-      </button>
+      )}
     </div>
   );
 }
@@ -129,7 +97,7 @@ function Teams({ view, room, me, send, busy }: Props) {
   return (
     <div className={styles.stack}>
       <h2 className={styles.heading}>Two teams. One pencil.</h2>
-      <p className={styles.lead}>One of you draws a secret word. Your team shouts it out by typing. Too slow, and the other team can steal it.</p>
+      <p className={styles.lead}>One of you draws a secret word. Your team shouts out guesses, and the artist taps whoever says it first. Too slow, and the other team can steal it.</p>
       <Lineups players={room.players} teams={view.teams} me={me.id} />
       <div className={styles.actions}>
         <button type="button" className={`${styles.secondary} ${teamClass(otherTeam(my))}`} disabled={busy} onClick={() => send({ type: 'team', team: otherTeam(my) })}>
@@ -239,8 +207,7 @@ export default function Phone(props: Props) {
         </div>
         <Fuse seconds={seconds} of={view.drawFor / 1000} />
         <Pad key={view.sheet} code={room.code} pen={view.pen} sheet={view.sheet} onLost={() => undefined} />
-        <Feed players={room.players} guesses={view.guesses} names={names} teams={view.teams} most={3} empty={solo ? 'Guesses show up here.' : 'Guesses from your team show up here.'} />
-        <Heard {...props} />
+        <GotIt {...props} />
         <button type="button" className={styles.quiet} disabled={busy} onClick={() => send({ type: 'giveUp' })}>
           {solo ? 'I’m stuck. Skip this one.' : 'I’m stuck. Let the other team try.'}
         </button>
@@ -248,18 +215,17 @@ export default function Phone(props: Props) {
     );
   } else if (view.phase === 'draw' || view.phase === 'steal') {
     const stealing = view.phase === 'steal';
-    // Everyone on this phone who may guess now. A phone that has shown the answer can't guess at all.
-    const who = view.word
-      ? []
-      : props.mine.filter((player) => solo ? player.id !== view.drawer : (stealing ? view.teams[player.id] !== view.turn && !view.stole.includes(player.id) : view.teams[player.id] === view.turn && player.id !== view.drawer));
-    const guessing = who.length > 0;
+    // The artist's phone, once the pad is put away: it says who stole it.
+    const judging = stealing && !!view.word && props.mine.some((player) => player.id === view.drawer);
+    // Whether anyone on this phone is shouting guesses right now.
+    const shouting = props.mine.some((player) => player.id !== view.drawer && (solo || view.teams[player.id] === (stealing ? otherTeam(view.turn) : view.turn)));
     const upNow = stealing ? otherTeam(view.turn) : view.turn;
     body = (
       <div className={styles.stack}>
         <p className={`${styles.banner} ${teamClass(upNow)}`}>
           {stealing ? (
             <>
-              <b>Time’s up.</b> {TEAM_NAMES[upNow]} can steal it: one guess each.
+              <b>Time’s up.</b> {TEAM_NAMES[upNow]} can steal it. Shout it out!
             </>
           ) : (
             <>
@@ -274,22 +240,21 @@ export default function Phone(props: Props) {
           <Blanks blanks={view.blanks} word={view.word} />
           {view.stars && <Stars count={view.stars} />}
         </div>
-        {guessing ? (
-          <GuessBox key={view.phase} send={send} busy={busy} me={me} who={who} label="Your guess" placeholder={stealing ? 'One guess to steal it' : 'What is it?'} />
+        {judging ? (
+          <GotIt {...props} />
         ) : (
-          <p className={styles.note}>
+          <p className={`${styles.shout} ${shouting && !view.word ? styles.shoutNow : ''}`}>
             {view.word
               ? 'Shh. This phone has seen the answer.'
-              : solo
-                ? 'Watch closely.'
+              : shouting
+                ? stealing
+                  ? `Shout it out! ${names(view.drawer)} taps whoever steals it.`
+                  : `Shout it out! ${names(view.drawer)} taps whoever says it first.`
                 : stealing
-                ? my === view.turn
                   ? 'Fingers crossed they miss.'
-                  : "You've used your guess."
-                : 'Watch closely. If they run out of time, you get one guess to steal it.'}
+                  : 'Shh. If they run out of time, you can shout it out and steal it.'}
           </p>
         )}
-        <Feed players={room.players} guesses={view.guesses} names={names} teams={view.teams} most={5} />
       </div>
     );
   } else if (view.phase === 'reveal' && result) {

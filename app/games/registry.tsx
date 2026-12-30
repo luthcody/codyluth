@@ -34,7 +34,7 @@ const entries: GameEntry[] = [
   {
     kind: 'sketch',
     name: 'Sketch and Guess',
-    blurb: 'One of you draws with dots on a phone and the rest race to guess. Two teams, or everyone for themselves.',
+    blurb: 'One of you draws with dots on a phone and the rest shout out what it is. Two teams, or everyone for themselves.',
     accent: 'var(--team-blue)',
     Phone: dynamic(() => import('./sketch/phone')),
     Tv: dynamic(() => import('./sketch/tv')),

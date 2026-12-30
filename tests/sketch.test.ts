@@ -4,7 +4,7 @@ import sketch from '../lib/games/sketch';
 import { inkFrom } from '../lib/games/ink';
 import { cleanOps } from '../lib/games/sketch/strokes';
 import { PICK_MS, REVEAL_MS, STEAL_MS, Settings, State } from '../lib/games/sketch/types';
-import { WORDS, judge } from '../lib/games/sketch/words';
+import { WORDS } from '../lib/games/sketch/words';
 
 const settings: Settings = { mode: 'teams', turns: 2, seconds: 60, words: 'mixed' };
 const players = ['Ann', 'Ben', 'Cat', 'Dan'].map((name, i) => ({ id: `p${i + 1}`, name, online: true }));
@@ -66,40 +66,44 @@ test('the three words to pick from are secret too', () => {
   assert.throws(() => sketch.act(state, 'p1', { type: 'reroll' }, at(0)), /already/);
 });
 
-test('a right guess from the team scores more the faster it comes', () => {
+test('nobody types: the artist taps the teammate who shouted it, and faster scores more', () => {
   const { state, word } = drawing();
-  assert.throws(() => sketch.act(state, 'p1', { type: 'guess', text: word }, at(2000)), /drawing/);
-  assert.throws(() => sketch.act(state, 'p3', { type: 'guess', text: word }, at(2000)), /other team/);
-  sketch.act(state, 'p2', { type: 'guess', text: 'zzzzzz' }, at(2000));
+  assert.throws(() => sketch.act(state, 'p2', { type: 'guess', text: word }, at(2000)), /moved on/);
+  assert.throws(() => sketch.act(state, 'p2', { type: 'heard', by: 'p2' }, at(5000)), /person drawing/);
+  assert.throws(() => sketch.act(state, 'p1', { type: 'heard', by: 'p3' }, at(5000)), /your team/);
+  assert.throws(() => sketch.act(state, 'p1', { type: 'heard', by: 'p1' }, at(5000)), /your team/);
   assert.equal(state.phase, 'draw');
-  assert.throws(() => sketch.act(state, 'p2', { type: 'guess', text: word }, at(2100)), /Slow down/);
-  sketch.act(state, 'p2', { type: 'guess', text: ` ${word.toUpperCase()}! ` }, at(31000));
+  sketch.act(state, 'p1', { type: 'heard', by: 'p2' }, at(31000));
   assert.equal(state.phase, 'reveal');
   assert.equal(state.result!.outcome, 'guessed');
+  assert.equal(state.result!.by, 'p2');
   assert.equal(state.scores.blue, state.stars * 100 + 50);
   assert.equal(sketch.view(state, [], at(31000)).word, word);
+  // Between drawings, people sharing a phone can still move onto one team.
+  sketch.act(state, 'p2', { type: 'team', team: 'red' }, at(32000));
+  assert.equal(state.teams.p2, 'red');
 });
 
-test('when time runs out the other team gets one guess each to steal', () => {
-  const { state, word } = drawing();
+test('when time runs out the other team shouts to steal, and the artist says who got it', () => {
+  const { state } = drawing();
   sketch.tick!(state, at(61000));
   assert.equal(state.phase, 'steal');
   assert.equal(state.pen, null);
   assert.equal(sketch.view(state, ['p3'], at(61000)).word, null);
-  assert.throws(() => sketch.act(state, 'p2', { type: 'guess', text: word }, at(62000)), /steal/);
-  sketch.act(state, 'p3', { type: 'guess', text: 'zzzzzz' }, at(62000));
-  assert.throws(() => sketch.act(state, 'p3', { type: 'guess', text: word }, at(63000)), /one guess/);
-  sketch.act(state, 'p4', { type: 'guess', text: word }, at(63000));
+  assert.throws(() => sketch.act(state, 'p3', { type: 'heard', by: 'p3' }, at(62000)), /person drawing/);
+  assert.throws(() => sketch.act(state, 'p1', { type: 'heard', by: 'p2' }, at(62000)), /other team/);
+  sketch.act(state, 'p1', { type: 'heard', by: 'p4' }, at(63000));
   assert.equal(state.result!.outcome, 'stolen');
+  assert.equal(state.result!.by, 'p4');
   assert.equal(state.scores.red, state.stars * 50);
   assert.equal(state.scores.blue, 0);
 });
 
-test('a steal nobody gets, or nobody tries, ends the turn with no points', () => {
+test('a steal nobody gets ends the turn with no points', () => {
   const { state } = drawing();
   sketch.tick!(state, at(61000));
-  sketch.act(state, 'p3', { type: 'guess', text: 'zzzzzz' }, at(62000));
-  sketch.act(state, 'p4', { type: 'guess', text: 'zzzzzz' }, at(62000));
+  assert.throws(() => sketch.act(state, 'p3', { type: 'nobody' }, at(62000)), /person drawing/);
+  sketch.act(state, 'p1', { type: 'nobody' }, at(62000));
   assert.equal(state.result!.outcome, 'missed');
 
   const second = drawing().state;
@@ -107,6 +111,12 @@ test('a steal nobody gets, or nobody tries, ends the turn with no points', () =>
   sketch.tick!(second, at(61000 + STEAL_MS));
   assert.equal(second.result!.outcome, 'missed');
   assert.deepEqual(second.scores, { blue: 0, red: 0 });
+
+  // If the artist leaves, nobody is left to say who stole it.
+  const third = drawing().state;
+  sketch.tick!(third, at(61000));
+  sketch.playersChanged!(third, at(62000, players.filter((player) => player.id !== 'p1')));
+  assert.equal(third.result!.outcome, 'missed');
 });
 
 test('the game runs to the end by itself and the pencil goes round', () => {
@@ -132,7 +142,7 @@ test('the game runs to the end by itself and the pencil goes round', () => {
 
 test('the leaderboard credits the guesser, the artist and the winning team', () => {
   const { state, word } = drawing();
-  sketch.act(state, 'p2', { type: 'guess', text: word }, at(31000));
+  sketch.act(state, 'p1', { type: 'heard', by: 'p2' }, at(31000));
   const points = state.result!.points;
   state.phase = 'done';
   const rows = sketch.results!(state, at(40000));
@@ -169,20 +179,6 @@ test('people can join late and leave without breaking a turn', () => {
   assert.ok(gone.some((player) => player.id === state.drawer));
 });
 
-test('the artist can vouch for a teammate who called the answer out loud', () => {
-  const { state } = drawing();
-  assert.throws(() => sketch.act(state, 'p2', { type: 'heard', by: 'p2' }, at(5000)), /person drawing/);
-  assert.throws(() => sketch.act(state, 'p1', { type: 'heard', by: 'p3' }, at(5000)), /your team/);
-  assert.throws(() => sketch.act(state, 'p1', { type: 'heard', by: 'p1' }, at(5000)), /your team/);
-  sketch.act(state, 'p1', { type: 'heard', by: 'p2' }, at(31000));
-  assert.equal(state.result!.outcome, 'guessed');
-  assert.equal(state.result!.by, 'p2');
-  assert.equal(state.scores.blue, state.stars * 100 + 50);
-  // Between drawings, people sharing a phone can still move onto one team.
-  sketch.act(state, 'p2', { type: 'team', team: 'red' }, at(32000));
-  assert.equal(state.teams.p2, 'red');
-});
-
 // ---- no teams: one person draws and everyone else races
 
 const soloAt = (now: number, who = players.slice(0, 3)) => ({ now, players: who, settings: { ...settings, mode: 'solo' as const }, people: [] });
@@ -202,9 +198,9 @@ test('without teams everyone but the artist races, and both the guesser and the 
   const word = state.word!;
   for (const viewer of [[], ['p2'], ['p3']]) assert.equal(sketch.view(state, viewer, soloAt(2000)).word, null);
   assert.equal(sketch.view(state, ['p1'], soloAt(2000)).word, word);
-  assert.throws(() => sketch.act(state, 'p1', { type: 'guess', text: word }, soloAt(2000)), /drawing/);
-  sketch.act(state, 'p2', { type: 'guess', text: 'zzzzzz' }, soloAt(2000));
-  sketch.act(state, 'p3', { type: 'guess', text: word }, soloAt(31000));
+  assert.throws(() => sketch.act(state, 'p3', { type: 'heard', by: 'p3' }, soloAt(2000)), /person drawing/);
+  assert.throws(() => sketch.act(state, 'p1', { type: 'heard', by: 'p1' }, soloAt(2000)), /whoever said it/);
+  sketch.act(state, 'p1', { type: 'heard', by: 'p3' }, soloAt(31000));
   assert.equal(state.phase, 'reveal');
   assert.equal(state.points.p3, 150);
   assert.equal(state.points.p1, 75);
@@ -251,25 +247,12 @@ test('a game without teams ends if only one person is left', () => {
   assert.equal(state.phase, 'done');
 });
 
-test('guesses forgive small slips but not wrong answers', () => {
-  assert.equal(judge('Ice-Cream', 'ice cream'), 'right');
-  assert.equal(judge('the dinosaurs', 'dinosaur'), 'right');
-  assert.equal(judge('dinasaur', 'dinosaur'), 'right');
-  assert.equal(judge('cat', 'car'), 'wrong');
-  assert.equal(judge('bear', 'bee'), 'wrong');
-  assert.equal(judge('pillow', 'pillow fight'), 'close');
-  assert.equal(judge('rockit', 'rocket'), 'right');
-  assert.equal(judge('rackit', 'rocket'), 'close');
-  assert.equal(judge('', 'rocket'), 'wrong');
-});
-
 test('the word list is clean', () => {
   const all = [...WORDS[1], ...WORDS[2], ...WORDS[3]];
   assert.equal(new Set(all).size, all.length);
   assert.ok(all.length >= 200);
   for (const word of all) assert.match(word, /^[a-z]+( [a-z]+)*$/);
   // No word should count as a right answer for another.
-  for (const a of all) for (const b of all) if (a !== b) assert.notEqual(judge(a, b), 'right', `${a} / ${b}`);
 });
 
 test('strokes from the browser are checked before they are stored', () => {

@@ -26,8 +26,6 @@ export const DEFAULT_SETTINGS: Settings = { mode: 'teams', turns: 3, seconds: 90
 
 export type Choice = { word: string; stars: Stars };
 
-export type Guess = { by: string; text: string; verdict: 'right' | 'close' | 'wrong'; steal: boolean };
-
 /**
  * How a turn ended. "guessed": the drawer's team got it. "stolen": the other team did,
  * after time ran out. "missed": nobody did. "skipped": the game master moved the game on.
@@ -88,11 +86,6 @@ export type State = {
   /** When drawing started, and how long there was, for the speed bonus. */
   drawStart: number;
   drawFor: number;
-  guesses: Guess[];
-  /** When each player last guessed, to stop a phone flooding the list. */
-  lastGuess: Record<string, number>;
-  /** Players on the other team who have used their one steal guess. */
-  stole: string[];
   result: Round | null;
   history: Round[];
   used: string[];
@@ -120,8 +113,6 @@ export type View = {
   rerolls: number;
   pen: string | null;
   sheet: string | null;
-  guesses: Guess[];
-  stole: string[];
   result: Round | null;
   history: Round[];
   winner: Team | 'tie' | null;
@@ -132,4 +123,3 @@ export type View = {
 export const PICK_MS = 25 * 1000;
 export const STEAL_MS = 20 * 1000;
 export const REVEAL_MS = 12 * 1000;
-export const MAX_GUESS_LENGTH = 30;

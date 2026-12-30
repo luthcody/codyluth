@@ -1,6 +1,7 @@
 // The rules of Sketch and Guess. Two teams take turns: one person draws a secret word on
-// their phone, and their team types guesses. If time runs out, the other team gets one
-// guess each to steal it. Nothing here touches the database or the real clock.
+// their phone, and their team shouts guesses. Nobody types: the artist taps whoever said it
+// first. If time runs out, the other team gets a few seconds to shout it and steal it.
+// Nothing here touches the database or the real clock.
 
 import { Ctx, GameDefinition, KitPlayer } from '../kit/types';
 import { GameError } from '../kit/store';
@@ -8,7 +9,6 @@ import {
   Choice,
   DEFAULT_SETTINGS,
   MAX_SOLO_TURNS,
-  MAX_GUESS_LENGTH,
   Outcome,
   PICK_MS,
   REVEAL_MS,
@@ -24,12 +24,9 @@ import {
   View,
   otherTeam,
 } from './types';
-import { Stars, WORDS, judge } from './words';
+import { Stars, WORDS } from './words';
 
 type C = Ctx<Settings>;
-
-const GUESS_GAP_MS = 600;
-const MAX_GUESSES = 40;
 
 /** Tests swap this for a fixed sequence. */
 export const chance = { random: () => Math.random() };
@@ -94,9 +91,6 @@ function start(ctx: C): State {
     deadline: null,
     drawStart: 0,
     drawFor: settings.seconds * 1000,
-    guesses: [],
-    lastGuess: {},
-    stole: [],
     result: null,
     history: [],
     used: [],
@@ -141,9 +135,6 @@ function clearTurn(state: State) {
   state.word = null;
   state.pen = null;
   state.sheet = null;
-  state.guesses = [];
-  state.lastGuess = {};
-  state.stole = [];
   state.result = null;
 }
 
@@ -222,35 +213,16 @@ function finish(state: State, ctx: C, outcome: Outcome, by: string | null = null
   state.deadline = ctx.now + REVEAL_MS;
 }
 
-/** Players on the other team who are here and still have their steal guess. */
-const stealers = (state: State, ctx: C) =>
-  present(state, ctx, otherTeam(state.turn)).filter((player) => player.online && !state.stole.includes(player.id));
+/** Players on the other team who are here to shout a steal. */
+const stealers = (state: State, ctx: C) => present(state, ctx, otherTeam(state.turn)).filter((player) => player.online);
 
 function beginSteal(state: State, ctx: C) {
   state.pen = null;
   // Stealing is a team thing. Without teams everyone was already guessing.
   if (state.mode === 'solo' || !stealers(state, ctx).length) return finish(state, ctx, 'missed');
+  // The artist stays to say who stole it, so the pen goes but the artist doesn't.
   state.phase = 'steal';
   state.deadline = ctx.now + STEAL_MS;
-}
-
-function guess(state: State, playerId: string, raw: unknown, ctx: C) {
-  const text = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, MAX_GUESS_LENGTH) : '';
-  if (!text) throw new GameError('Type a guess first.');
-  const team = state.teams[playerId];
-  const steal = state.phase === 'steal';
-  if (playerId === state.drawer) throw new GameError("You're drawing, so no guessing.");
-  if (!steal && state.mode !== 'solo' && team !== state.turn) throw new GameError("It's the other team's turn to guess.");
-  if (steal && team === state.turn) throw new GameError('The other team is trying to steal it.');
-  if (steal && state.stole.includes(playerId)) throw new GameError("You've used your one guess.");
-  if (ctx.now - (state.lastGuess[playerId] ?? -Infinity) < GUESS_GAP_MS) throw new GameError('Slow down a little.');
-  state.lastGuess[playerId] = ctx.now;
-
-  const verdict = judge(text, state.word || '');
-  state.guesses = [...state.guesses, { by: playerId, text, verdict, steal }].slice(-MAX_GUESSES);
-  if (steal) state.stole.push(playerId);
-  if (verdict === 'right') return finish(state, ctx, steal ? 'stolen' : 'guessed', playerId);
-  if (steal && !stealers(state, ctx).length) finish(state, ctx, 'missed');
 }
 
 function act(state: State, playerId: string, action: any, ctx: C) {
@@ -279,17 +251,19 @@ function act(state: State, playerId: string, action: any, ctx: C) {
     state.rerolls -= 1;
     state.choices = deal(state, ctx);
     state.deadline = ctx.now + PICK_MS;
-  } else if (type === 'guess' && (state.phase === 'draw' || state.phase === 'steal')) {
-    guess(state, playerId, action.text, ctx);
-  } else if (type === 'heard' && state.phase === 'draw') {
-    // A teammate with no phone of their own shouted the answer, and the artist vouches for it.
+  } else if (type === 'heard' && (state.phase === 'draw' || state.phase === 'steal')) {
+    // Guesses are shouted, never typed. The artist taps whoever said it first.
     mustDraw();
+    const steal = state.phase === 'steal';
     const by = ctx.players.find((player) => player.id === action.by);
-    if (!by || by.id === state.drawer || (state.mode !== 'solo' && state.teams[by.id] !== state.turn)) {
-      throw new GameError(state.mode !== 'solo' ? 'Pick someone on your team.' : 'Pick whoever said it.');
+    const side = steal ? otherTeam(state.turn) : state.turn;
+    if (!by || by.id === state.drawer || (state.mode !== 'solo' && state.teams[by.id] !== side)) {
+      throw new GameError(state.mode === 'solo' ? 'Pick whoever said it.' : steal ? 'Pick someone on the other team.' : 'Pick someone on your team.');
     }
-    state.guesses = [...state.guesses, { by: by.id, text: state.word || '', verdict: 'right' as const, steal: false }].slice(-MAX_GUESSES);
-    finish(state, ctx, 'guessed', by.id);
+    finish(state, ctx, steal ? 'stolen' : 'guessed', by.id);
+  } else if (type === 'nobody' && state.phase === 'steal') {
+    mustDraw();
+    finish(state, ctx, 'missed');
   } else if (type === 'giveUp' && state.phase === 'draw') {
     mustDraw();
     beginSteal(state, ctx);
@@ -336,6 +310,8 @@ function playersChanged(state: State, ctx: C) {
   if (state.drawer && !here(state.drawer)) {
     if (state.phase === 'pick') beginPick(state, ctx, state.turn, state.drawer);
     else if (state.phase === 'draw') finish(state, ctx, 'skipped');
+    // Only the artist can say who stole it.
+    else if (state.phase === 'steal') finish(state, ctx, 'missed');
   }
   if (state.phase === 'steal' && !stealers(state, ctx).length) finish(state, ctx, 'missed');
   // With no teams, one person can't play alone: whoever is left has nobody to guess for them.
@@ -377,8 +353,6 @@ function view(state: State, viewers: string[]): View {
     rerolls: state.rerolls,
     pen: drawing && state.phase === 'draw' ? state.pen : null,
     sheet: state.sheet,
-    guesses: state.guesses,
-    stole: state.stole,
     result: state.result,
     history: state.history,
     winner: !over || state.mode === 'solo' ? null : blue === red ? 'tie' : blue > red ? 'blue' : 'red',
@@ -388,7 +362,7 @@ function view(state: State, viewers: string[]): View {
 
 /**
  * For the family leaderboard, once the game is over. Everyone on the winning team won.
- * Points go to whoever guessed or stole each word, and to the artist when their own team got it.
+ * Points go to whoever called out or stole each word, and to the artist when their own team got it.
  */
 function results(state: State, ctx: C) {
   if (state.mode === 'solo') {
@@ -412,12 +386,12 @@ const ANSWER_MS = 5 * 1000;
 
 const needsUntil = (state: State) => (state.phase === 'reveal' ? (state.deadline ?? 0) - REVEAL_MS + ANSWER_MS : null);
 
-/** The artist, whoever may guess, and everyone for the answer. The team that's sitting out is free. */
+/** The artist, whoever may shout a guess, and everyone for the answer. The team that's sitting out is free. */
 function needs(state: State, ctx: C): string[] {
   const everyone = ctx.players.map((player) => player.id);
   if (state.phase === 'pick') return state.drawer ? [state.drawer] : [];
   if (state.phase === 'draw') return state.mode === 'solo' ? everyone : everyone.filter((id) => state.teams[id] === state.turn);
-  if (state.phase === 'steal') return everyone.filter((id) => state.teams[id] === otherTeam(state.turn) && !state.stole.includes(id));
+  if (state.phase === 'steal') return everyone.filter((id) => state.teams[id] === otherTeam(state.turn) || id === state.drawer);
   return ctx.now < (needsUntil(state) ?? 0) ? everyone : [];
 }
 

@@ -6,7 +6,7 @@ import { TvProps } from '../kit/types';
 import { useClock } from '../kit';
 import { Settings, TEAM_NAMES, View, otherTeam } from '../../../lib/games/sketch/types';
 import { Board } from './board';
-import { Blanks, Feed, Fuse, Lineups, Mug, Scores, Stars, namesFrom, outcomeLine, teamClass, winnerLine } from './parts';
+import { Blanks, Fuse, Lineups, Mug, Scores, Stars, namesFrom, outcomeLine, teamClass, winnerLine } from './parts';
 import { useSpelling } from './phone';
 
 const SLIDE_MS = 9000;
@@ -33,13 +33,12 @@ export default function Tv({ view, room, size }: TvProps<View, Settings>) {
   const shown = done && view.history.length ? view.history[slide % view.history.length] : null;
   const sheet = shown ? shown.sheet : view.phase === 'reveal' && result ? result.sheet : view.sheet;
   const padWord = view.phase === 'teams' ? 'SKETCH' : view.phase === 'pick' ? '?' : spelling && result ? result.word : null;
-  const most = size === 'full' ? 7 : size === 'half' ? 6 : 5;
 
   let headline: React.ReactNode;
   if (view.phase === 'teams') headline = <>Pick your teams</>;
   else if (view.phase === 'pick') headline = <><b>{names(view.drawer)}</b> is choosing a word</>;
   else if (view.phase === 'draw') headline = <><b>{names(view.drawer)}</b> is drawing{solo ? '' : ` for ${TEAM_NAMES[view.turn]}`}</>;
-  else if (stealing) headline = <><b>Steal!</b> {TEAM_NAMES[upNow]}, one guess each</>;
+  else if (stealing) headline = <><b>Steal!</b> {TEAM_NAMES[upNow]}, shout it out</>;
   else if (view.phase === 'reveal' && result) headline = <><b>{outcomeLine(result, solo)}</b></>;
   else headline = <b>{winnerLine(view, names)}</b>;
 
@@ -82,8 +81,10 @@ export default function Tv({ view, room, size }: TvProps<View, Settings>) {
         )}
         {(view.phase === 'draw' || stealing || view.phase === 'pick') && <Fuse seconds={seconds} of={view.phase === 'draw' ? view.drawFor / 1000 : view.phase === 'pick' ? 25 : 20} />}
 
-        {(view.phase === 'draw' || stealing || view.phase === 'reveal') && (
-          <Feed players={room.players} guesses={view.guesses} names={names} teams={view.teams} most={most} empty={view.phase === 'draw' ? (solo ? 'Everyone: type your guesses!' : `${TEAM_NAMES[view.turn]}: type your guesses!`) : undefined} />
+        {(view.phase === 'draw' || stealing) && (
+          <p className={styles.tvShout}>
+            {stealing ? `${names(view.drawer)} taps whoever steals it` : solo ? `Shout it out! ${names(view.drawer)} taps whoever says it first` : `${TEAM_NAMES[view.turn]}, shout it out! ${names(view.drawer)} taps whoever says it first`}
+          </p>
         )}
 
         {shown && (
