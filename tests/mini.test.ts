@@ -126,6 +126,9 @@ describe('who each game needs', () => {
   it("Who's Most Likely To: whoever hasn't voted, then everyone until the crowning", () => {
     const c = ctx(mostLikely.defaultSettings);
     const state = mostLikely.start(c);
+    expect(mostLikely.needs!(state, c)).toHaveLength(4); // the opening
+    state.deadline = c.now;
+    mostLikely.tick!(state, c);
     mostLikely.act(state, 'a', { type: 'vote', personId: state.lineup[0].id }, c);
     expect(mostLikely.needs!(state, c)).toEqual(['b', 'c', 'd']);
     for (const id of ['b', 'c', 'd']) mostLikely.act(state, id, { type: 'vote', personId: state.lineup[0].id }, c);

@@ -5,6 +5,7 @@ import { getPlatformProxy } from 'wrangler';
 import * as drawing from '../app/api/games/drawings/[id]/route';
 import * as drawings from '../app/api/games/drawings/route';
 import * as fibsSort from '../app/api/games/fibs/[code]/sort/route';
+import * as mostLikelyFresh from '../app/api/games/most-likely/[code]/fresh/route';
 import * as game from '../app/api/games/guess-who/[code]/route';
 import * as games from '../app/api/games/guess-who/route';
 import * as leaderboard from '../app/api/games/leaderboard/route';
@@ -56,7 +57,7 @@ export function setUpDatabase() {
     delete env.GAMES_DEMO;
     (globalThis as any)[Symbol.for('__cloudflare-context__')] = { env, ctx: { waitUntil: () => {} }, cf: {} };
     await database.batch(
-      ['people', 'person_originals', 'openai_usage', 'rooms', 'presence', 'seats', 'sketch_strokes', 'telephone_drawings', 'duels', 'scores', 'drawings', 'sign_in_attempts'].map((table) => database.prepare(`DELETE FROM ${table}`))
+      ['people', 'person_originals', 'openai_usage', 'rooms', 'presence', 'seats', 'sketch_strokes', 'telephone_drawings', 'duels', 'most_likely_questions', 'scores', 'drawings', 'sign_in_attempts'].map((table) => database.prepare(`DELETE FROM ${table}`))
     );
   });
 
@@ -96,6 +97,7 @@ export async function call(path: string, options: Options = {}): Promise<Respons
   else if (root === 'play') route = play;
   else if (root === 'mini') [route, context] = [mini, params({ code: id })];
   else if (root === 'fibs' && last === 'sort') [route, context] = [fibsSort, params({ code: id })];
+  else if (root === 'most-likely' && last === 'fresh') [route, context] = [mostLikelyFresh, params({ code: id })];
   else if (root === 'leaderboard') route = leaderboard;
   else if (root === 'sketch') route = strokes;
   else if (root === 'drawings' && id) [route, context] = [drawing, params({ id })];
