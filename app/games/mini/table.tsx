@@ -28,10 +28,11 @@ const LAST_MOVE_MS: Record<MiniKind, number> = { rps: 2100, four: 1500, boxes: 9
 type Props = {
   code: string;
   info: MiniInfo;
-  mainGame: string;
+  /** The family game around this, or null when it's just a mini game. */
+  mainGame: string | null;
   players: KitPlayer[];
   mine: string[];
-  /** The family game needs this phone, so this one is paused. */
+  /** The family game needs this phone. */
   needed: boolean;
   token(): string | null;
   post(body: Record<string, unknown>): Promise<MiniView | null>;
@@ -106,7 +107,8 @@ export function Table({ code, info: listed, mainGame, players, mine, needed, tok
   }, [code, id, over, loaded, visible, pace, receive]);
 
   // Tells the other player whether anyone is at this end of the table.
-  const here = visible && !needed && !over;
+  // The family game closes this when it needs someone. Opening it again after that is up to them.
+  const here = visible && !over;
   useEffect(() => {
     if (!here) return;
     post({ type: 'open', id }).then((next) => next && receive(next), () => undefined);
@@ -153,7 +155,12 @@ export function Table({ code, info: listed, mainGame, players, mine, needed, tok
   if (offline) status = 'Connection lost. Trying again...';
   else if (over) status = '';
   else if (away) {
-    const why = away === 'needed' ? `${rival.name} is taking a turn in ${mainGame}.` : away === 'offline' ? `${rival.name}'s phone is away.` : `${rival.name} is back in ${mainGame}.`;
+    const why = {
+      needed: `${rival.name} is taking a turn in ${mainGame}.`,
+      offline: mainGame ? `${rival.name}'s phone is away.` : `${rival.name} isn't here right now.`,
+      playing: `${rival.name} is in a family game.`,
+      closed: mainGame ? `${rival.name} is back in ${mainGame}.` : `${rival.name} has put it away for now.`,
+    }[away];
     status = `${why} ${turn.length ? 'You can still move.' : 'This waits for them.'}`;
   } else if (shared) status = turn.length === 1 ? `${pair[turn[0]].name}'s turn` : 'Take turns with the phone';
   else status = turn.length ? 'Your move' : `${rival.name} is thinking`;
@@ -193,12 +200,6 @@ export function Table({ code, info: listed, mainGame, players, mine, needed, tok
 
       <div className={styles.stage}>
         {mini?.game ? <Screen id={id} view={mini.game} players={pair} seats={seats} turn={turn} running={here} busy={busy} move={(seat, move) => send({ type: 'play', as: info.players[seat], move })} /> : <p>Loading...</p>}
-        {needed && !over && (
-          <div className={styles.cover}>
-            <strong>Paused</strong>
-            <span>{mainGame} needs you first. This will be right here after.</span>
-          </div>
-        )}
       </div>
 
       {!over && (

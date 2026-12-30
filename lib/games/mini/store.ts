@@ -4,10 +4,13 @@
 import { db } from '../cloudflare';
 import { GameError, ROOM_LIFETIME_MS } from '../kit/store';
 import { tell } from '../live';
-import { MiniInfo, MiniSummary } from './types';
+import { LOUNGE, MiniInfo, MiniSummary } from './types';
 
 /** `game` is the mini game's own state, or null before it has started. */
 export type Duel = { info: MiniInfo; game: any };
+
+/** Without a family game to end it, a mini game both have walked away from mustn't keep them "busy" all day. */
+const LOUNGE_IDLE_MS = 2 * 60 * 60 * 1000;
 
 type Row = { version: number; info: string; game: string | null };
 
@@ -16,8 +19,8 @@ const parse = (row: Row): Duel => ({ info: { ...JSON.parse(row.info), version: r
 /** Every challenge and mini game in a family game that someone may still want to see. */
 export async function listDuels(code: string): Promise<MiniInfo[]> {
   const { results } = await db()
-    .prepare("SELECT version, info FROM duels WHERE code = ? AND stage IN ('asked', 'declined', 'playing', 'over') ORDER BY updated_at DESC")
-    .bind(code)
+    .prepare("SELECT version, info FROM duels WHERE code = ? AND stage IN ('asked', 'declined', 'playing', 'over') AND (stage != 'playing' OR updated_at > ?) ORDER BY updated_at DESC")
+    .bind(code, code === LOUNGE ? Date.now() - LOUNGE_IDLE_MS : 0)
     .all<{ version: number; info: string }>();
   return results.map((row) => ({ ...JSON.parse(row.info), version: row.version }));
 }
@@ -48,6 +51,7 @@ export async function addDuel(code: string, { info, game }: Duel) {
   const now = Date.now();
   await db().batch([
     db().prepare('DELETE FROM duels WHERE updated_at < ?').bind(now - ROOM_LIFETIME_MS),
+    db().prepare('DELETE FROM presence WHERE code = ? AND seen_at < ?').bind(LOUNGE, now - ROOM_LIFETIME_MS),
     db()
       .prepare('INSERT INTO duels (id, code, stage, version, info, game, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .bind(info.id, code, info.stage, info.version, JSON.stringify(info), game && JSON.stringify(game), now),

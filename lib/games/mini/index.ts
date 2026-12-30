@@ -9,20 +9,26 @@ import { attention as guessWhoAttention } from '../rooms';
 import { Person } from '../types';
 import boxes from './boxes';
 import four from './four';
+import { enterLounge } from './lounge';
 import race from './race';
 import rps from './rps';
 import { Duel, addDuel, changeDuel, listDuels, loadDuel, removeDuel, tallyOf } from './store';
-import { Away, MiniInfo, MiniKind, MiniRules, MiniView, Seat } from './types';
+import { Away, LOUNGE, MiniInfo, MiniKind, MiniRules, MiniView, Seat } from './types';
 
 const RULES: Record<MiniKind, MiniRules> = { rps, four, boxes, race };
 const isKind = (kind: unknown): kind is MiniKind => typeof kind === 'string' && Object.hasOwn(RULES, kind);
 
 /** Who is in the family game, and who it needs right now. */
-export type Attention = { players: Pick<KitPlayer, 'id' | 'name' | 'online'>[]; needed: string[] };
+export type Attention = { players: Pick<KitPlayer, 'id' | 'name' | 'online'>[]; needed: string[]; playing?: string[] };
 
 /** The people on the asking phone. Everything here starts by checking they're in the family game. */
 async function enter(rawCode: string, token: string | null) {
   const code = rawCode.toUpperCase();
+  if (code === LOUNGE) {
+    const lounge = await enterLounge(token);
+    if (!lounge.mine.length) throw new GameError("Pick who's on this phone first.", 403);
+    return lounge as { code: string; mine: string[]; room: Attention };
+  }
   const seat = await seatOf(code, token);
   if (!seat?.players.length) throw new GameError('Join the game first.', 403);
   if (seat.phase === 'ended') throw new GameError('This game has ended.');
@@ -43,9 +49,9 @@ async function view({ code, mine, room }: Entered, duel: Duel): Promise<MiniView
   const away: Record<string, Away> = {};
   for (const id of info.players) {
     const player = room.players.find((p) => p.id === id);
-    if (!player?.online && !mine.includes(id)) away[id] = 'offline';
-    else if (room.needed.includes(id)) away[id] = 'needed';
-    else if (info.closed.includes(id)) away[id] = 'closed';
+    if (!player?.online && !mine.includes(id)) away[id] = room.playing?.includes(id) ? 'playing' : 'offline';
+    // Someone may also choose to play on while they're needed.
+    else if (info.closed.includes(id)) away[id] = room.needed.includes(id) ? 'needed' : 'closed';
   }
   return {
     info,
@@ -90,7 +96,7 @@ async function challenge(entered: Entered, body: any) {
   const { as, to, kind } = body;
   if (!mine.includes(as)) throw new GameError("That player isn't on this device.", 403);
   if (!isKind(kind)) throw new GameError("There's no mini game like that.", 400);
-  if (as === to || !room.players.some((p) => p.id === to)) throw new GameError('Pick someone in the game to challenge.');
+  if (as === to || !room.players.some((p) => p.id === to)) throw new GameError('Pick someone to challenge.');
   // Someone who has left the family game can't hold up whoever they were playing.
   const duels = (await listDuels(code)).filter((duel) => duel.players.every((id) => room.players.some((p) => p.id === id)));
   requireFree(duels, entered, [as, to]);

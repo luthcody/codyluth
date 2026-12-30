@@ -71,6 +71,11 @@ mini game is open there closes and pauses, and challenges wait. When nobody is, 
 To add a mini game: its rules (`MiniRules`) in `lib/games/mini/`, a screen that takes `MiniProps` in
 `app/games/mini/`, and an entry in `RULES` (`lib/games/mini/index.ts`), `MINIS` (`list.tsx`) and
 `SCREENS` (`table.tsx`). There is no clock: a turn waits for as long as the main game needs someone.
+The main game closes a mini game once, when it needs that player. They may open it again and play on.
+
+Mini games also work without a family game, from the games page (`lib/games/mini/lounge.ts`,
+`app/games/mini/lounge.tsx`). They use the code `LOUNGE`, which has no room. There is nothing to join: the
+phone names its people in the `x-player` header, by their id in the family photos.
 
 ## Live news
 Screens hear about changes at once through a WebSocket, one per game a page has open.
