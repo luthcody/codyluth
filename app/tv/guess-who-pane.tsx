@@ -8,11 +8,10 @@ import { Dots, LogText, TEAMS, TEAM_NAMES, captainName } from '../games/guess-wh
 import { Moment, Show, celebrate, useMoments } from '../games/guess-who/show';
 import { TvSize } from '../games/kit/types';
 import { JoinQr } from '../games/kit/qr';
+import { keepUp } from '../games/kit/keep-up';
 import { get } from '../games/kit/use-game';
 import { PaneContext } from './pane';
 import styles from './tv.module.scss';
-
-const POLL_MS = 1500;
 
 /**
  * Guess Who in one pane of the TV. It never sends a player's token, so the server
@@ -23,27 +22,21 @@ export default function GuessWhoPane({ code, size }: { code: string; size: TvSiz
 
   useEffect(() => {
     let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
+    const keeper = keepUp(code, async () => {
       try {
-        const next = (await get(`/guess-who/${code}`)).room;
-        if (!stopped) setRoom(next);
+        const next: RoomView = (await get(`/guess-who/${code}`)).room;
+        if (stopped) return 'stop';
+        setRoom(next);
+        keeper.saw(next);
+        return true;
       } catch (error) {
         // The TV's own list notices a finished game. Anything else is a blip: try again.
-        if ((error as ApiError).status === 404) return;
+        return (error as ApiError).status === 404 ? 'stop' : false;
       }
-      if (!stopped && !document.hidden) timer = setTimeout(poll, POLL_MS);
-    };
-    const onVisible = () => {
-      clearTimeout(timer);
-      if (!document.hidden) poll();
-    };
-    poll();
-    document.addEventListener('visibilitychange', onVisible);
+    });
     return () => {
       stopped = true;
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVisible);
+      keeper.stop();
     };
   }, [code]);
 

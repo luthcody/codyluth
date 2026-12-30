@@ -321,9 +321,14 @@ export function fibsResults(state: FibsState) {
 export function fibsNeeds(state: FibsState, ctx: FibsContext): string[] {
   const done: Record<string, unknown> | null = { confess: state.truths, fib: state.fibs, vote: state.votes, reveal: null, over: null }[state.phase];
   if (done) return state.players.filter((p) => p.id !== subjectOf(state) && !(p.id in done)).map((p) => p.id);
-  if (state.phase !== 'reveal') return [];
+  return ctx.now < (fibsNeedsUntil(state) ?? 0) ? state.players.map((p) => p.id) : [];
+}
+
+/** When a reveal has got to the scores and everyone has had a look. */
+export function fibsNeedsUntil(state: FibsState) {
+  if (state.phase !== 'reveal') return null;
   const { steps } = revealTimeline(revealOptions(state), roundsPlanned(state) <= state.round);
-  return ctx.now < state.startedAt + steps[steps.length - 1].at + 3 * SECOND ? state.players.map((p) => p.id) : [];
+  return state.startedAt + steps[steps.length - 1].at + 3 * SECOND;
 }
 
 export const fibsDue = (state: FibsState) => state.deadline;

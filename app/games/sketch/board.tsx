@@ -6,6 +6,8 @@ import { Ink, createInk } from './ink';
 import { fetchDrawing, watchDrawing } from './live';
 
 type Props = {
+  /** The game it's drawn in. */
+  code: string;
   /** Which drawing to show. Null shows an empty pad of drifting dots. */
   sheet: string | null;
   /** True while it is still being drawn. */
@@ -24,7 +26,7 @@ type Props = {
 };
 
 /** A pad that shows someone else's drawing. */
-export function Board({ sheet, live, quick = false, word = null, cheer = 0, cheerInk = 1, replay = false, className = '', children }: Props) {
+export function Board({ code, sheet, live, quick = false, word = null, cheer = 0, cheerInk = 1, replay = false, className = '', children }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const ink = useRef<Ink | null>(null);
   const isLive = useRef(live);
@@ -42,14 +44,14 @@ export function Board({ sheet, live, quick = false, word = null, cheer = 0, chee
     const pad = ink.current!;
     pad.reset();
     if (!sheet) return;
-    if (!replay) return watchDrawing(sheet, pad, { quick, live: () => isLive.current });
+    if (!replay) return watchDrawing(code, sheet, pad, { quick, live: () => isLive.current });
     // The gallery: the whole drawing again, much faster than it was made.
     const controller = typeof AbortController === 'undefined' ? undefined : new AbortController();
     fetchDrawing(sheet, controller?.signal)
       .then((batches) => batches.forEach(([, ms, ops]) => pad.feed(Math.min(ms, 120), ops)))
       .catch(() => undefined);
     return () => controller?.abort();
-  }, [sheet, quick, replay]);
+  }, [code, sheet, quick, replay]);
 
   useEffect(() => {
     ink.current!.spell(word, cheerInk);

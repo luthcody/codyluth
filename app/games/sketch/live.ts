@@ -1,11 +1,13 @@
 // Carries a drawing between screens. The artist's phone sends what it drew a few times a
-// second; every other screen asks for what it hasn't seen yet. Plain requests, so it works
-// on anything, with the pace tuned to stay well inside the hosting's daily allowance.
+// second, and it reaches every other screen as live news. A screen that isn't connected, or
+// that missed something, asks for what it hasn't seen yet with plain requests.
 
+import { listen } from '../kit/live';
 import { Ink, Op } from './ink';
 
 const URL = '/api/games/sketch/strokes';
 const SEND_EVERY_MS = 260;
+const LIVE_CHECK_MS = 5000; // while strokes come in as live news, in case one got lost
 
 type Batch = [seq: number, ms: number, ops: Op[]];
 
@@ -90,45 +92,85 @@ export function createSender(code: string, pen: string, firstSeq: number, onRefu
 }
 
 /**
- * Keeps a pad up to date with a drawing someone else is making. `quick` is for the TV,
- * which everyone is watching; phones ask a little less often. Returns a function that stops it.
+ * Keeps a pad up to date with a drawing someone else is making in game `code`. `quick` is for
+ * the TV, which everyone is watching; without live news, phones ask a little less often.
+ * Returns a function that stops it.
  */
-export function watchDrawing(sheet: string, ink: Ink, options: { quick: boolean; live: () => boolean }) {
+export function watchDrawing(code: string, sheet: string, ink: Ink, options: { quick: boolean; live: () => boolean }) {
   const controller = typeof AbortController === 'undefined' ? null : new AbortController();
   let stopped = false;
+  let connected = false;
+  let asking = false;
+  let askAgain = false;
   let after = 0;
   let first = true;
   let lastNew = 0;
   let timer: ReturnType<typeof setTimeout>;
 
+  const add = ([seq, ms, ops]: Batch) => {
+    if (seq <= after) return;
+    after = seq;
+    lastNew = Date.now();
+    // What was drawn before this screen arrived is simply shown; after that it's played live.
+    if (first) ops.forEach((op) => ink.draw(op));
+    else ink.feed(ms, ops);
+  };
+
   const poll = async () => {
+    clearTimeout(timer);
+    asking = true;
+    askAgain = false;
     let got = 0;
+    let failed = false;
     try {
       const batches = await fetchBatches(sheet, after, controller?.signal);
       if (stopped) return;
       got = batches.length;
-      for (const [seq, ms, ops] of batches) {
-        after = seq;
-        // What was drawn before this screen arrived is simply shown; after that it's played live.
-        if (first) ops.forEach((op) => ink.draw(op));
-        else ink.feed(ms, ops);
-      }
+      batches.forEach(add);
       first = false;
-      if (got) lastNew = Date.now();
     } catch {
       if (stopped) return;
+      failed = true;
     }
+    asking = false;
+    if (askAgain && !failed) return poll();
     // The turn is over and nothing more is coming.
-    if (!options.live() && !got && !first) return;
-    const busy = Date.now() - lastNew < 2500;
-    const wait = got >= 300 ? 0 : options.quick ? (busy ? 330 : 800) : busy ? 650 : 1300;
-    timer = setTimeout(poll, document.hidden ? 3000 : wait);
+    if (!options.live() && !got && !first) return unlisten();
+    timer = setTimeout(poll, document.hidden ? 3000 : got >= 300 ? 0 : pace(failed));
   };
+
+  const pace = (failed = false) => {
+    if (connected && !failed) return LIVE_CHECK_MS;
+    const busy = Date.now() - lastNew < 2500;
+    return options.quick ? (busy ? 330 : 800) : busy ? 650 : 1300;
+  };
+
+  const look = () => {
+    if (asking) askAgain = true;
+    else poll();
+  };
+
+  const unlisten = listen(code, {
+    news(news) {
+      if (news.topic === 'back') look();
+      if (news.topic !== 'ink' || news.sheet !== sheet || news.seq <= after) return;
+      // The next strokes go straight on the pad. If any are missing in between, ask for them all.
+      if (!first && news.seq === after + 1) add([news.seq, news.ms, news.ops as Op[]]);
+      else look();
+    },
+    status(up) {
+      connected = up;
+      if (asking) return;
+      clearTimeout(timer);
+      timer = setTimeout(poll, pace());
+    },
+  });
   poll();
 
   return () => {
     stopped = true;
     clearTimeout(timer);
+    unlisten();
     controller?.abort();
   };
 }

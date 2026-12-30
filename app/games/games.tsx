@@ -1,13 +1,15 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { MAX_RUNNING_GAMES, RunningGame } from '../../lib/games/kit/types';
+import { ALL_GAMES } from '../../lib/games/live';
 import styles from './games.module.scss';
 import { api, showError } from './guess-who/api';
 import { Leaderboard } from './kit/faces';
 import { FamilyGate } from './kit/gate';
+import { useLive } from './kit/live';
 import { WhoBar, WhoGate } from './kit/who';
 import draw from './draw/draw.module.scss';
 import kit from './kit/kit.module.scss';
@@ -39,6 +41,9 @@ function List() {
   const [code, setCode] = useState('');
   const [board, setBoard] = useState('guess-who');
 
+  // A game that starts or ends shows at once.
+  const loadNow = useRef<() => void>(() => undefined);
+  useLive(ALL_GAMES, () => loadNow.current());
   useEffect(() => {
     let stopped = false;
     const load = () =>
@@ -51,6 +56,7 @@ function List() {
         },
         () => undefined,
       );
+    loadNow.current = load;
     load();
     const timer = setInterval(load, 8000);
     return () => {

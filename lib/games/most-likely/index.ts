@@ -320,11 +320,14 @@ function results(state: State, ctx: GameCtx) {
   return ctx.players.map((p) => ({ playerId: p.id, points: scores[p.id] || 0, won: most > 0 && scores[p.id] === most }));
 }
 
+/** When the winner has been crowned and everyone has had a look. */
+const needsUntil = (state: State) => (state.phase === 'reveal' ? (state.revealedAt ?? 0) + CROWN_AT_MS + CROWNED_MS : null);
+
 /** Whoever hasn't voted, and then everyone until the winner has been crowned. */
 function needs(state: State, ctx: GameCtx) {
   const everyone = ctx.players.map((p) => p.id);
   if (state.phase === 'ask') return everyone.filter((id) => !(id in state.votes));
-  return state.phase === 'reveal' && ctx.now < (state.revealedAt ?? 0) + CROWN_AT_MS + CROWNED_MS ? everyone : [];
+  return ctx.now < (needsUntil(state) ?? 0) ? everyone : [];
 }
 
 const rules = {
@@ -341,6 +344,7 @@ const rules = {
   playersChanged,
   isOver: (state: State) => state.phase === 'awards',
   needs,
+  needsUntil,
   results,
   view,
 };

@@ -1,6 +1,7 @@
 // Live news: tells every screen that has a game open that something changed, the moment it does.
-// The news never says what changed, only where to look, so nothing secret can leak through it:
-// a screen then asks for the latest as itself, the usual way. See LiveRoom in worker.ts.
+// The news doesn't say what changed, only where to look, so nothing secret can leak through it:
+// a screen then asks for the latest as itself, the usual way. The one exception is a drawing in
+// progress, which everyone may watch anyway. See LiveRoom in worker.ts.
 
 import { keepGoing, liveRooms } from './cloudflare';
 
@@ -8,7 +9,14 @@ export type News =
   /** The family game changed. */
   | { topic: 'room'; version: number }
   /** A mini game changed, or a challenge was made, answered or taken back (version 0 means it's gone). */
-  | { topic: 'mini'; id: string; version: number; players: string[] };
+  | { topic: 'mini'; id: string; version: number; players: string[] }
+  /** Sketch and Guess: the next strokes of the drawing called `sheet`. `ops` is what the artist's phone sent. */
+  | { topic: 'ink'; sheet: string; seq: number; ms: number; ops: unknown[] }
+  /** To ALL_GAMES only: a game started, ended, or changed in the list of running games. */
+  | { topic: 'games' };
+
+/** Stands in for a game's code, for screens that show the list of running games. No real code has an I or an L in it. */
+export const ALL_GAMES = 'LIST';
 
 /** Sends news to everyone who has this game open. Never slows a move down or makes it fail: screens still check now and then. */
 export function tell(code: string, news: News) {

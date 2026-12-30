@@ -112,28 +112,39 @@ class Connection {
 const connections = new Map<string, Connection>();
 
 /**
- * Calls `onNews` whenever this game changes. Returns whether the connection is up: while it
- * isn't, check for changes as often as you would without it. Keep checking now and then even
- * when it is, because that's also how a game knows a player is still here.
+ * Hears a game's live news outside of React. `status` is called whenever the connection goes
+ * up or down, and right away if it's already up. Returns a function that stops it.
  */
-export function useLive(rawCode: string, onNews: (news: LiveNews) => void) {
+export function listen(rawCode: string, listener: Listener) {
   const code = rawCode.toUpperCase();
+  let connection = connections.get(code);
+  if (!connection) connections.set(code, (connection = new Connection(code)));
+  const { listeners } = connection;
+  listeners.add(listener);
+  if (connection.connected) listener.status(true);
+  return () => {
+    if (!listeners.delete(listener) || listeners.size) return;
+    connection.close();
+    connections.delete(code);
+  };
+}
+
+/**
+ * Calls `onNews` whenever this game changes. Returns whether the connection is up: while it
+ * isn't, check for changes as often as you would without it. To keep a whole game up to date,
+ * use `keepUp` instead, which does that part too.
+ */
+export function useLive(code: string, onNews: (news: LiveNews) => void) {
   const [connected, setConnected] = useState(false);
   const latest = useRef(onNews);
   useEffect(() => {
     latest.current = onNews;
   });
   useEffect(() => {
-    let connection = connections.get(code);
-    if (!connection) connections.set(code, (connection = new Connection(code)));
-    const listener: Listener = { news: (news) => latest.current(news), status: setConnected };
-    connection.listeners.add(listener);
-    setConnected(connection.connected);
+    const stop = listen(code, { news: (news) => latest.current(news), status: setConnected });
     return () => {
-      connection.listeners.delete(listener);
-      if (connection.listeners.size) return;
-      connection.close();
-      connections.delete(code);
+      stop();
+      setConnected(false);
     };
   }, [code]);
   return connected;

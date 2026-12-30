@@ -49,6 +49,7 @@ export default function Tv({ view, room, size }: TvProps<View, Settings>) {
     <div className={`${styles.tv} ${tone}`} data-size={size} data-phase={view.phase}>
       <Board
         key={done ? `gallery${shown?.sheet}` : 'live'}
+        code={room.code}
         sheet={sheet}
         live={view.phase === 'draw'}
         quick
