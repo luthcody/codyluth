@@ -1,7 +1,7 @@
 // Drawing Telephone. Everyone starts a chain by writing something. The chains then move
 // one person along, again and again: draw what you were given, then the next person says
 // what they think the drawing is, then the next draws that. At the end every chain is
-// played back, and everyone votes for the step they liked best.
+// played back, and then everyone votes for the best drawings of the whole game.
 
 export type Settings = {
   /** Seconds each person gets for a step, counted from when they look at it. */
@@ -26,8 +26,10 @@ export type Entry = {
   sheet: string | null;
   /** True when the game wrote it, because the player ran out of time. */
   auto: boolean;
-  /** How many people picked it as their favourite. */
+  /** For a drawing: how many people picked it as one of the best. */
   votes: number;
+  /** 1, 2 or 3 if it finished among the best drawings of the game. */
+  rank?: number;
 };
 
 export type Chain = {
@@ -57,11 +59,11 @@ export type Task = {
   done: boolean;
 };
 
-/** play: everyone is writing, drawing or guessing. show: the chains are played back. done: the scores. */
-export type TelephonePhase = 'play' | 'show' | 'done';
+/** play: everyone is writing, drawing or guessing. show: the chains are played back. vote: everyone picks the best drawings. done: the scores. */
+export type TelephonePhase = 'play' | 'show' | 'vote' | 'done';
 
-/** reveal: the chain's steps appear one by one. vote: pick a favourite. result: who got the votes. */
-export type ShowStage = 'reveal' | 'vote' | 'result';
+/** reveal: the chain's steps appear one by one. result: how it began and where it ended up. */
+export type ShowStage = 'reveal' | 'result';
 
 export type Show = {
   chain: number;
@@ -69,9 +71,19 @@ export type Show = {
   shown: number;
   stage: ShowStage;
   until: number;
-  /** Who voted for which step of this chain. */
-  votes: Record<string, number>;
 };
+
+/** The vote at the end, on every drawing of the game. */
+export type Vote = {
+  until: number;
+  /** The drawings each player picked, by sheet. */
+  picks: Record<string, string[]>;
+  /** Players who have said they're finished choosing. */
+  done: string[];
+};
+
+/** A drawing in the vote or on the podium, with what its artist was told to draw. */
+export type Drawing = { sheet: string; by: string; byName: string; prompt: string | null; votes: number; rank: number | null };
 
 /** Everything the server knows. Only view() decides what leaves it. */
 export type State = {
@@ -91,6 +103,7 @@ export type State = {
   /** Players who didn't look at their last step. They get less waiting next time. */
   idle: string[];
   show: Show | null;
+  vote: Vote | null;
   points: Record<string, number>;
   usedIdeas: string[];
 };
@@ -133,11 +146,21 @@ export type View = {
     length: number;
     stage: ShowStage;
     until: number;
-    voted: string[];
-    /** The votes cast from this device. */
-    myVotes: Record<string, number>;
     survived: boolean;
   } | null;
+  vote: {
+    until: number;
+    /** Every drawing of the game. Votes stay hidden until the count. */
+    drawings: Drawing[];
+    /** How many drawings each person may pick. */
+    most: number;
+    /** What the players on this device have picked so far. */
+    myPicks: Record<string, string[]>;
+    /** Everyone who has finished voting. */
+    done: string[];
+  } | null;
+  /** The best drawings, once the game is over: first, second and third place (ties share a place). */
+  top: Drawing[];
   /** Every chain, once the game is over. */
   chains: Chain[];
   points: Record<string, number>;
@@ -148,10 +171,12 @@ export const GRACE_MS = 6 * 1000; // for a phone to send what was made when time
 export const IDLE_LIMIT_MS = 15 * 1000;
 export const TEXT_MS = 5 * 1000;
 export const DRAWING_MS = 9 * 1000;
-export const VOTE_MS = 15 * 1000;
+export const VOTE_MS = 45 * 1000;
 export const RESULT_MS = 6 * 1000;
 export const MAX_TEXT = 60;
-export const VOTE_POINTS = 100;
+/** Points for the artists of the first, second and third most picked drawings. */
+export const RANK_POINTS = [300, 200, 100];
+export const MAX_PICKS = 3;
 export const SURVIVED_POINTS = 50;
 
 /** How long the game waits for someone who hasn't looked yet. People sharing a phone take turns. */

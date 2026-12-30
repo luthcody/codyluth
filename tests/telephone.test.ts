@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { expect, it, test } from 'vitest';
 import type { GameView } from '../lib/games/kit/types';
-import telephone, { plain, stepsFor } from '../lib/games/telephone';
+import telephone, { drawingsOf, plain, stepsFor } from '../lib/games/telephone';
 import { cleanDrawing } from '../lib/games/telephone/drawings';
 import { DRAWING_MS, GRACE_MS, IDLE_LIMIT_MS, RESULT_MS, Settings, State, TEXT_MS, VOTE_MS, lookLimit } from '../lib/games/telephone/types';
-import { call, setUpDatabase } from './helpers';
+import { dealIdeas, usable } from '../lib/games/telephone/ideas';
+import { IDEAS } from '../lib/games/telephone/prompts';
+import { call, database, setUpDatabase } from './helpers';
 
 const settings: Settings = { seconds: 20, steps: 5 };
 const people = ['Ann', 'Ben', 'Cat', 'Dan'].map((name, i) => ({ id: `p${i + 1}`, name, online: true }));
@@ -163,9 +165,19 @@ function atTheShow() {
   return { state, who };
 }
 
-test('the show reveals a chain step by step, then asks for a favourite', () => {
+/** Lets the show run to its end without anyone touching anything. Returns the game clock. */
+function watchTheShow(state: State, who: typeof people) {
+  let now = 0;
+  for (let i = 0; i < 40 && state.phase === 'show'; i++) {
+    now = telephone.due!(state)!;
+    telephone.tick!(state, at(now, who));
+  }
+  return now;
+}
+
+test('the show reveals a chain step by step, with no vote in between', () => {
   const { state, who } = atTheShow();
-  let view = telephone.view(state, [], at(1000, who));
+  const view = telephone.view(state, [], at(1000, who));
   assert.equal(view.show!.entries.length, 1);
   assert.equal(view.show!.length, 3);
   assert.equal(view.show!.of, 3);
@@ -176,48 +188,87 @@ test('the show reveals a chain step by step, then asks for a favourite', () => {
   assert.equal(telephone.due!(state), 1000 + TEXT_MS + DRAWING_MS);
   telephone.tick!(state, at(20000, who));
   telephone.tick!(state, at(30000, who));
-  assert.equal(state.show!.stage, 'vote');
-  assert.equal(state.show!.until, 30000 + VOTE_MS);
-
-  assert.throws(() => telephone.act(state, 'p1', { type: 'vote', entry: 0 }, at(31000, who)), /your own/);
-  assert.throws(() => telephone.act(state, 'p1', { type: 'vote', entry: 9 }, at(31000, who)), /Pick one/);
-  telephone.act(state, 'p1', { type: 'vote', entry: 1 }, at(31000, who));
-  telephone.act(state, 'p2', { type: 'vote', entry: 2 }, at(31000, who));
-  view = telephone.view(state, ['p1'], at(31000, who));
-  assert.deepEqual(view.show!.myVotes, { p1: 1 });
-  assert.deepEqual(view.show!.voted, ['p1', 'p2']);
-  assert.equal(view.show!.entries[1].votes, 0); // not counted until everyone has voted
-  telephone.act(state, 'p3', { type: 'vote', entry: 1 }, at(32000, who));
-
+  // The phrase made it to the end: 50 each. Then straight on to the next chain.
   assert.equal(state.show!.stage, 'result');
-  assert.deepEqual(state.chains[0].entries.map((entry) => entry.votes), [0, 2, 1]);
-  // p2's drawing got two votes, p3's guess one, and the phrase made it to the end: 50 each.
+  assert.equal(state.show!.until, 30000 + RESULT_MS);
   assert.equal(state.chains[0].survived, true);
-  assert.deepEqual(state.points, { p1: 50, p2: 250, p3: 150 });
-  telephone.tick!(state, at(32000 + RESULT_MS, who));
+  assert.deepEqual(state.points, { p1: 50, p2: 50, p3: 50 });
+  assert.throws(() => telephone.act(state, 'p1', { type: 'pick', sheet: state.chains[0].entries[1].sheet }, at(31000, who)), /vote is over/);
+  telephone.tick!(state, at(30000 + RESULT_MS, who));
   assert.equal(state.show!.chain, 1);
   assert.equal(state.show!.stage, 'reveal');
 });
 
-test('the game ends after the last chain, with points for the leaderboard', () => {
+test('after the last chain everyone picks the best drawings of the whole game', () => {
   const { state, who } = atTheShow();
-  let now = 0;
-  for (let i = 0; i < 40 && state.phase === 'show'; i++) {
-    if (state.show!.stage === 'vote' && state.show!.chain === 0) telephone.act(state, 'p1', { type: 'vote', entry: 1 }, at(now, who));
-    now = telephone.due!(state)!;
-    telephone.tick!(state, at(now, who));
-  }
+  const now = watchTheShow(state, who);
+  assert.equal(state.phase, 'vote');
+  assert.equal(telephone.due!(state), now + VOTE_MS);
+  // Three drawings: p2 drew for chain 0, p3 for chain 1, p1 for chain 2.
+  const sheets = Object.fromEntries(drawingsOf(state).map((drawing) => [drawing.by, drawing.sheet]));
+  let view = telephone.view(state, ['p1'], at(now, who));
+  assert.equal(view.vote!.drawings.length, 3);
+  assert.equal(view.vote!.most, 3);
+  assert.equal(view.vote!.drawings[0].prompt, 'A cat in the hat!');
+  assert.deepEqual(telephone.needs!(state, at(now, who)), ['p1', 'p2', 'p3']);
+
+  assert.throws(() => telephone.act(state, 'p1', { type: 'pick', sheet: sheets.p1 }, at(now, who)), /your own/);
+  assert.throws(() => telephone.act(state, 'p1', { type: 'pick', sheet: 'nope' }, at(now, who)), /Pick one/);
+  assert.throws(() => telephone.act(state, 'p1', { type: 'voted' }, at(now, who)), /Pick a drawing first/);
+  telephone.act(state, 'p1', { type: 'pick', sheet: sheets.p2 }, at(now, who));
+  telephone.act(state, 'p1', { type: 'pick', sheet: sheets.p3 }, at(now, who));
+  // Only two of the three are not p1's own, so that's all p1 may pick.
+  telephone.act(state, 'p1', { type: 'pick', sheet: sheets.p3 }, at(now, who)); // taken back
+  telephone.act(state, 'p1', { type: 'voted' }, at(now, who));
+  view = telephone.view(state, ['p1'], at(now, who));
+  assert.deepEqual(view.vote!.myPicks, { p1: [sheets.p2] });
+  assert.deepEqual(view.vote!.done, ['p1']);
+  assert.ok(view.vote!.drawings.every((drawing) => drawing.votes === 0)); // nothing shows until the count
+  assert.deepEqual(telephone.view(state, [], at(now, who)).vote!.myPicks, {});
+  assert.deepEqual(telephone.needs!(state, at(now, who)), ['p2', 'p3']);
+
+  telephone.act(state, 'p2', { type: 'pick', sheet: sheets.p3 }, at(now, who));
+  telephone.act(state, 'p2', { type: 'voted' }, at(now, who));
+  telephone.act(state, 'p3', { type: 'pick', sheet: sheets.p2 }, at(now, who));
+  telephone.act(state, 'p3', { type: 'pick', sheet: sheets.p1 }, at(now, who));
+  assert.equal(state.phase, 'vote');
+  telephone.act(state, 'p3', { type: 'voted' }, at(now, who));
+
+  // p2's drawing got two picks: first. p3's and p1's got one each: joint second.
   assert.equal(state.phase, 'done');
   assert.equal(telephone.isOver!(state), true);
   assert.equal(telephone.due!(state), null);
-  const view = telephone.view(state, [], at(now, who));
+  assert.deepEqual(state.points, { p1: 50 + 200, p2: 50 + 300, p3: 50 + 200 });
+  view = telephone.view(state, [], at(now, who));
+  assert.deepEqual(view.top.map((drawing) => [drawing.by, drawing.votes, drawing.rank]), [['p2', 2, 1], ['p3', 1, 2], ['p1', 1, 2]]);
   assert.equal(view.chains.length, 3);
   assert.deepEqual(view.winners, ['p2']);
   assert.deepEqual(telephone.results!(state, at(now, who)), [
-    { playerId: 'p1', points: 50, won: false },
-    { playerId: 'p2', points: 150, won: true },
-    { playerId: 'p3', points: 50, won: false },
+    { playerId: 'p1', points: 250, won: false },
+    { playerId: 'p2', points: 350, won: true },
+    { playerId: 'p3', points: 250, won: false },
   ]);
+});
+
+test('the vote ends by itself when time runs out, and only the top three places score', () => {
+  const { state, who } = atTheShow();
+  const now = watchTheShow(state, who);
+  const sheets = Object.fromEntries(drawingsOf(state).map((drawing) => [drawing.by, drawing.sheet]));
+  telephone.act(state, 'p1', { type: 'pick', sheet: sheets.p2 }, at(now, who));
+  // Nobody says they're finished: picks made so far still count.
+  telephone.tick!(state, at(now + VOTE_MS, who));
+  assert.equal(state.phase, 'done');
+  assert.deepEqual(state.points, { p1: 50, p2: 350, p3: 50 });
+  assert.deepEqual(telephone.view(state, [], at(now, who)).top.map((drawing) => drawing.by), ['p2']);
+});
+
+test('with no drawings to vote on the game simply ends', () => {
+  const { state, who } = game();
+  everyone(state, who, 0);
+  telephone.master!(state, { type: 'skip' }, at(1000, who)); // nobody draws
+  telephone.master!(state, { type: 'skip' }, at(2000, who));
+  assert.equal(state.phase, 'done');
+  assert.deepEqual(telephone.view(state, [], at(3000, who)).top, []);
 });
 
 test('small differences do not stop a phrase from surviving', () => {
@@ -287,4 +338,54 @@ it('saves a drawing for whoever holds the pen, and hands it to the next person',
   expect(sheet).not.toBe('');
   expect((await call('/telephone/drawing?sheet=0123456789abcdef')).status).toBe(404);
   expect((await call(`/telephone/drawing?sheet=${sheet}`, { cookie: null })).status).toBe(401);
+});
+
+// ---- ready-made ideas that don't come round again
+
+const offered = async () => (await database.prepare('SELECT key FROM telephone_ideas WHERE dealt_at IS NOT NULL').all<{ key: string }>()).results.length;
+
+it('never offers the same idea twice until every one has been offered, then starts with the oldest', async () => {
+  const seen = new Set<string>();
+  const rounds = Math.floor(IDEAS.length / 3);
+  let first: string[] = [];
+  for (let i = 0; i < rounds; i++) {
+    const { ideas } = await dealIdeas(3, 1000 + i);
+    if (!i) first = ideas;
+    expect(ideas).toHaveLength(3);
+    for (const idea of ideas) {
+      expect(seen.has(idea)).toBe(false);
+      seen.add(idea);
+    }
+  }
+  expect(await offered()).toBe(rounds * 3);
+  const left = IDEAS.length - rounds * 3;
+  const { ideas, unseenLeft } = await dealIdeas(3, 9000);
+  expect(unseenLeft).toBe(0);
+  expect(ideas.slice(0, left).every((idea) => !seen.has(idea))).toBe(true);
+  expect(ideas.slice(left).every((idea) => first.includes(idea))).toBe(true);
+});
+
+it('only hands ideas to a phone that is playing', async () => {
+  const { code, token } = await (await call('/play', { method: 'POST', json: { kind: 'telephone' } })).json();
+  const ask = (player: string | null, cookie?: null) => call('/telephone/ideas', { method: 'POST', json: { code }, player, cookie });
+  for (const name of ['Ann', 'Ben', 'Cat']) await call(`/play/${code}`, { method: 'POST', player: token, json: { type: 'join', name } });
+  expect((await ask(token)).status).toBe(403); // still in the lobby
+  await call(`/play/${code}`, { method: 'POST', player: token, json: { type: 'start' } });
+  expect((await ask('someone-else')).status).toBe(403);
+  expect((await ask(token, null)).status).toBe(401);
+  const response = await ask(token);
+  expect(response.status).toBe(200);
+  const { ideas } = await response.json();
+  expect(ideas).toHaveLength(3);
+  expect(await offered()).toBe(3);
+  const again = (await (await ask(token)).json()).ideas;
+  expect(again.some((idea: string) => ideas.includes(idea))).toBe(false);
+});
+
+it('keeps only new ideas that are short, kind and not already known', () => {
+  const known = new Set(['a cat driving a bus']);
+  expect(usable(['A Goat In A Hammock.', 'a cat driving a bus', 'a goat in a hammock', 'x', 'a drunk uncle', 'a cow with 3 legs', 42, 'an owl delivering the morning post'], known)).toEqual([
+    'a goat in a hammock',
+    'an owl delivering the morning post',
+  ]);
 });
