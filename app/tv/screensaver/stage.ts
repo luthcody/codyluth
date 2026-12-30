@@ -3,6 +3,7 @@
 // once a frame with transforms only, which even a slow TV browser can keep smooth.
 
 import { Person } from '../../../lib/games/types';
+import type { Artwork } from './gallery';
 
 /** One face in a scene. `label` replaces the name under it, for scenes that show one. */
 export type Actor = { person: Person; label?: string };
@@ -33,6 +34,10 @@ export type Stage = {
   h: number;
   u: number;
   sprites: Sprite[];
+  /** What holds the faces, for a scene that brings more than faces. Whatever is added goes when the scene does. */
+  root: HTMLElement;
+  /** Something to do when the scene is over, however it ends. */
+  after(tidy: () => void): void;
   /** Big words on the screen. An empty string takes them away. */
   say(text: string): void;
   /** A pop of dots. */
@@ -44,7 +49,7 @@ export type Stage = {
 export type Champions = { game: string; rows: { person: Person; wins: number }[] };
 
 /** What scenes can use besides the family's faces. */
-export type Extras = { champions: Champions[] };
+export type Extras = { champions: Champions[]; drawings: Artwork[] };
 
 export type Scene = {
   name: string;
@@ -56,6 +61,10 @@ export type Scene = {
   words?: 'under';
   /** False when this scene can't play right now. */
   ready?(people: Person[], extras: Extras): boolean;
+  /** True when it should play next instead of waiting its turn. `since` is how many scenes have played since it last did. */
+  due?(people: Person[], extras: Extras, since: number): boolean;
+  /** True when it has something that shouldn't wait for the scene now playing to finish. */
+  breaking?(extras: Extras): boolean;
   /** Who is in it. At most MAX_CAST. */
   cast(people: Person[], extras: Extras): Actor[];
   /** Sets the faces up, and returns what to do on every frame. `t` is seconds since the start. */

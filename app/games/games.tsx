@@ -11,6 +11,7 @@ import { Leaderboard } from './kit/faces';
 import { FamilyGate } from './kit/gate';
 import { useLive } from './kit/live';
 import { WhoBar, WhoGate } from './kit/who';
+import draw from './draw/draw.module.scss';
 import kit from './kit/kit.module.scss';
 import { createGame, roomPath } from './kit/use-game';
 import { cardOf, cards } from './registry';
@@ -136,6 +137,19 @@ function List() {
             </button>
           ))}
       </div>
+
+      <Link className={draw.banner} href="/games/draw">
+        <span className={draw.squiggle} aria-hidden="true">
+          <svg viewBox="0 0 120 60">
+            <path d="M6 44 C 20 4, 34 4, 44 32 S 66 58, 78 26 S 104 6, 114 30" pathLength="1" />
+          </svg>
+        </span>
+        <span>
+          <strong>Draw for the TV</strong>
+          <small>Doodle anything, and it goes up on the TV with your face.</small>
+        </span>
+        <em>Draw</em>
+      </Link>
 
       <h2 className={kit.sub}>Leaderboards</h2>
       <div className={kit.boardPick}>

@@ -30,7 +30,8 @@ describe('the TV screensaver', () => {
   });
 
   it('gives every scene a cast it can use, whatever the size of the family', () => {
-    const extras = { champions: [{ game: 'Family Bingo', rows: [{ person: family(1)[0], wins: 2 }] }] };
+    const art = (id: string) => ({ id, name: 'Person 0', title: '', at: 1, by: family(1)[0], strokes: [[1, 1, 10, 10, 500, 500]] });
+    const extras = { champions: [{ game: 'Family Bingo', rows: [{ person: family(1)[0], wins: 2 }] }], drawings: ['a', 'b', 'c'].map(art) };
     for (const count of [1, 2, 5, 14, 60]) {
       for (const scene of scenes) {
         const cast = scene.cast(family(count), extras);
@@ -38,7 +39,7 @@ describe('the TV screensaver', () => {
         expect(cast.length, `${scene.name} with ${count}`).toBeLessThanOrEqual(MAX_CAST);
       }
     }
-    expect(scenes.find((scene) => scene.name === 'podium')!.ready!(family(5), { champions: [] })).toBe(false);
+    expect(scenes.find((scene) => scene.name === 'podium')!.ready!(family(5), { champions: [], drawings: [] })).toBe(false);
     expect(new Set(scenes.map((scene) => scene.name)).size).toBe(scenes.length);
   });
 });
