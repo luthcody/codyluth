@@ -15,6 +15,7 @@ import * as link from '../app/api/games/people/link/route';
 import * as people from '../app/api/games/people/route';
 import * as play from '../app/api/games/play/route';
 import * as playing from '../app/api/games/play/[code]/route';
+import * as mini from '../app/api/games/mini/[code]/route';
 import * as pass from '../app/api/games/session/pass/route';
 import * as session from '../app/api/games/session/route';
 import * as strokes from '../app/api/games/sketch/strokes/route';
@@ -54,7 +55,7 @@ export function setUpDatabase() {
     delete env.GAMES_DEMO;
     (globalThis as any)[Symbol.for('__cloudflare-context__')] = { env, ctx: { waitUntil: () => {} }, cf: {} };
     await database.batch(
-      ['people', 'person_originals', 'openai_usage', 'rooms', 'presence', 'seats', 'sketch_strokes', 'telephone_drawings', 'scores', 'drawings', 'sign_in_attempts'].map((table) => database.prepare(`DELETE FROM ${table}`))
+      ['people', 'person_originals', 'openai_usage', 'rooms', 'presence', 'seats', 'sketch_strokes', 'telephone_drawings', 'duels', 'scores', 'drawings', 'sign_in_attempts'].map((table) => database.prepare(`DELETE FROM ${table}`))
     );
   });
 
@@ -92,6 +93,7 @@ export async function call(path: string, options: Options = {}): Promise<Respons
   else if (root === 'session') route = session;
   else if (root === 'play' && id) [route, context] = [playing, params({ code: id })];
   else if (root === 'play') route = play;
+  else if (root === 'mini') [route, context] = [mini, params({ code: id })];
   else if (root === 'leaderboard') route = leaderboard;
   else if (root === 'sketch') route = strokes;
   else if (root === 'drawings' && id) [route, context] = [drawing, params({ id })];

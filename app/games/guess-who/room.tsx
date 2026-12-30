@@ -18,6 +18,7 @@ import { JoinQr } from '../kit/qr';
 import { PlayerFace } from '../kit/faces';
 import { Who, WhoFace, joinBody, useWho, whoKey, whoName } from '../kit/who';
 import kit from '../kit/kit.module.scss';
+import { Minis } from '../mini/minis';
 
 const POLL_MS = 1500;
 const IDLE_POLL_MS = 5000;
@@ -32,6 +33,8 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
   const [problem, setProblem] = useState('');
   const [offline, setOffline] = useState(false);
   const [busy, setBusy] = useState(false);
+  const checkNow = useRef<() => void>(() => undefined);
+  const refresh = useCallback(() => checkNow.current(), []);
   const token = useRef<string | null>(null);
   const signedOut = useRef(onSignedOut);
   useEffect(() => {
@@ -50,8 +53,18 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
     let lastVersion = 0;
     let lastChange = Date.now();
 
+    let asking = false;
+    let askAgain = false;
+    checkNow.current = () => {
+      lastChange = Date.now();
+      if (asking) askAgain = true;
+      else poll();
+    };
+
     const poll = async () => {
       clearTimeout(timer);
+      asking = true;
+      askAgain = false;
       const sentToken = token.current;
       try {
         const result = await api(`/guess-who/${encodeURIComponent(code)}`, {
@@ -73,7 +86,9 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
         if (status === 404) return setProblem((error as ApiError).message);
         setOffline(true);
       }
+      asking = false;
       clearTimeout(timer);
+      if (askAgain) return poll();
       if (!document.hidden) timer = setTimeout(poll, Date.now() - lastChange > IDLE_AFTER_MS ? IDLE_POLL_MS : POLL_MS);
     };
 
@@ -203,6 +218,16 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
           Leave game
         </ConfirmButton>
       )}
+      <Minis
+        code={room.code}
+        name="Guess Who"
+        phase={playing ? 'playing' : room.phase}
+        players={room.players}
+        mine={room.mine.map((p) => p.id)}
+        summary={room.minis}
+        token={() => token.current}
+        refresh={refresh}
+      />
     </div>
   );
 }

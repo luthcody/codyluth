@@ -1,25 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db, familyCode, isConfigured, toHex } from './cloudflare';
+import { db, familyCode, isConfigured } from './cloudflare';
+import { COOKIE, normalize, safeEqual, sessionValue, sign as signWith } from './family';
 
-const COOKIE = 'family_games';
 const MAX_ATTEMPTS = 10;
 const WINDOW_MS = 10 * 60 * 1000;
 
-const encode = (value: string) => new TextEncoder().encode(value);
-const normalize = (code: string) => code.trim().toLowerCase();
-
-async function sign(message: string) {
-  const key = await crypto.subtle.importKey(
-    'raw',
-    encode(normalize(familyCode())),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
-  return toHex(new Uint8Array(await crypto.subtle.sign('HMAC', key, encode(message))));
-}
-
-const sessionValue = () => sign('family-games-session-v1');
+const sign = (message: string) => signWith(familyCode(), message);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const today = () => Math.floor(Date.now() / DAY_MS);
@@ -41,17 +27,9 @@ async function passIsGood(pass: string, room: string | null) {
   return (await Promise.all(days.map((good) => safeEqual(pass, good)))).some(Boolean);
 }
 
-/** Compares hashes in full, so timing doesn't reveal how much of a guess was right. */
-async function safeEqual(a: string, b: string) {
-  const [x, y] = await Promise.all(
-    [a, b].map(async (value) => new Uint8Array(await crypto.subtle.digest('SHA-256', encode(value))))
-  );
-  return x.reduce((difference, byte, i) => difference | (byte ^ y[i]), 0) === 0;
-}
-
 export async function isSignedIn(req: NextRequest) {
   const cookie = req.cookies.get(COOKIE)?.value;
-  return isConfigured() && !!cookie && safeEqual(cookie, await sessionValue());
+  return isConfigured() && !!cookie && safeEqual(cookie, await sessionValue(familyCode()));
 }
 
 /** Returns an error response unless this device has entered the family code. */
@@ -91,7 +69,7 @@ export async function signIn(req: NextRequest, attempt: unknown, pass?: unknown,
 
   await db().prepare('DELETE FROM sign_in_attempts WHERE address = ?').bind(address).run();
   const response = NextResponse.json({ signedIn: true });
-  response.cookies.set(COOKIE, await sessionValue(), {
+  response.cookies.set(COOKIE, await sessionValue(familyCode()), {
     httpOnly: true,
     sameSite: 'lax',
     secure: req.nextUrl.protocol === 'https:',

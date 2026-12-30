@@ -16,6 +16,7 @@ import {
   seenWithin,
   shuffle,
 } from './kit/store';
+import { summarize } from './mini/store';
 import { cleanName, getPerson, listPeople } from './people';
 import { recordResults } from './kit/scores';
 import {
@@ -170,6 +171,28 @@ export async function viewRoom(code: string, token: string | null) {
   return view(room, version, token);
 }
 
+/**
+ * Who has something to do right now: the captain asking or flipping, the teammates who
+ * haven't agreed to a guess yet, or the whole team being asked. Everyone else is waiting.
+ */
+function needs(room: Room): string[] {
+  if (room.paused || room.ended) return [];
+  const captain = room.captains[room.turn];
+  if (room.phase === 'answer') return membersOf(room, otherTeam(room.turn)).map((p) => p.id);
+  if (room.phase === 'ask' && room.proposal) {
+    const { agreed } = room.proposal;
+    return membersOf(room, room.turn).flatMap((p) => (p.id === captain || agreed.includes(p.id) ? [] : [p.id]));
+  }
+  return (room.phase === 'ask' || room.phase === 'flip') && captain ? [captain] : [];
+}
+
+/** Who is in the game and who it needs, for the mini games. */
+export async function attention(code: string) {
+  const { room } = await loadRoom(code);
+  const online = seenWithin(await loadSeen(room.code), ONLINE_MS);
+  return { players: room.players.map(({ id, name }) => ({ id, name, online: online(id) })), needed: needs(room) };
+}
+
 async function view(room: Room, version: number, token: string | null): Promise<RoomView> {
   const mine = playersOn(room, token);
   const me = leadOf(room, mine);
@@ -214,6 +237,7 @@ async function view(room: Room, version: number, token: string | null): Promise<
     masterName: room.players.find((p) => p.token === room.master)?.name ?? null,
     isMaster: !!token && token === room.master,
     masterAway: masterAway(room, seen),
+    minis: await summarize(room.code, mine.map((p) => p.id), room.players, needs(room)),
   };
 }
 
