@@ -494,29 +494,145 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   }
 }
 
-// Voting: every step side by side, so nobody has to scroll to choose.
-[data-stage='vote'] .thread {
-  flex-direction: row;
+// ---- the vote at the end: every drawing of the game
+
+.thumb {
+  box-shadow: 0 0 0 2px $line;
+}
+
+.gallery {
+  display: flex;
   flex-wrap: wrap;
   gap: 14px 12px;
-  padding-left: 0;
-  border-left: 0;
+}
 
-  .card {
+.entry {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: calc(50% - 6px);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  animation: stick 0.5s $spring both;
+  animation-delay: calc(var(--i) * 40ms);
+  transition: transform 0.3s $spring, opacity 0.2s;
+
+  &:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+
+  &:disabled:not(.picked) {
+    opacity: 0.5;
+  }
+
+  &.picked .thumb {
+    box-shadow: 0 0 0 4px $hot, 0 0 30px -6px $hot;
+  }
+
+  &.own .thumb {
+    box-shadow: 0 0 0 2px $line;
+  }
+}
+
+.caption {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: $strong;
+
+  > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    display: block;
+    font-size: 0.85em;
+    font-weight: 500;
+    color: $muted;
+  }
+}
+
+.tick {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: $hot;
+  color: #fff;
+  font: 900 15px/30px $display-font;
+  text-align: center;
+  animation: pop 0.35s $spring both;
+}
+
+.sticky {
+  position: -webkit-sticky;
+  position: sticky;
+  bottom: 12px;
+  box-shadow: 0 10px 30px -8px var(--shadow);
+}
+
+// The best drawings of the game.
+.podium {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
     width: calc(50% - 6px);
+    animation: stick 0.6s $spring both;
+    animation-delay: calc(var(--i) * 250ms);
+  }
 
-    &::before {
-      display: none;
+  li[data-rank='1'] {
+    width: 100%;
+
+    .thumb {
+      box-shadow: 0 0 0 4px var(--team), 0 0 50px -10px var(--team);
     }
   }
+}
 
-  .by {
-    font-size: 12px;
-  }
+.medal {
+  position: absolute;
+  top: -0.5em;
+  left: -0.4em;
+  padding: 0.25em 0.7em;
+  border-radius: 0.3em 0.3em 1em 0.3em;
+  background: var(--paper);
+  color: var(--paper-ink);
+  font: 900 15px $display-font;
+  transform: rotate(-8deg);
 
-  .note {
-    padding: 10px 12px;
-    font-size: 15px;
+  [data-rank='1'] > & {
+    background: var(--team);
+    color: $on-accent;
+    font-size: 20px;
   }
 }
 
@@ -995,6 +1111,89 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   }
 }
 
+// Every drawing of the game, for the vote.
+.tvGallery {
+  --thumb: 18;
+  flex: none;
+  width: calc(var(--u) * 67);
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+
+  &[data-many='some'] {
+    --thumb: 14;
+  }
+
+  &[data-many='yes'] {
+    --thumb: 11.4;
+  }
+
+  &[data-many='lots'] {
+    --thumb: 7;
+  }
+
+  .entry {
+    width: calc(var(--u) * var(--thumb));
+    margin: calc(var(--u) * 0.6) calc(var(--u) * 0.8);
+    cursor: default;
+
+    > * + * {
+      margin-top: calc(var(--u) * 0.5);
+    }
+  }
+
+  .caption {
+    height: 2.4em;
+    font-size: calc(var(--u) * var(--thumb) * 0.075);
+  }
+
+  &[data-many='lots'] .caption {
+    display: none;
+  }
+}
+
+.tvPodium {
+  flex: none;
+  width: calc(var(--u) * 62);
+  align-self: center;
+
+  .podium {
+    flex-wrap: nowrap;
+    justify-content: center;
+    gap: 0;
+
+    li {
+      width: calc(var(--u) * 13);
+      margin: 0 calc(var(--u) * 1);
+
+      > * + * {
+        margin-top: calc(var(--u) * 0.6);
+      }
+    }
+
+    li[data-rank='1'] {
+      width: calc(var(--u) * 21);
+    }
+
+    li[data-rank='2'] {
+      width: calc(var(--u) * 16);
+    }
+  }
+
+  .caption {
+    font-size: calc(var(--u) * 1.4);
+  }
+
+  .medal {
+    font-size: calc(var(--u) * 1.6);
+  }
+
+  [data-rank='1'] > .medal {
+    font-size: calc(var(--u) * 2.2);
+  }
+}
+
 // Everyone on a loop of string.
 .loop {
   position: relative;
@@ -1153,6 +1352,37 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   }
 
   &[data-phase='show'] {
+    justify-content: center;
+  }
+
+  .tvGallery {
+    --thumb: 26;
+    width: auto;
+
+    &[data-many='some'] {
+      --thumb: 20;
+    }
+
+    &[data-many='yes'] {
+      --thumb: 16;
+    }
+
+    &[data-many='lots'] {
+      --thumb: 10;
+    }
+  }
+
+  .tvPodium {
+    width: auto;
+  }
+
+  &[data-phase='vote'] .tvSide,
+  &[data-phase='done'] .tvSide {
+    flex: none;
+  }
+
+  &[data-phase='vote'],
+  &[data-phase='done'] {
     justify-content: center;
   }
 

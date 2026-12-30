@@ -5,8 +5,9 @@ import styles from './telephone.module.scss';
 import { TvProps } from '../kit/types';
 import { Countdown, PlayerFace } from '../kit';
 import { Entry, Settings, View } from '../../../lib/games/telephone/types';
-import { Card, Journey, Ladder, WORD, lookup, verb, winnerLine } from './parts';
+import { Card, Journey, Ladder, Podium, WORD, lookup, verb, winnerLine } from './parts';
 import { Picture } from './picture';
+import { Thumb } from './thumb';
 
 type Props = TvProps<View, Settings>;
 
@@ -111,8 +112,6 @@ export default function Tv(props: Props) {
 
   if (show) {
     const current = show.entries[show.entries.length - 1];
-    const most = Math.max(0, ...show.entries.map((entry) => entry.votes));
-    const favourite = show.entries.findIndex((entry) => most > 0 && entry.votes === most);
     return (
       <div className={styles.tv} data-size={size} data-phase="show" data-stage={show.stage}>
         {show.stage === 'reveal' ? (
@@ -149,45 +148,75 @@ export default function Tv(props: Props) {
           <>
             <div className={styles.tvCards} data-many={show.entries.length > 6 ? 'yes' : show.entries.length > 3 ? 'some' : 'no'}>
               {show.entries.map((entry, i) => (
-                <Card key={`${show.chain}:${i}`} entry={entry} index={i} find={find} counted={show.stage === 'result'} best={show.stage === 'result' && i === favourite} />
+                <Card key={`${show.chain}:${i}`} entry={entry} index={i} find={find} />
               ))}
             </div>
             <div className={styles.tvSide}>
               <p className={styles.tvRound}>
                 Chain {show.n} of {show.of}: {show.ownerName}’s
               </p>
-              {show.stage === 'vote' ? (
-                <>
-                  <p className={styles.tvHeadline}>
-                    <span>
-                      Tap your <b>favourite</b> on your phone
-                    </span>
-                  </p>
-                  <Countdown room={room} until={show.until} className={styles.tvCount} />
-                  <p className={styles.tvWaiting}>
-                    {show.voted.length} {show.voted.length === 1 ? 'vote' : 'votes'} in
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className={styles.tvHeadline}>
-                    {favourite >= 0 ? (
-                      <>
-                        <PlayerFace player={find(show.entries[favourite].by, show.entries[favourite].byName)} />
-                        <span>
-                          <b>{show.entries[favourite].byName}</b> got the most love
-                        </span>
-                      </>
-                    ) : (
-                      <span>No votes for this one</span>
-                    )}
-                  </p>
-                  <Journey chain={show} />
-                </>
-              )}
+              <p className={styles.tvHeadline}>
+                <span>{show.survived ? <b>It made it!</b> : <>How did <b>that</b> happen?</>}</span>
+              </p>
+              <Journey chain={show} />
             </div>
           </>
         )}
+      </div>
+    );
+  }
+
+  if (view.vote) {
+    const vote = view.vote;
+    const count = vote.drawings.length;
+    const voters = room.players.filter((player) => vote.drawings.some((drawing) => drawing.by !== player.id)).length;
+    return (
+      <div className={styles.tv} data-size={size} data-phase="vote">
+        <div className={styles.tvGallery} data-many={count > 15 ? 'lots' : count > 8 ? 'yes' : count > 4 ? 'some' : 'no'}>
+          {vote.drawings.map((drawing, i) => (
+            <div key={drawing.sheet} className={styles.entry} style={{ '--i': i } as React.CSSProperties}>
+              <Thumb sheet={drawing.sheet} />
+              <span className={styles.caption}>
+                <PlayerFace player={find(drawing.by, drawing.byName)} />
+                <span>{drawing.prompt || `${drawing.byName}’s drawing`}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+        <div className={styles.tvSide}>
+          <p className={styles.tvRound}>The big vote</p>
+          <p className={styles.tvHeadline}>
+            <span>
+              Pick the <b>{vote.most === 1 ? 'best drawing' : `${vote.most} best drawings`}</b> on your phone
+            </span>
+          </p>
+          <p className={styles.tvHint}>
+            The top three earn their artists <b>300, 200 and 100</b> points.
+          </p>
+          <Countdown room={room} until={vote.until} className={styles.tvCount} />
+          <p className={styles.tvWaiting}>
+            {vote.done.length} of {voters} voted
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (view.top.length) {
+    return (
+      <div className={styles.tv} data-size={size} data-phase="done">
+        <div className={styles.tvPodium}>
+          <Podium top={view.top} find={find} most={size === 'half' ? 4 : 5} />
+        </div>
+        <div className={styles.tvSide}>
+          <p className={styles.tvRound}>Final score</p>
+          <p className={styles.tvHeadline}>
+            <span>
+              <b>{winnerLine(view, find)}</b>
+            </span>
+          </p>
+          <Ladder view={view} players={room.players} most={size === 'half' ? 10 : 6} />
+        </div>
       </div>
     );
   }

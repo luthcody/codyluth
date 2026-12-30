@@ -8,11 +8,14 @@ import {
   Chain,
   DEFAULT_SETTINGS,
   DRAWING_MS,
+  Drawing,
   Entry,
   GRACE_MS,
   IDLE_LIMIT_MS,
+  MAX_PICKS,
   MAX_TEXT,
   MyTask,
+  RANK_POINTS,
   RESULT_MS,
   SECOND_OPTIONS,
   STEP_OPTIONS,
@@ -24,7 +27,6 @@ import {
   Task,
   TaskKind,
   VOTE_MS,
-  VOTE_POINTS,
   View,
   lookLimit,
 } from './types';
@@ -97,7 +99,7 @@ function startStep(state: State, ctx: C) {
 }
 
 /** Adds a player's step to their chain, or nothing if they ran out of time with nothing to show. */
-function finish(state: State, id: string, made: { text?: string; drew?: boolean } | null) {
+function finish(state: State, id: string, made: { text?: string; drew?: boolean; auto?: boolean } | null) {
   const task = state.tasks[id];
   if (!task || task.done) return;
   task.done = true;
@@ -107,7 +109,7 @@ function finish(state: State, id: string, made: { text?: string; drew?: boolean 
   if (task.kind === 'draw') {
     if (made?.drew) chain.entries.push({ ...entry, kind: 'draw', text: null, sheet: task.sheet });
   } else if (made?.text) {
-    chain.entries.push({ ...entry, kind: 'text', text: made.text, sheet: null });
+    chain.entries.push({ ...entry, kind: 'text', text: made.text, sheet: null, auto: !!made.auto });
   } else if (task.kind === 'write') {
     // A chain has to start with something, so the game picks for them.
     chain.entries.push({ ...entry, kind: 'text', text: task.ideas[0] || randomItem(IDEAS), sheet: null, auto: true });
@@ -128,30 +130,18 @@ const moveOnIfDone = (state: State, ctx: C) => {
 
 const entryMs = (entry: Entry) => (entry.kind === 'draw' ? DRAWING_MS : TEXT_MS);
 
-/** Starts playing back the next chain worth showing after `after`, or ends the game. */
+/** Starts playing back the next chain worth showing after `after`. After the last one comes the vote. */
 function showChain(state: State, after: number, ctx: C) {
   const next = state.chains.findIndex((chain, i) => i > after && chain.entries.length > 1);
-  if (next < 0) {
-    state.phase = 'done';
-    state.show = null;
-    return;
-  }
+  if (next < 0) return startVote(state, ctx);
   state.phase = 'show';
-  state.show = { chain: next, shown: 1, stage: 'reveal', until: ctx.now + entryMs(state.chains[next].entries[0]), votes: {} };
+  state.show = { chain: next, shown: 1, stage: 'reveal', until: ctx.now + entryMs(state.chains[next].entries[0]) };
 }
 
-/** Who may vote on a chain: anyone playing, as long as there's a step in it that isn't theirs. */
-const canVote = (chain: Chain, id: string) => chain.entries.some((entry) => entry.by !== id);
-
-function countVotes(state: State, ctx: C) {
+/** The end of a chain: did what was first written make it all the way along? */
+function endChain(state: State, ctx: C) {
   const show = state.show!;
   const chain = state.chains[show.chain];
-  for (const pick of Object.values(show.votes)) {
-    const entry = chain.entries[pick];
-    if (!entry) continue;
-    entry.votes += 1;
-    state.points[entry.by] = (state.points[entry.by] || 0) + VOTE_POINTS;
-  }
   const first = chain.entries[0];
   const end = last(chain)!;
   chain.survived = end !== first && end.kind === 'text' && plain(end.text || '') === plain(first.text || '') && !!plain(first.text || '');
@@ -162,19 +152,69 @@ function countVotes(state: State, ctx: C) {
   show.until = ctx.now + RESULT_MS;
 }
 
-/** The next moment of the show: another step of the chain, then the vote, then its result, then the next chain. */
+/** The next moment of the show: another step of the chain, then how it ended, then the next chain. */
 function showOn(state: State, ctx: C) {
   const show = state.show!;
   const chain = state.chains[show.chain];
   if (show.stage === 'reveal' && show.shown < chain.entries.length) {
     show.until = ctx.now + entryMs(chain.entries[show.shown]);
     show.shown += 1;
-  } else if (show.stage === 'reveal') {
-    show.stage = 'vote';
-    show.until = ctx.now + VOTE_MS;
-    if (!ctx.players.some((player) => canVote(chain, player.id))) countVotes(state, ctx);
-  } else if (show.stage === 'vote') countVotes(state, ctx);
+  } else if (show.stage === 'reveal') endChain(state, ctx);
   else showChain(state, show.chain, ctx);
+}
+
+/** Every drawing of the game, in the order the chains were shown, with what its artist was told to draw. */
+export function drawingsOf(state: State): Drawing[] {
+  return state.chains.flatMap((chain) =>
+    chain.entries.flatMap((entry, i): Drawing[] => {
+      if (entry.kind !== 'draw' || !entry.sheet) return [];
+      const before = chain.entries.slice(0, i).reverse().find((each) => each.kind === 'text');
+      return [{ sheet: entry.sheet, by: entry.by, byName: entry.byName, prompt: before?.text ?? null, votes: entry.votes, rank: entry.rank ?? null }];
+    }),
+  );
+}
+
+/** How many drawings a player may pick: up to three, never their own. */
+const picksFor = (drawings: Drawing[], id: string) => Math.min(MAX_PICKS, drawings.filter((drawing) => drawing.by !== id).length);
+
+/** The vote on the best drawings of the whole game. Skipped when there is nothing anyone could vote for. */
+function startVote(state: State, ctx: C) {
+  state.show = null;
+  const drawings = drawingsOf(state);
+  if (!ctx.players.some((player) => picksFor(drawings, player.id) > 0)) {
+    state.phase = 'done';
+    state.vote = null;
+    return;
+  }
+  state.phase = 'vote';
+  state.vote = { until: ctx.now + VOTE_MS, picks: {}, done: [] };
+}
+
+/** Counts the picks. The three most picked drawings earn their artists points; equal counts share a place. */
+function countVotes(state: State) {
+  const counts = new Map<string, number>();
+  for (const picks of Object.values(state.vote?.picks || {})) for (const sheet of picks) counts.set(sheet, (counts.get(sheet) || 0) + 1);
+  const places = [...new Set(counts.values())].sort((a, b) => b - a).slice(0, RANK_POINTS.length);
+  for (const chain of state.chains) {
+    for (const entry of chain.entries) {
+      if (entry.kind !== 'draw' || !entry.sheet) continue;
+      entry.votes = counts.get(entry.sheet) || 0;
+      const place = places.indexOf(entry.votes);
+      if (!entry.votes || place < 0) continue;
+      entry.rank = place + 1;
+      state.points[entry.by] = (state.points[entry.by] || 0) + RANK_POINTS[place];
+    }
+  }
+  state.phase = 'done';
+  state.vote = null;
+}
+
+/** Ends the vote early once everyone who is here has finished choosing. */
+function countIfAllVoted(state: State, ctx: C) {
+  const vote = state.vote!;
+  const drawings = drawingsOf(state);
+  const waiting = ctx.players.some((player) => player.online && picksFor(drawings, player.id) > 0 && !vote.done.includes(player.id));
+  if (!waiting) countVotes(state);
 }
 
 function winners(state: State) {
@@ -208,6 +248,7 @@ const telephone: GameDefinition<State, View, Settings> = {
       pens: {},
       idle: [],
       show: null,
+      vote: null,
       points: Object.fromEntries(order.map((id) => [id, 0])),
       usedIdeas: [],
     };
@@ -216,16 +257,26 @@ const telephone: GameDefinition<State, View, Settings> = {
   },
 
   act(state, playerId, action, ctx) {
-    if (action?.type === 'vote') {
-      const show = state.show;
-      if (state.phase !== 'show' || show?.stage !== 'vote') throw new GameError('The vote is over.');
-      const chain = state.chains[show.chain];
-      const entry = chain.entries[action.entry];
-      if (!Number.isInteger(action.entry) || !entry) throw new GameError('Pick one of the steps.', 400);
-      if (entry.by === playerId) throw new GameError("You can't vote for your own.");
-      show.votes[playerId] = action.entry;
-      const waiting = ctx.players.some((player) => player.online && canVote(chain, player.id) && show.votes[player.id] === undefined);
-      if (!waiting) countVotes(state, ctx);
+    if (action?.type === 'pick' || action?.type === 'voted') {
+      const vote = state.vote;
+      if (state.phase !== 'vote' || !vote) throw new GameError('The vote is over.');
+      const drawings = drawingsOf(state);
+      const most = picksFor(drawings, playerId);
+      const mine = vote.picks[playerId] || [];
+      if (action.type === 'pick') {
+        const drawing = drawings.find((each) => each.sheet === action.sheet);
+        if (!drawing) throw new GameError('Pick one of the drawings.', 400);
+        if (drawing.by === playerId) throw new GameError("You can't vote for your own.");
+        // Tapping a picked drawing again takes the pick back.
+        if (mine.includes(drawing.sheet)) vote.picks[playerId] = mine.filter((sheet) => sheet !== drawing.sheet);
+        else if (mine.length >= most) throw new GameError(`You can pick ${most}. Tap one again to take it back.`);
+        else vote.picks[playerId] = [...mine, drawing.sheet];
+        vote.done = vote.done.filter((id) => id !== playerId);
+        return;
+      }
+      if (!mine.length && most > 0) throw new GameError('Pick a drawing first.', 400);
+      if (!vote.done.includes(playerId)) vote.done.push(playerId);
+      countIfAllVoted(state, ctx);
       return;
     }
 
@@ -250,13 +301,15 @@ const telephone: GameDefinition<State, View, Settings> = {
     } else {
       const text = cleanText(action.text);
       if (!text && !timeUp) throw new GameError(task.kind === 'write' ? 'Write something first.' : 'Type a guess first.', 400);
-      finish(state, playerId, { text });
+      // A phone whose clock ran out on an empty box sends one of the ideas it was showing.
+      finish(state, playerId, { text, auto: timeUp && task.kind === 'write' && action.idea === true });
     }
     moveOnIfDone(state, ctx);
   },
 
   due(state) {
     if (state.phase === 'show') return state.show!.until;
+    if (state.phase === 'vote') return state.vote!.until;
     if (state.phase !== 'play') return null;
     const times = Object.values(state.tasks)
       .filter((task) => !task.done)
@@ -266,6 +319,7 @@ const telephone: GameDefinition<State, View, Settings> = {
 
   tick(state, ctx) {
     if (state.phase === 'show') return showOn(state, ctx);
+    if (state.phase === 'vote') return countVotes(state);
     if (state.phase !== 'play') return;
     for (const [id, task] of Object.entries(state.tasks)) {
       if (task.done) continue;
@@ -280,6 +334,7 @@ const telephone: GameDefinition<State, View, Settings> = {
   master(state, action, ctx) {
     if (action?.type !== 'skip') throw new GameError('Unknown action.', 400);
     if (state.phase === 'show') return showOn(state, ctx);
+    if (state.phase === 'vote') return countVotes(state);
     if (state.phase !== 'play') throw new GameError('The game is over.');
     for (const id of Object.keys(state.tasks)) finish(state, id, null);
     moveOnIfDone(state, ctx);
@@ -287,6 +342,7 @@ const telephone: GameDefinition<State, View, Settings> = {
 
   playersChanged(state, ctx) {
     for (const player of ctx.players) state.names[player.id] ||= player.name;
+    if (state.phase === 'vote') return countIfAllVoted(state, ctx);
     if (state.phase !== 'play') return;
     const here = new Set(ctx.players.map((player) => player.id));
     for (const id of Object.keys(state.tasks)) if (!here.has(id)) finish(state, id, null);
@@ -295,14 +351,14 @@ const telephone: GameDefinition<State, View, Settings> = {
 
   isOver: (state) => state.phase === 'done',
 
-  // Whoever still has a step to do. The show is for everyone, apart from those who have voted already.
+  // Whoever still has a step to do. The show is for everyone, and so is the vote until you have finished choosing.
   needs(state, ctx) {
     if (state.phase === 'play') return Object.keys(state.tasks).filter((id) => !state.tasks[id].done);
-    if (state.phase !== 'show') return [];
-    const show = state.show!;
     const everyone = ctx.players.map((player) => player.id);
-    if (show.stage !== 'vote') return everyone;
-    return everyone.filter((id) => show.votes[id] === undefined && canVote(state.chains[show.chain], id));
+    if (state.phase === 'show') return everyone;
+    if (state.phase !== 'vote' || !state.vote) return [];
+    const drawings = drawingsOf(state);
+    return everyone.filter((id) => picksFor(drawings, id) > 0 && !state.vote!.done.includes(id));
   },
 
   results(state, ctx) {
@@ -348,12 +404,21 @@ const telephone: GameDefinition<State, View, Settings> = {
         length: chain.entries.length,
         stage: state.show.stage,
         until: state.show.until,
-        voted: Object.keys(state.show.votes),
-        myVotes: Object.fromEntries(Object.entries(state.show.votes).filter(([id]) => viewers.includes(id))),
         survived: state.show.stage === 'result' && chain.survived,
       };
     }
     const over = state.phase === 'done';
+    let vote: View['vote'] = null;
+    if (state.phase === 'vote' && state.vote) {
+      const drawings = drawingsOf(state);
+      vote = {
+        until: state.vote.until,
+        drawings,
+        most: Math.min(MAX_PICKS, drawings.length),
+        myPicks: Object.fromEntries(viewers.map((id) => [id, state.vote!.picks[id] || []])),
+        done: state.vote.done,
+      };
+    }
     return {
       phase: state.phase,
       order: state.order,
@@ -364,6 +429,8 @@ const telephone: GameDefinition<State, View, Settings> = {
       status,
       tasks,
       show,
+      vote,
+      top: over ? drawingsOf(state).filter((drawing) => drawing.rank).sort((a, b) => a.rank! - b.rank!) : [],
       chains: over ? state.chains.filter((chain) => chain.entries.length > 1) : [],
       points: state.points,
       winners: over ? winners(state) : [],

@@ -3,12 +3,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import styles from './telephone.module.scss';
 import { PhoneProps } from '../kit/types';
-import { Countdown, calm, showError, tellDots, useClock } from '../kit';
+import { Countdown, PlayerFace, api, calm, deviceToken, sendJson, showError, tellDots, useClock } from '../kit';
 import { MAX_TEXT, MyTask, Settings, View } from '../../../lib/games/telephone/types';
 import { Op } from '../sketch/ink';
 import { Pad } from './pad';
-import { Card, Journey, Ladder, Line, Timer, WORD, lookup, winnerLine } from './parts';
+import { Card, Journey, Ladder, Line, Podium, Timer, WORD, lookup, winnerLine } from './parts';
 import { Picture, sendPicture } from './picture';
+import { Thumb } from './thumb';
 
 type Props = PhoneProps<View, Settings>;
 
@@ -22,6 +23,23 @@ function Work({ task, view, room, send }: Props & { task: MyTask }) {
   const [count, setCount] = useState(0);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  // Ideas this family hasn't been offered before, asked for once. Until they arrive, or if they can't be had, the game's own.
+  const [fresh, setFresh] = useState<string[] | null>(null);
+  const writing = task.kind === 'write';
+  useEffect(() => {
+    if (!writing) return;
+    let stopped = false;
+    const token = deviceToken(room.code);
+    api('/telephone/ideas', sendJson('POST', { code: room.code }, token ? { 'x-player': token } : {})).then(
+      (result) => stopped || setFresh(Array.isArray(result.ideas) && result.ideas.length ? result.ideas : task.ideas),
+      () => stopped || setFresh(task.ideas),
+    );
+    return () => {
+      stopped = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [writing, room.code]);
+  const ideas = fresh || [];
   const expired = task.deadline !== null && clock.fractionLeft(task.deadline, view.seconds * 1000) <= 0;
 
   const submit = async (timeUp: boolean, given?: string) => {
@@ -35,7 +53,9 @@ function Work({ task, view, room, send }: Props & { task: MyTask }) {
       if (saved || timeUp) ok = await send({ type: 'submit', strokes: saved ? ops.length : 0, timeUp });
       else showError(new Error(ops.length ? "Your drawing couldn't be sent. Try again." : 'Draw something first.'));
     } else {
-      ok = await send({ type: 'submit', text: given ?? text, timeUp });
+      // Out of time with nothing typed: one of the ideas on the screen goes instead.
+      const idea = timeUp && writing && !text.trim() && given === undefined ? ideas[0] : undefined;
+      ok = await send({ type: 'submit', text: idea ?? given ?? text, timeUp, idea: idea !== undefined });
     }
     if (ok) cheer();
     // A refused send can be tried again, unless the clock has already run out.
@@ -85,7 +105,7 @@ function Work({ task, view, room, send }: Props & { task: MyTask }) {
           {form('Something to draw', 'a cat driving a bus', 'Send')}
           <div className={styles.ideas}>
             <span>or tap one</span>
-            {task.ideas.map((idea, i) => (
+            {ideas.map((idea, i) => (
               <button key={idea} type="button" style={{ '--i': i } as React.CSSProperties} disabled={sending || expired} onClick={() => submit(false, idea)}>
                 {idea}
               </button>
@@ -200,18 +220,13 @@ function Play(props: Props) {
   return <Work key={`${me.id}:${view.step}`} {...props} task={task} />;
 }
 
-function Show({ view, room, me, mine, send, busy, hold }: Props) {
+function Show({ view, room }: Props) {
   const show = view.show!;
   const find = lookup(room.players);
   const end = useRef<HTMLDivElement>(null);
-  const voting = show.stage === 'vote';
-  const mayVote = (id: string) => show.entries.some((entry) => entry.by !== id);
-  const myVote = show.myVotes[me.id];
-  const next = voting && (myVote !== undefined || !mayVote(me.id)) ? mine.find((player) => player.id !== me.id && show.myVotes[player.id] === undefined && mayVote(player.id)) : undefined;
-  const most = Math.max(0, ...show.entries.map((entry) => entry.votes));
 
   useEffect(() => {
-    if (show.stage === 'reveal') end.current?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'end' });
+    end.current?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'end' });
   }, [show.entries.length, show.chain, show.stage]);
 
   return (
@@ -219,37 +234,77 @@ function Show({ view, room, me, mine, send, busy, hold }: Props) {
       <p className={styles.eyebrow}>
         Chain {show.n} of {show.of}
       </p>
-      <h2 className={styles.heading}>{voting ? 'Which step was best?' : show.stage === 'result' ? 'And the favourite is...' : `It started with ${show.ownerName}...`}</h2>
-      {voting && (
-        <div className={styles.callout}>
-          <Countdown room={room} until={show.until} />
-          {myVote !== undefined ? <span>Vote in. {next ? '' : 'Waiting for the rest.'}</span> : mayVote(me.id) ? <span>{me.name}, tap your favourite step</span> : <span>This one is all yours, so no vote for you.</span>}
-          {next && (
-            <button type="button" className={styles.secondary} onClick={() => hold?.(next.id)}>
-              Now {next.name}
-            </button>
-          )}
-        </div>
-      )}
-      {show.stage === 'result' && <Journey chain={show} />}
+      <h2 className={styles.heading}>It started with {show.ownerName}...</h2>
       <div className={styles.thread}>
         {show.entries.map((entry, i) => (
-          <Card
-            key={`${show.chain}:${i}`}
-            entry={entry}
-            index={i}
-            find={find}
-            replayMs={show.stage === 'reveal' && i === show.entries.length - 1 ? 3500 : 0}
-            counted={show.stage === 'result'}
-            best={show.stage === 'result' && most > 0 && entry.votes === most}
-            picked={voting && myVote === i}
-            onPick={voting && entry.by !== me.id ? () => send({ type: 'vote', entry: i }) : undefined}
-            disabled={busy}
-          />
+          <Card key={`${show.chain}:${i}`} entry={entry} index={i} find={find} replayMs={show.stage === 'reveal' && i === show.entries.length - 1 ? 3500 : 0} />
         ))}
         {show.stage === 'reveal' && show.entries.length < show.length && <p className={styles.more}>and then...</p>}
-        <div ref={end} />
       </div>
+      {show.stage === 'result' && <Journey chain={show} />}
+      <div ref={end} />
+    </div>
+  );
+}
+
+/** The vote at the end: every drawing of the game, and you pick the best few. */
+function Vote({ view, room, me, mine, send, busy, hold }: Props) {
+  const vote = view.vote!;
+  const find = lookup(room.players);
+  const picks = vote.myPicks[me.id] || [];
+  const most = (id: string) => Math.min(vote.most, vote.drawings.filter((drawing) => drawing.by !== id).length);
+  const mayPick = most(me.id);
+  const done = vote.done.includes(me.id) || !mayPick;
+  const next = done ? mine.find((player) => player.id !== me.id && !vote.done.includes(player.id) && most(player.id) > 0) : undefined;
+
+  return (
+    <div className={styles.stack}>
+      <p className={styles.eyebrow}>The big vote</p>
+      <h2 className={styles.heading}>{done ? 'Your vote is in' : `${me.name}, pick the ${mayPick === 1 ? 'best drawing' : `${mayPick} best drawings`}`}</h2>
+      <div className={styles.callout}>
+        <Countdown room={room} until={vote.until} />
+        {done ? (
+          <span>{next ? `Pass the phone to ${next.name}.` : mayPick ? 'Waiting for the rest.' : 'They are all yours, so no vote for you.'}</span>
+        ) : (
+          <span>
+            {picks.length} of {mayPick} picked. The top three score.
+          </span>
+        )}
+        {next && (
+          <button type="button" className={styles.secondary} onClick={() => hold?.(next.id)}>
+            Now {next.name}
+          </button>
+        )}
+      </div>
+      <div className={styles.gallery}>
+        {vote.drawings.map((drawing, i) => {
+          const own = drawing.by === me.id;
+          const picked = picks.includes(drawing.sheet);
+          return (
+            <button
+              key={drawing.sheet}
+              type="button"
+              className={`${styles.entry} ${picked ? styles.picked : ''} ${own ? styles.own : ''}`}
+              style={{ '--i': i } as React.CSSProperties}
+              aria-pressed={picked}
+              disabled={busy || own || done || (!picked && picks.length >= mayPick)}
+              onClick={() => send({ type: 'pick', sheet: drawing.sheet })}
+            >
+              <Thumb sheet={drawing.sheet} />
+              <span className={styles.caption}>
+                <PlayerFace player={find(drawing.by, drawing.byName)} />
+                <span>{own ? 'Yours' : drawing.prompt || `${drawing.byName}’s drawing`}</span>
+              </span>
+              {picked && <b className={styles.tick}>{picks.indexOf(drawing.sheet) + 1}</b>}
+            </button>
+          );
+        })}
+      </div>
+      {!done && (
+        <button type="button" className={`${styles.primary} ${styles.sticky}`} disabled={busy || !picks.length} onClick={() => send({ type: 'voted' })}>
+          {picks.length ? `That’s my vote (${picks.length} of ${mayPick})` : 'Tap a drawing to pick it'}
+        </button>
+      )}
     </div>
   );
 }
@@ -265,6 +320,7 @@ function Done({ view, room }: Props) {
     <div className={styles.stack}>
       <p className={styles.eyebrow}>Final score</p>
       <h2 className={styles.heading}>{winnerLine(view, find)}</h2>
+      {view.top.length > 0 && <Podium top={view.top} find={find} />}
       <Ladder view={view} players={room.players} />
       {chain && (
         <>
@@ -279,7 +335,7 @@ function Done({ view, room }: Props) {
           <Journey chain={chain} />
           <div className={styles.thread} key={open}>
             {chain.entries.map((entry, i) => (
-              <Card key={i} entry={entry} index={i} find={find} counted />
+              <Card key={i} entry={entry} index={i} find={find} counted best={entry.rank === 1} />
             ))}
           </div>
         </>
@@ -295,6 +351,7 @@ export default function Phone(props: Props) {
     <div className={styles.game} data-phase={view.phase}>
       {view.phase === 'play' && <Play {...props} />}
       {view.phase === 'show' && view.show && <Show {...props} />}
+      {view.phase === 'vote' && view.vote && <Vote {...props} />}
       {view.phase === 'done' && <Done {...props} />}
     </div>
   );

@@ -3,8 +3,9 @@
 import React from 'react';
 import styles from './telephone.module.scss';
 import { GameView, KitPlayer, PlayerFace, useClock } from '../kit';
-import { Chain, Entry, Status, View } from '../../../lib/games/telephone/types';
+import { Chain, Drawing, Entry, RANK_POINTS, Status, View } from '../../../lib/games/telephone/types';
 import { Picture } from './picture';
+import { Thumb } from './thumb';
 
 export type Lookup = (id: string, name?: string) => { name: string; person?: KitPlayer['person'] };
 
@@ -114,7 +115,7 @@ export function Ladder({ view, players, most = 16 }: { view: View; players: KitP
 
 export function winnerLine(view: View, find: Lookup) {
   const names = view.winners.map((id) => find(id).name);
-  if (!names.length) return 'Nobody got a vote. Everyone wins?';
+  if (!names.length) return 'No points at all. Everyone wins?';
   if (names.length === 1) return `${names[0]} wins!`;
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} share the win!`;
 }
@@ -132,5 +133,28 @@ export function Journey({ chain }: { chain: Pick<Chain, 'entries' | 'survived'> 
       <span>{end.text}</span>
       <strong>{chain.survived ? 'It survived!' : 'Lost on the line'}</strong>
     </p>
+  );
+}
+
+const PLACES = ['1st', '2nd', '3rd'];
+
+/** The best drawings of the game, first place first. */
+export function Podium({ top, find, most = 5 }: { top: Drawing[]; find: Lookup; most?: number }) {
+  return (
+    <ol className={styles.podium}>
+      {top.slice(0, most).map((drawing, i) => (
+        <li key={drawing.sheet} data-rank={drawing.rank} style={{ '--i': i } as React.CSSProperties}>
+          <Thumb sheet={drawing.sheet} />
+          <b className={styles.medal}>{PLACES[(drawing.rank || 1) - 1]}</b>
+          <span className={styles.caption}>
+            <PlayerFace player={find(drawing.by, drawing.byName)} />
+            <span>
+              <strong>{drawing.byName}</strong> +{RANK_POINTS[(drawing.rank || 1) - 1]}
+              {drawing.prompt ? <small>{drawing.prompt}</small> : null}
+            </span>
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
