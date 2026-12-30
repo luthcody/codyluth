@@ -146,3 +146,36 @@ describe('playing as yourself', () => {
     expect(await leaders('guess-who')).toEqual([]);
   });
 });
+
+describe('the TV window of a game nobody has open', () => {
+  const listed = async (code: string) =>
+    ((await (await call('/play')).json()).games as { code: string; away: boolean }[]).find((game) => game.code === code);
+
+  it('goes after a minute and comes back with the first phone', async () => {
+    const tick = clock();
+    const { code, ann } = await demoGame();
+    expect((await listed(code))?.away).toBe(false);
+
+    tick(50);
+    expect((await listed(code))?.away).toBe(false);
+    tick(61);
+    expect(await listed(code)).toMatchObject({ away: true, players: 3 }); // still running, so it keeps its place
+
+    await see(code, ann);
+    expect((await listed(code))?.away).toBe(false);
+  });
+
+  it('stays while the game master waits for the first player to join', async () => {
+    const tick = clock();
+    const { code, token } = await (await create()).json();
+    for (const seconds of [30, 60, 90, 120, 150, 180, 210]) {
+      tick(seconds);
+      await see(code, token);
+      expect((await listed(code))?.away).toBe(false);
+    }
+    tick(280);
+    expect((await listed(code))?.away).toBe(true);
+    tick(600);
+    expect(await listed(code)).toBeUndefined(); // nobody ever joined, so it stops running altogether
+  });
+});

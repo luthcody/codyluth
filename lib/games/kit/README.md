@@ -160,7 +160,8 @@ family code form until the device is signed in). Game screens are already inside
 ## Running games
 A game counts as running while a player's phone has had it open in the last ten minutes
 (three minutes if nobody has joined) and the game master hasn't ended it. At most four run
-at once; starting a fifth is refused. The TV (`/tv`) shows one full screen, two side by side,
+at once; starting a fifth is refused. The TV drops a game one minute after the last phone had
+it open (`away` in the list) and shows it again as soon as someone is back. The TV (`/tv`) shows one full screen, two side by side,
 or three and four as quarters.
 
 ## The game master

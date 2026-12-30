@@ -18,6 +18,7 @@ export const ONLINE_MS = 45 * 1000;
 export const AWAY_MS = 3 * 60 * 1000; // a phone locked for a moment shouldn't cost anyone their role
 const RUNNING_MS = 10 * 60 * 1000; // a game is running while someone has had it open this recently
 const EMPTY_MS = 3 * 60 * 1000; // a game nobody has joined gives its place up sooner
+const TV_MS = 60 * 1000; // the TV drops a game this long after the last phone had it open, until one comes back
 const MAX_RETRIES = 10;
 const MAX_ROOMS = 200;
 const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // no I, L or O: they look like numbers
@@ -50,14 +51,15 @@ const runningSince = (now: number) => [now - EMPTY_MS, now - RUNNING_MS];
 
 /** The games in play, oldest first, so each keeps its place on the TV. */
 export async function listRunning(): Promise<RunningGame[]> {
+  const now = Date.now();
   const { results } = await db()
     .prepare(
-      `SELECT code, kind, phase, paused, json_array_length(state, '$.players') AS players
+      `SELECT code, kind, phase, paused, json_array_length(state, '$.players') AS players, active_at
        FROM rooms WHERE ${RUNNING} ORDER BY rowid LIMIT ${MAX_RUNNING_GAMES}`
     )
-    .bind(...runningSince(Date.now()))
-    .all<{ code: string; kind: string; phase: Phase; paused: number; players: number }>();
-  return results.map((row) => ({ ...row, paused: !!row.paused }));
+    .bind(...runningSince(now))
+    .all<{ code: string; kind: string; phase: Phase; paused: number; players: number; active_at: number }>();
+  return results.map(({ active_at, ...row }) => ({ ...row, paused: !!row.paused, away: active_at <= now - TV_MS }));
 }
 
 /**
@@ -184,11 +186,31 @@ export async function markSeen(code: string, playerIds: string[], seen: Seen) {
   playerIds.forEach((id) => seen.set(id, Math.max(now - SEEN_EVERY_MS, seen.get(id) || 0)));
   if (!unseen.length) return;
   const save = db().prepare('INSERT OR REPLACE INTO presence (code, player_id, seen_at) VALUES (?, ?, ?)');
-  await db().batch([
+  const [before] = await db().batch([
+    db().prepare('SELECT active_at FROM rooms WHERE code = ?').bind(code),
     ...unseen.map((id) => save.bind(code, id, now)),
     db().prepare('UPDATE rooms SET active_at = ? WHERE code = ?').bind(now, code),
   ]);
   unseen.forEach((id) => seen.set(id, now));
+  cameBack((before.results[0] as { active_at: number } | undefined)?.active_at, now);
+}
+
+/** The TV had dropped this game, so tell it that someone is back. */
+function cameBack(activeAt: number | undefined, now: number) {
+  if (activeAt !== undefined && activeAt <= now - TV_MS) tell(ALL_GAMES, { topic: 'games' });
+}
+
+/**
+ * Notes that the game master has the game open before anyone has joined, such as while its
+ * QR code is up on the TV. Without this, a game with no players would look deserted.
+ */
+export async function markOpen(code: string) {
+  const now = Date.now();
+  const [before] = await db().batch([
+    db().prepare('SELECT active_at FROM rooms WHERE code = ?').bind(code),
+    db().prepare('UPDATE rooms SET active_at = ?1 WHERE code = ?2 AND active_at < ?3').bind(now, code, now - SEEN_EVERY_MS),
+  ]);
+  cameBack((before.results[0] as { active_at: number } | undefined)?.active_at, now);
 }
 
 /** True when nobody on the game master's device has been seen for a while, so someone else may take over. */

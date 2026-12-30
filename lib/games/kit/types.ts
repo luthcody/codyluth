@@ -122,6 +122,14 @@ export type GameView<View = any, Settings = any> = {
 };
 
 /** One line of the list of running games, for the TV and the games page. */
-export type RunningGame = { code: string; kind: string; phase: Phase; paused: boolean; players: number };
+export type RunningGame = {
+  code: string;
+  kind: string;
+  phase: Phase;
+  paused: boolean;
+  players: number;
+  /** No phone has had it open for a minute. It keeps its place, but the TV doesn't show it until someone is back. */
+  away: boolean;
+};
 
 export const MAX_RUNNING_GAMES = 4;
