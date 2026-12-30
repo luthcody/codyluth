@@ -8,14 +8,13 @@ import { api, sendJson, showError } from '../guess-who/api';
 import { confetti, tellDots } from '../guess-who/effects';
 import { FamilyGate } from '../kit/gate';
 import { Who, WhoBar, WhoFace, WhoGate, joinBody, useWho, whoKey, whoName } from '../kit/who';
-import { INKS, Ink, Op, SIZES, UNITS, createInk } from '../sketch/ink';
+import { Ink, Op, createInk } from '../sketch/ink';
+import { usePen } from '../sketch/pen';
+import { Tools } from '../sketch/tools';
 import pad from '../sketch/sketch.module.scss';
 import styles from './draw.module.scss';
 import { Drawing, Stroke, keepStrokes, loadStrokes, paint } from './drawings';
 
-const INK_NAMES = ['White', 'Green', 'Pink', 'Blue', 'Orange', 'Purple'];
-const SIZE_NAMES = ['Fine', 'Medium', 'Fat'];
-const MIN_MOVE = 4; // pad units: closer points than this add nothing
 const SHOWN = 12;
 
 /** Draw something on a phone, and it goes up on the TV's screensaver with the artist's face. */
@@ -88,12 +87,10 @@ function Easel({ artist, onSent }: { artist: Who; onSent: (drawing: Drawing) => 
   const canvas = useRef<HTMLCanvasElement>(null);
   const ink = useRef<Ink | null>(null);
   const lines = useRef<Line[]>([]);
-  const current = useRef<{ line: Line; pointer: number; x: number; y: number } | null>(null);
   const nextId = useRef(1);
   const [color, setColor] = useState(1);
   const [size, setSize] = useState(1);
   const [count, setCount] = useState(0);
-  const [sure, setSure] = useState(false);
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<Drawing | null>(null);
@@ -106,47 +103,24 @@ function Easel({ artist, onSent }: { artist: Who; onSent: (drawing: Drawing) => 
 
   const apply = (op: Op) => ink.current?.draw(op, true);
 
-  const spot = (event: { clientX: number; clientY: number }) => {
-    const box = canvas.current!.getBoundingClientRect();
-    const clamp = (value: number) => Math.max(0, Math.min(UNITS, Math.round(value * UNITS)));
-    return { x: clamp((event.clientX - box.left) / box.width), y: clamp((event.clientY - box.top) / box.height) };
-  };
-
-  const down = (event: React.PointerEvent) => {
-    if (sent || busy || current.current || (event.pointerType === 'mouse' && event.button !== 0)) return;
-    event.preventDefault();
-    canvas.current!.setPointerCapture?.(event.pointerId);
-    const { x, y } = spot(event);
-    const line = { id: nextId.current++, stroke: [color, size, x, y] };
-    current.current = { line, pointer: event.pointerId, x, y };
-    lines.current.push(line);
-    setCount(lines.current.length);
-    setSure(false);
-    apply(['s', line.id, color, size, x, y]);
-  };
-
-  const move = (event: React.PointerEvent) => {
-    const now = current.current;
-    if (!now || now.pointer !== event.pointerId) return;
-    // Phones report finger positions in bunches; taking them all keeps fast curves round.
-    const native = event.nativeEvent as PointerEvent;
-    const samples = native.getCoalescedEvents?.() || [];
-    const coords: number[] = [];
-    for (const sample of samples.length ? samples : [native]) {
-      const { x, y } = spot(sample);
-      if (Math.hypot(x - now.x, y - now.y) < MIN_MOVE) continue;
-      coords.push(x, y);
-      now.x = x;
-      now.y = y;
-    }
-    if (!coords.length) return;
-    now.line.stroke.push(...coords);
-    apply(['s', now.line.id, color, size, ...coords]);
-  };
-
-  const up = (event: React.PointerEvent) => {
-    if (current.current?.pointer === event.pointerId) current.current = null;
-  };
+  const pen = usePen({
+    canvas,
+    ink,
+    ready: !sent && !busy,
+    start(x, y) {
+      const line = { id: nextId.current++, stroke: [color, size, x, y] };
+      lines.current.push(line);
+      setCount(lines.current.length);
+      apply(['s', line.id, color, size, x, y]);
+      return true;
+    },
+    more(coords) {
+      const line = lines.current[lines.current.length - 1];
+      line.stroke.push(...coords);
+      apply(['s', line.id, line.stroke[0], line.stroke[1], ...coords]);
+    },
+    drop: () => undo(),
+  });
 
   const undo = () => {
     const line = lines.current.pop();
@@ -157,16 +131,8 @@ function Easel({ artist, onSent }: { artist: Who; onSent: (drawing: Drawing) => 
 
   const wipe = () => {
     lines.current = [];
-    current.current = null;
     setCount(0);
-    setSure(false);
     apply(['c']);
-  };
-
-  const clear = () => {
-    if (sure) return wipe();
-    setSure(true);
-    setTimeout(() => setSure(false), 2500);
   };
 
   const send = async () => {
@@ -177,6 +143,7 @@ function Easel({ artist, onSent }: { artist: Who; onSent: (drawing: Drawing) => 
       const strokes = slim(lines.current.map((line) => line.stroke));
       const { drawing } = await api<{ drawing: Drawing }>('/drawings', sendJson('POST', { ...joinBody(artist), title: title.trim(), strokes }));
       keepStrokes(drawing.id, strokes);
+      pen.showAll();
       setSent(drawing);
       onSent(drawing);
       ink.current?.celebrate(color);
@@ -197,15 +164,7 @@ function Easel({ artist, onSent }: { artist: Who; onSent: (drawing: Drawing) => 
   return (
     <div className={`${pad.easel} ${styles.easel}`}>
       <div className={`${pad.pad} ${sent ? styles.framed : pad.drawing}`}>
-        <canvas
-          ref={canvas}
-          className={pad.canvas}
-          onPointerDown={down}
-          onPointerMove={move}
-          onPointerUp={up}
-          onPointerCancel={up}
-          aria-label="Your drawing pad"
-        />
+        <canvas ref={canvas} className={pad.canvas} {...pen.handlers} aria-label="Your drawing pad" />
         {!count && <p className={pad.padHint}>Draw here with your finger</p>}
         <span className={styles.signature}>
           <WhoFace who={artist} />
@@ -223,45 +182,7 @@ function Easel({ artist, onSent }: { artist: Who; onSent: (drawing: Drawing) => 
         </div>
       ) : (
         <>
-          <div className={pad.tools}>
-            <div className={pad.inks} role="radiogroup" aria-label="Colour">
-              {Array.from({ length: INKS }, (_, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  role="radio"
-                  aria-checked={color === i}
-                  aria-label={INK_NAMES[i]}
-                  className={`${pad.inkButton} ${color === i ? pad.chosen : ''}`}
-                  style={{ '--swatch': `var(--ink${i})` } as React.CSSProperties}
-                  onClick={() => setColor(i)}
-                />
-              ))}
-            </div>
-            <div className={pad.toolRow}>
-              <div className={pad.sizes} role="radiogroup" aria-label="Pen size">
-                {SIZES.map((_, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    role="radio"
-                    aria-checked={size === i}
-                    aria-label={SIZE_NAMES[i]}
-                    className={`${pad.sizeButton} ${size === i ? pad.chosen : ''}`}
-                    onClick={() => setSize(i)}
-                  >
-                    <i style={{ width: 6 + i * 7, height: 6 + i * 7, background: `var(--ink${color})` }} />
-                  </button>
-                ))}
-              </div>
-              <button type="button" className={pad.tool} onClick={undo} disabled={!count}>
-                Undo
-              </button>
-              <button type="button" className={`${pad.tool} ${sure ? pad.danger : ''}`} onClick={clear} disabled={!count}>
-                {sure ? 'Wipe it?' : 'Clear'}
-              </button>
-            </div>
-          </div>
+          <Tools color={color} onColor={setColor} size={size} onSize={setSize} pen={pen} canvas={canvas} empty={!count} onUndo={undo} onClear={wipe} />
           <input
             className={games.input}
             aria-label="What is it? You can leave this empty."

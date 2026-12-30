@@ -2,6 +2,7 @@
 // being made, so a phone sends the whole drawing once, when it's finished.
 
 import { db } from '../cloudflare';
+import { isInk, isSize } from '../ink';
 
 const MAX_STROKES = 400;
 const MAX_NUMBERS = 30000;
@@ -18,7 +19,7 @@ export function cleanDrawing(raw: unknown): string | null {
   let numbers = 0;
   for (const op of raw) {
     if (!Array.isArray(op) || op[0] !== 's' || op.length < 6 || op.length % 2) return null;
-    if (!whole(op[1], 0, 99999) || !whole(op[2], 0, 5) || !whole(op[3], 0, 2)) return null;
+    if (!whole(op[1], 0, 99999) || !isInk(op[2]) || !isSize(op[3])) return null;
     numbers += op.length;
     if (numbers > MAX_NUMBERS) return null;
     for (let i = 4; i < op.length; i++) if (!whole(op[i], 0, 1000)) return null;

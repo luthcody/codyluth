@@ -5,6 +5,11 @@
 // Positions are whole numbers from 0 to 1000 across the pad, so a drawing looks the same on
 // a phone and on a TV. Plain 2D canvas, no libraries, nothing newer than old TV browsers have.
 
+import { INKS, SIZES, hexOf, seenOn } from '../../../lib/games/ink';
+import type { View } from './view';
+
+export { INKS, SIZES };
+
 /**
  * One change to the drawing, small enough to send often:
  *   ['s', stroke, ink, size, x, y, x, y, ...]  add points to a stroke (starting it if new)
@@ -14,9 +19,6 @@
 export type Op = (string | number)[];
 
 export const UNITS = 1000;
-export const INKS = 6;
-/** Pen widths, in pad units. */
-export const SIZES = [9, 19, 36];
 
 export type Ink = {
   /** Applies a change now. With `fly` the dots fly in; without, they are simply there. */
@@ -30,6 +32,8 @@ export type Ink = {
   /** A burst of sparks in an ink colour. */
   celebrate(ink: number): void;
   strokes(): number;
+  /** Zooms in on part of the pad, for the person drawing. */
+  look(view: View): void;
   destroy(): void;
 };
 
@@ -47,6 +51,23 @@ const FONT = "Unbounded, 'Arial Black', Arial, sans-serif";
 
 const calm = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** Finds the CSS colour for an ink number on `element`, which depends on dark or light. */
+export function inkColors(element: Element) {
+  const style = getComputedStyle(element);
+  const read = (name: string, otherwise: string) => style.getPropertyValue(name).trim() || otherwise;
+  const quick = Array.from({ length: INKS }, (_, i) => read(`--ink${i}`, '#fff'));
+  const named = read('--pad', '');
+  const pad = /^#[0-9a-f]{6}$/i.test(named) ? named : '#050507';
+  const others = new Map<number, string>();
+  return (ink: number) => {
+    const hex = hexOf(ink);
+    if (!hex) return quick[Math.abs(ink | 0) % INKS];
+    let color = others.get(ink);
+    if (!color) others.set(ink, (color = seenOn(hex, pad)));
+    return color;
+  };
+}
+
 export function createInk(canvas: HTMLCanvasElement): Ink {
   const context = canvas.getContext('2d')!;
   const baked = document.createElement('canvas');
@@ -56,7 +77,11 @@ export function createInk(canvas: HTMLCanvasElement): Ink {
   let width = 1; // CSS pixels
   let height = 1;
   let ratio = 1;
-  let colors: string[] = [];
+  let colorOf = inkColors(canvas);
+  let view: View = { zoom: 1, x: 0, y: 0 };
+  let bakedView = view; // what `baked` was last painted for
+  let bakedAt = 0;
+  let bakeCost = 0;
   let dotColor = '#888';
   let order: Stroke[] = [];
   let byId = new Map<number, Stroke>();
@@ -74,13 +99,15 @@ export function createInk(canvas: HTMLCanvasElement): Ink {
   let frame = 0;
   let stopped = false;
 
-  const px = (units: number) => (units / UNITS) * width;
-  const py = (units: number) => (units / UNITS) * height;
+  // Places on the pad, and lengths, in CSS pixels.
+  const px = (units: number) => ((units - view.x) / UNITS) * width * view.zoom;
+  const py = (units: number) => ((units - view.y) / UNITS) * height * view.zoom;
+  const long = (units: number) => (units / UNITS) * width * view.zoom;
   const wanted = () => (still ? 0 : Math.round(Math.min(280, Math.max(70, (width * height) / 1500))));
 
   function readColors() {
     const style = getComputedStyle(canvas);
-    colors = Array.from({ length: INKS }, (_, i) => style.getPropertyValue(`--ink${i}`).trim() || '#fff');
+    colorOf = inkColors(canvas);
     dotColor = style.getPropertyValue('--dot').trim() || '#888';
   }
 
@@ -100,17 +127,21 @@ export function createInk(canvas: HTMLCanvasElement): Ink {
 
   // ---- the settled drawing
 
+  // Mid-zoom the settled drawing is only stretched, and painted again a few times a second.
+  // Whatever lands in between is picked up by that repaint.
+
   function softLine(stroke: Stroke, from: number) {
+    if (bakedView !== view) return;
     const points = stroke.points;
-    bake.strokeStyle = colors[stroke.ink];
-    bake.fillStyle = colors[stroke.ink];
+    bake.strokeStyle = colorOf(stroke.ink);
+    bake.fillStyle = colorOf(stroke.ink);
     bake.globalAlpha = 0.5;
-    bake.lineWidth = px(stroke.size) * 0.8;
+    bake.lineWidth = long(stroke.size) * 0.8;
     bake.lineCap = 'round';
     bake.lineJoin = 'round';
     if (points.length === 2) {
       bake.beginPath();
-      bake.arc(px(points[0]), py(points[1]), px(stroke.size) * 0.4, 0, TAU);
+      bake.arc(px(points[0]), py(points[1]), long(stroke.size) * 0.4, 0, TAU);
       bake.fill();
     } else if (points.length - from >= 2) {
       const start = Math.max(0, from - 2);
@@ -123,19 +154,24 @@ export function createInk(canvas: HTMLCanvasElement): Ink {
   }
 
   function stamp(stroke: Stroke, bead: Bead) {
-    bake.fillStyle = colors[stroke.ink];
+    if (bakedView !== view) return;
+    bake.fillStyle = colorOf(stroke.ink);
     bake.beginPath();
-    bake.arc(px(bead.x), py(bead.y), Math.max(0.9, px(stroke.size) / 2), 0, TAU);
+    bake.arc(px(bead.x), py(bead.y), Math.max(0.9, long(stroke.size) / 2), 0, TAU);
     bake.fill();
   }
 
   function rebake() {
+    const began = performance.now();
+    bakedView = view;
     bake.setTransform(ratio, 0, 0, ratio, 0, 0);
     bake.clearRect(0, 0, width, height);
     for (const stroke of order) {
       softLine(stroke, 0);
       for (const bead of stroke.beads) if (bead.on) stamp(stroke, bead);
     }
+    bakedAt = performance.now();
+    bakeCost = bakedAt - began;
   }
 
   function resize() {
@@ -202,7 +238,7 @@ export function createInk(canvas: HTMLCanvasElement): Ink {
   function addPoints(id: number, ink: number, size: number, coords: number[], fly: boolean) {
     let stroke = byId.get(id);
     if (!stroke) {
-      stroke = { id, ink: Math.abs(ink | 0) % INKS, size: SIZES[size] || SIZES[1], points: [], beads: [], carry: 0 };
+      stroke = { id, ink, size: SIZES[size] || SIZES[1], points: [], beads: [], carry: 0 };
       byId.set(id, stroke);
       order.push(stroke);
     }
@@ -367,7 +403,7 @@ export function createInk(canvas: HTMLCanvasElement): Ink {
         r: rand(2, 5.5) * big,
         age: 0,
         life: rand(0.7, 1.5),
-        color: i % 3 ? colors[ink % INKS] : colors[0],
+        color: i % 3 ? colorOf(ink) : colorOf(0),
       });
     }
   }
@@ -386,7 +422,9 @@ export function createInk(canvas: HTMLCanvasElement): Ink {
 
     spelled += ((letters ? 1 : 0) - spelled) * Math.min(1, step * 5);
     context.globalAlpha = 1 - spelled * 0.82;
-    context.drawImage(baked, 0, 0, width, height);
+    if (bakedView !== view && now - bakedAt > Math.max(80, bakeCost * 4)) rebake();
+    const stretch = view.zoom / bakedView.zoom;
+    context.drawImage(baked, px(bakedView.x), py(bakedView.y), width * stretch, height * stretch);
 
     // Loose dots drift, lean toward a moving pen, and bounce softly off the edges.
     const pulling = pen && now - pen.at < 260 ? pen : null;
@@ -418,7 +456,7 @@ export function createInk(canvas: HTMLCanvasElement): Ink {
       // A dot freed from a line keeps its colour for a moment.
       if (dot.ink >= 0 && speed < 30) dot.ink = -1;
       context.globalAlpha = dot.alpha * dot.shown * (0.75 + 0.25 * Math.sin(dot.seed + now / 600));
-      context.fillStyle = dot.ink >= 0 ? colors[dot.ink] : dotColor;
+      context.fillStyle = dot.ink >= 0 ? colorOf(dot.ink) : dotColor;
       context.beginPath();
       context.arc(dot.x, dot.y, dot.r, 0, TAU);
       context.fill();
@@ -441,9 +479,9 @@ export function createInk(canvas: HTMLCanvasElement): Ink {
         stamp(flyer.stroke, flyer.bead);
       }
       context.globalAlpha = 0.35 + 0.65 * t;
-      context.fillStyle = colors[flyer.stroke.ink];
+      context.fillStyle = colorOf(flyer.stroke.ink);
       context.beginPath();
-      context.arc(x, y, Math.max(1, (px(flyer.stroke.size) / 2) * (0.5 + 0.5 * t)), 0, TAU);
+      context.arc(x, y, Math.max(1, (long(flyer.stroke.size) / 2) * (0.5 + 0.5 * t)), 0, TAU);
       context.fill();
     }
     flyers = flyers.filter((flyer) => !flyer.bead.on);
@@ -452,7 +490,7 @@ export function createInk(canvas: HTMLCanvasElement): Ink {
     if (pulling) {
       const fade = 1 - (now - pulling.at) / 260;
       context.globalAlpha = 0.5 * fade;
-      context.strokeStyle = colors[pulling.ink];
+      context.strokeStyle = colorOf(pulling.ink);
       context.lineWidth = Math.max(1.5, width / 300);
       context.beginPath();
       context.arc(pulling.x, pulling.y, width * 0.022 * (1.6 - 0.6 * fade), 0, TAU);
@@ -460,7 +498,7 @@ export function createInk(canvas: HTMLCanvasElement): Ink {
     }
 
     if (letters) {
-      context.fillStyle = colors[letterInk % INKS];
+      context.fillStyle = colorOf(letterInk);
       for (const letter of letters) {
         if (letter.wait > 0) letter.wait -= step;
         else {
@@ -520,6 +558,9 @@ export function createInk(canvas: HTMLCanvasElement): Ink {
     spell,
     celebrate,
     strokes: () => order.length,
+    look(next) {
+      view = next;
+    },
     destroy() {
       stopped = true;
       cancelAnimationFrame(frame);

@@ -2,6 +2,7 @@
 // shows the newest ones, each with the face of whoever drew it.
 
 import { db, randomHex } from './cloudflare';
+import { isInk, isSize } from './ink';
 import { cleanName, getPerson } from './people';
 import { Person } from './types';
 
@@ -25,7 +26,7 @@ export function cleanStrokes(raw: unknown): string | null {
     if (!Array.isArray(stroke) || stroke.length < 4 || stroke.length % 2) return null;
     numbers += stroke.length;
     if (numbers > MAX_NUMBERS) return null;
-    if (!whole(stroke[0], 0, 5) || !whole(stroke[1], 0, 2)) return null;
+    if (!isInk(stroke[0]) || !isSize(stroke[1])) return null;
     for (let i = 2; i < stroke.length; i++) if (!whole(stroke[i], 0, 1000)) return null;
   }
   return JSON.stringify(raw);

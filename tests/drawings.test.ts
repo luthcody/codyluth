@@ -51,10 +51,11 @@ describe('drawings for the TV', () => {
   });
 
   it('refuses anything that is not a drawing', async () => {
-    for (const strokes of [undefined, [], 'lines', [[1, 1, 5]], [[1, 1, 5, 5, 5]], [[6, 1, 5, 5]], [[1, 3, 5, 5]], [[1, 1, 5, 1001]], [[1, 1, 5.5, 5]], [[1, 1, -1, 5]]]) {
+    for (const strokes of [undefined, [], 'lines', [[1, 1, 5]], [[1, 1, 5, 5, 5]], [[6, 1, 5, 5]], [[1, 4, 5, 5]], [[1, 1, 5, 1001]], [[1, 1, 5.5, 5]], [[1, 1, -1, 5]]]) {
       expect((await send({ name: 'Jo', strokes })).status, JSON.stringify(strokes)).toBe(400);
     }
     expect(cleanStrokes([[0, 0, 0, 0]])).toBe('[[0,0,0,0]]');
+    expect(cleanStrokes([[0x1ff8800, 3, 0, 0]])).toBe('[[33523712,3,0,0]]');
     const huge = [1, 1, ...Array.from({ length: MAX_NUMBERS }, () => 7)];
     expect(cleanStrokes([huge])).toBeNull();
     expect(cleanStrokes(Array.from({ length: 401 }, () => line))).toBeNull();
