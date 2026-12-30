@@ -2,6 +2,7 @@
 // (Guess Who is older than this and runs on its own code in rooms.ts.)
 
 import bingo from './bingo';
+import blanks from './blanks';
 import { demoMode } from './cloudflare';
 import demo from './demo';
 import fibs from './fibs';
@@ -10,7 +11,7 @@ import mostLikely from './most-likely';
 import sketch from './sketch';
 import telephone from './telephone';
 
-const games: GameDefinition[] = [mostLikely, fibs, sketch, bingo, telephone];
+const games: GameDefinition[] = [mostLikely, fibs, sketch, bingo, telephone, blanks];
 
 /** A tiny game for trying the kit out. Only there when GAMES_DEMO is set, so never on the real site. */
 const all = () => (demoMode() ? [...games, demo] : games);

@@ -1,0 +1,295 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import game, { inPlay } from '../lib/games/blanks';
+import { DECKS } from '../lib/games/blanks/cards';
+import { pickCards, record, usable, welcome, writeMore } from '../lib/games/blanks/fresh';
+import { HAND, Rating, State, allFlippedAt, blanksIn, sentence } from '../lib/games/blanks/types';
+import type { Ctx } from '../lib/games/kit/types';
+import { call, database, env, setUpDatabase } from './helpers';
+
+const RATINGS: Rating[] = ['g', 'adult'];
+
+/** A table of people and a clock, for playing the rules directly. */
+function table(names = ['ann', 'bob', 'cy', 'dee'], settings = {}) {
+  const ctx: Ctx = {
+    now: 1000,
+    players: names.map((id) => ({ id, name: id.toUpperCase(), online: true })),
+    settings: { ...game.defaultSettings, ...settings },
+    people: [],
+  };
+  const state = game.start(ctx);
+  const wait = (ms: number) => {
+    ctx.now += ms;
+    if (state.deadline !== null && ctx.now >= state.deadline) game.tick!(state, ctx);
+  };
+  wait(5000);
+  const act = (id: string, action: unknown) => game.act(state, id, action, ctx);
+  const playCard = (id: string) => act(id, { type: 'play', cards: state.hands[id].slice(0, blanksIn(state.prompt!)) });
+  const others = () => ctx.players.map((p) => p.id).filter((id) => id !== state.judge);
+  /** Everyone plays, and the judge picks `winner`'s card, or anyone's. */
+  const round = (winner?: string) => {
+    others().forEach(playCard);
+    wait(allFlippedAt(state.entries.length));
+    act(state.judge!, { type: 'pick', entry: (state.entries.find((e) => e.by === winner) || state.entries[0]).id });
+  };
+  const see = (...ids: string[]) => game.view(state, ids, ctx);
+  return { ctx, state, wait, act, playCard, others, round, see };
+}
+
+describe('the cards', () => {
+  it.each(RATINGS)('%s: every card is different, fits, and suits its rating', (rating) => {
+    const { prompt, answer } = DECKS[rating];
+    expect(prompt.length).toBeGreaterThan(90);
+    expect(answer.length).toBeGreaterThan(250);
+    for (const deck of [prompt, answer]) expect(new Set(deck.map((text) => text.toLowerCase())).size).toBe(deck.length);
+    for (const text of prompt) expect(text, text).toMatch(/___|\?$/);
+    for (const text of answer) expect(text, text).not.toMatch(/___|\.$|^\s|\s$/);
+    expect(answer.filter((text) => text.length > 65)).toEqual([]);
+    expect([...prompt, ...answer].filter((text) => rating === 'adult' && !welcome(rating, text))).toEqual([]);
+  });
+
+  it('the decks share nothing', () => {
+    const g = new Set([...DECKS.g.prompt, ...DECKS.g.answer]);
+    expect([...DECKS.adult.prompt, ...DECKS.adult.answer].filter((text) => g.has(text))).toEqual([]);
+  });
+
+  it('fills blanks in as sentences', () => {
+    expect(sentence('Beware of ___.', ['a goose'])).toBe('Beware of a goose.');
+    expect(sentence("What's that smell?", ['a goose'])).toBe("What's that smell? A goose");
+    expect(sentence('Step one: ___. Step two: ___.', ['a goose', 'gravy'])).toBe('Step one: a goose. Step two: gravy.');
+    expect(blanksIn('I traded ___ for ___.')).toBe(2);
+  });
+});
+
+describe('a round', () => {
+  it('deals everyone a full hand of different cards, and starts for everyone by default', () => {
+    const { state } = table();
+    expect(state.rating).toBe('g');
+    const cards = Object.values(state.hands).flat();
+    expect(cards).toHaveLength(4 * HAND);
+    expect(new Set(cards).size).toBe(cards.length);
+    expect(cards.every((text) => DECKS.g.answer.includes(text))).toBe(true);
+    expect(table(undefined, { rating: 'adult' }).state.hands.ann.every((text) => DECKS.adult.answer.includes(text))).toBe(true);
+  });
+
+  it('keeps hands and whose card is whose secret until the judge has chosen', () => {
+    const { state, see, others, playCard, wait, act } = table();
+    expect(see().mine).toEqual([]);
+    expect(see('ann').mine.map((m) => m.id)).toEqual(['ann']);
+    expect(JSON.stringify(see('ann'))).not.toContain(state.hands.bob[0]);
+    expect(JSON.stringify(see('ann'))).not.toContain(state.key);
+    others().slice(0, 2).forEach(playCard);
+    expect(see().entries).toEqual([]);
+    playCard(others()[2]);
+    expect(state.phase).toBe('judge');
+    expect(see().entries).toHaveLength(3);
+    expect(see().entries.every((entry) => entry.by === null)).toBe(true);
+    expect(() => act(state.judge!, { type: 'pick', entry: state.entries[0].id })).toThrow(/turned over/);
+    wait(allFlippedAt(3));
+    expect(() => act(others()[0], { type: 'pick', entry: state.entries[0].id })).toThrow(/judge/);
+    act(state.judge!, { type: 'pick', entry: state.entries[1].id });
+    expect(see().entries.every((entry) => entry.by)).toBe(true);
+    expect(state.scores[state.entries[1].by]).toBe(1);
+  });
+
+  it('refuses the judge, a second card, someone else’s card and the wrong number', () => {
+    const { state, act, playCard, others } = table();
+    const [a, b] = others();
+    state.prompt = 'I like ___.';
+    expect(() => playCard(state.judge!)).toThrow(/judging/);
+    expect(() => act(a, { type: 'play', cards: [state.hands[b][0]] })).toThrow(/hand/);
+    expect(() => act(a, { type: 'play', cards: state.hands[a].slice(0, 2) })).toThrow(/Pick/);
+    playCard(a);
+    expect(() => playCard(a)).toThrow(/already/);
+    state.prompt = 'I like ___ and ___.';
+    expect(() => act(b, { type: 'play', cards: [state.hands[b][0], state.hands[b][0]] })).toThrow(/Pick 2/);
+    act(b, { type: 'play', cards: state.hands[b].slice(0, 2) });
+  });
+
+  it('lets each player write one card of their own a game', () => {
+    const { state, act, others, see, wait } = table();
+    const [a, b, c] = others();
+    state.prompt = 'I like ___.';
+    act(a, { type: 'play', own: '  my   own ___ joke ' });
+    expect(state.entries[0].cards).toEqual(['my own _ joke']);
+    expect(state.hands[a]).toHaveLength(HAND);
+    expect(see(a).mine[0].canWrite).toBe(false);
+    act(b, { type: 'play', cards: [state.hands[b][0]] });
+    act(c, { type: 'play', cards: [state.hands[c][0]] });
+    expect(state.log.some((dealt) => dealt.text === 'my own _ joke')).toBe(false);
+    wait(200_000);
+    state.prompt = 'I like ___.';
+    if (state.judge === a) return;
+    expect(() => act(a, { type: 'play', own: 'another' })).toThrow(/already used/);
+  });
+
+  it('passes the judge on, tops hands up, and ends at the target', () => {
+    const { state, round, wait, ctx } = table(undefined, { target: 3 });
+    const judges: string[] = [];
+    while (state.phase !== 'over') {
+      judges.push(state.judge!);
+      expect(Object.values(state.hands).every((hand) => hand.length === HAND)).toBe(true);
+      round(state.judge === 'ann' ? 'bob' : 'ann');
+      wait(20_000);
+    }
+    expect(new Set(judges.slice(0, 4)).size).toBe(Math.min(4, judges.length));
+    expect(state.scores.ann).toBe(3);
+    expect(game.isOver!(state)).toBe(true);
+    expect(game.results!(state, ctx).find((r) => r.playerId === 'ann')).toEqual({ playerId: 'ann', points: 3, won: true });
+    expect(state.history).toHaveLength(state.round);
+  });
+
+  it('waits for a first card, then goes on without the slow ones', () => {
+    const { state, wait, playCard, others } = table();
+    wait(75_000);
+    expect([state.phase, state.deadline]).toEqual(['play', null]);
+    playCard(others()[0]);
+    wait(25_000);
+    expect(state.phase).toBe('judge');
+    wait(200_000); // the judge has gone to make tea
+    expect([state.phase, state.round, state.scores]).toEqual(['play', 2, {}]);
+  });
+
+  it('copes with people leaving, joining and going quiet', () => {
+    const { state, ctx, playCard, others, wait } = table();
+    const [a, b, c] = others();
+    playCard(a);
+    // The judge leaves: cards go back, and the round is dealt again without counting.
+    ctx.players = ctx.players.filter((p) => p.id !== state.judge);
+    game.playersChanged!(state, ctx);
+    expect([state.phase, state.round, state.entries]).toEqual(['play', 1, []]);
+    expect(state.hands[a]).toHaveLength(HAND);
+    expect([a, b, c]).toContain(state.judge);
+    ctx.players = [...ctx.players, { id: 'eve', name: 'EVE', online: true }];
+    game.playersChanged!(state, ctx);
+    expect(state.hands.eve).toHaveLength(HAND);
+    ctx.players.find((p) => p.id === 'eve')!.online = false;
+    others().filter((id) => id !== 'eve').forEach(playCard);
+    expect(state.phase).toBe('judge');
+    ctx.players = ctx.players.filter((p) => p.id === state.judge || p.id === 'eve');
+    game.playersChanged!(state, ctx);
+    expect(state.phase).toBe('play');
+    wait(1);
+  });
+
+  it('gives the game master nothing that scores', () => {
+    const { state, ctx, playCard, others, wait } = table();
+    const judge = state.judge;
+    const prompt = state.prompt;
+    playCard(others()[0]);
+    game.master!(state, { type: 'reprompt' }, ctx);
+    expect([state.judge, state.round, state.entries]).toEqual([judge, 1, []]);
+    expect(state.prompt).not.toBe(prompt);
+    playCard(others()[0]);
+    game.master!(state, { type: 'skip' }, ctx);
+    expect(state.phase).toBe('judge');
+    wait(1);
+    game.master!(state, { type: 'skip' }, ctx);
+    expect([state.phase, state.scores]).toEqual(['play', {}]);
+  });
+
+  it('only takes sensible settings', () => {
+    const clean = (raw: unknown) => game.cleanSettings!(raw, game.defaultSettings!);
+    expect(clean({ rating: 'adult', target: 7, seconds: 45 })).toEqual({ rating: 'adult', target: 7, seconds: 45 });
+    expect(clean({ rating: 'x', target: 1000, seconds: 0 })).toEqual(game.defaultSettings);
+    expect(clean(null)).toEqual(game.defaultSettings);
+  });
+});
+
+describe('fresh cards', () => {
+  setUpDatabase();
+  afterEach(() => vi.restoreAllMocks());
+
+  const reply = (cards: unknown) => ({
+    status: 'completed',
+    output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({ cards }) }] }],
+    usage: { input_tokens: 900, output_tokens: 400 },
+  });
+
+  it('deals unseen cards first, then ones nobody played, then the oldest', async () => {
+    const all = DECKS.g.answer.length;
+    const first = (await pickCards('g', 'answer', 40)).cards;
+    await record('g', first.map((text, i) => ({ kind: 'answer', text, played: i < 10 })), 100);
+    const { cards, unseenLeft } = await pickCards('g', 'answer', all - 40);
+    expect(unseenLeft).toBe(0);
+    expect(cards.filter((text) => first.includes(text))).toEqual([]);
+    await record('g', cards.map((text) => ({ kind: 'answer', text, played: true })), 200);
+    const again = (await pickCards('g', 'answer', 40)).cards;
+    expect(new Set(again.slice(0, 30))).toEqual(new Set(first.slice(10)));
+    expect(new Set(again.slice(30))).toEqual(new Set(first.slice(0, 10)));
+    // The other deck hasn't been touched.
+    expect((await pickCards('adult', 'answer', 1)).unseenLeft).toBe(DECKS.adult.answer.length - 1);
+  });
+
+  it('keeps only cards that fit, suit the rating and are not nearly the same as another', () => {
+    const existing = ['a goose with a grudge', 'burnt popcorn'];
+    expect(
+      usable('g', 'answer', ['A goose with a big grudge', 'burnt popcorn.', 'a tipsy llama drinking wine', 'a moth in a cardigan.', 'moths in cardigans', 'see ___', 7, 'http://x.test/<b>'], existing)
+    ).toEqual(['a moth in a cardigan']);
+    expect(usable('adult', 'answer', ['a hangover in a hat', 'sexting a teenager', "my mom's vibrator"], existing)).toEqual(['a hangover in a hat']);
+    expect(usable('g', 'prompt', ['The moon is made of _____.', 'I want to ___.', 'Look, a ___!', 'No blank here.', 'Who let the frogs in?', '___ and ___ and ___.'], [])).toEqual([
+      'The moon is made of ___.',
+      'Who let the frogs in?',
+    ]);
+    expect(usable('g', 'answer', 'nonsense', [])).toEqual([]);
+  });
+
+  it('has more written, for one rating only', async () => {
+    expect(await writeMore('g', 'answer')).toBe(0); // no key: nothing is asked for
+    env.OPENAI_API_KEY = 'made-up';
+    const asked = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(reply(['a moth in a cardigan', 'burnt popcorn'])));
+    expect(await writeMore('g', 'answer')).toBe(1);
+    const sent = JSON.parse(String(asked.mock.calls[0][1]!.body));
+    expect(sent.instructions).toContain('small children');
+    expect(sent.input.length).toBeLessThan(6000);
+    expect((await pickCards('g', 'answer', 1000)).cards).toContain('a moth in a cardigan');
+    expect((await pickCards('adult', 'answer', 1000)).cards).not.toContain('a moth in a cardigan');
+  });
+
+  it("carries on when OpenAI can't be reached", async () => {
+    env.OPENAI_API_KEY = 'made-up';
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ error: 'no' }, { status: 500 }));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await writeMore('adult', 'prompt')).toBe(0);
+  });
+
+  it('three games in a row never deal the same card twice', async () => {
+    const send = async (code: string, token: string | null, json: Record<string, unknown>) => (await call(`/play/${code}`, { method: 'POST', player: token, json })).json();
+    const stateOf = async (code: string) =>
+      JSON.parse((await database.prepare('SELECT state FROM rooms WHERE code = ?').bind(code).first<{ state: string }>())!.state).game as State;
+    const edit = (code: string, path: string, value: unknown) =>
+      database.prepare(`UPDATE rooms SET state = json_set(state, '${path}', json(?)), version = version + 1 WHERE code = ?`).bind(JSON.stringify(value), code).run();
+    const fetchCards = (code: string, token: string | null) => call(`/blanks/${code}/cards`, { method: 'POST', player: token });
+    const seen: string[] = [];
+
+    for (let g = 0; g < 3; g++) {
+      const { code, token } = await (await call('/play', { method: 'POST', json: { kind: 'blanks' } })).json();
+      for (const name of ['Ann', 'Bob', 'Cy']) await send(code, token, { type: 'join', name });
+      await send(code, token, { type: 'start' });
+      expect((await stateOf(code)).answers).toEqual([]);
+      expect((await fetchCards(code, token)).status).toBe(200);
+      const stocked = await stateOf(code);
+      expect(stocked.answers.length).toBeGreaterThanOrEqual(3 * HAND);
+      expect(stocked.prompts).toHaveLength(8);
+
+      // Somebody else's phone, or a made-up key, gets nowhere.
+      await fetchCards(code, 'someone-else');
+      expect((await send(code, token, { type: 'act', action: { type: 'fetched', key: 'x', prompts: ['bad'], answers: [], logged: 0 } })).error).toBeTruthy();
+      expect(await stateOf(code)).toEqual(stocked);
+
+      await edit(code, '$.game.deadline', 0);
+      const { room } = await (await call(`/play/${code}`, { player: token })).json();
+      expect(room.game.phase).toBe('play');
+      expect(JSON.stringify(room)).not.toContain(stocked.key);
+      const playing = await stateOf(code);
+      seen.push(playing.prompt!, ...Object.values(playing.hands).flat());
+      await fetchCards(code, token);
+      const after = await stateOf(code);
+      expect(after.log).toEqual([]);
+      expect(after.fetching).toBeNull();
+      expect(inPlay(after).size).toBe(after.answers.length + after.prompts.length + 3 * HAND + 1);
+      await send(code, token, { type: 'end' });
+    }
+    expect(seen).toHaveLength(3 * (3 * HAND + 1));
+    expect(new Set(seen).size).toBe(seen.length);
+  });
+});
