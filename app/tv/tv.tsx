@@ -3,10 +3,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RunningGame } from '../../lib/games/kit/types';
+import { ALL_GAMES } from '../../lib/games/live';
 import games from '../games/games.module.scss';
 import { ApiError } from '../games/guess-who/api';
 import FamilyCode from '../games/guess-who/family-code';
 import { Hero, Title } from '../games/guess-who/hero';
+import { listen } from '../games/kit/live';
 import { JoinQr } from '../games/kit/qr';
 import { TvSize } from '../games/kit/types';
 import { get } from '../games/kit/use-game';
@@ -19,7 +21,7 @@ import styles from './tv.module.scss';
 
 const siteName = () => window.location.host.replace(/^www\./, '');
 const LOOK_EVERY_MS = 4000;
-const QUIET_LOOK_MS = 15000; // a TV can be left on for days with nothing to show
+const QUIET_LOOK_MS = 15000; // a TV can be left on for days with nothing to show, or have live news
 const AWAKE_WHILE_WAITING_MS = 6 * 60 * 60 * 1000;
 
 /** Keeps the list of games in play. They stay in the order they started, so each keeps its place on the screen. */
@@ -35,12 +37,17 @@ function useRunning() {
     let timer: ReturnType<typeof setTimeout>;
     let any = false;
     let emptySince = Date.now();
+    let connected = false;
+    let reached = true;
+    let asked = 0;
 
     const look = async () => {
       clearTimeout(timer);
+      const mine = ++asked;
       try {
         const { games: next }: { games: RunningGame[] } = await get('/play');
-        if (stopped) return;
+        if (stopped || mine !== asked) return; // a later look knows better
+        reached = true;
         any = next.length > 0;
         if (any) emptySince = Date.now();
         // Only a real change redraws the screen.
@@ -48,25 +55,40 @@ function useRunning() {
         setStatus('ready');
         setOffline(false);
       } catch (error) {
-        if (stopped) return;
+        if (stopped || mine !== asked) return;
+        reached = false;
         if ((error as ApiError).status === 401) {
           setRunning([]);
           return setStatus('locked');
         }
         setOffline(true);
       }
+      plan();
+    };
+
+    const plan = () => {
+      clearTimeout(timer);
       const quiet = !any && Date.now() - emptySince > 10 * 60 * 1000;
-      if (!document.hidden) timer = setTimeout(look, quiet ? QUIET_LOOK_MS : LOOK_EVERY_MS);
+      if (!document.hidden) timer = setTimeout(look, quiet || (connected && reached) ? QUIET_LOOK_MS : LOOK_EVERY_MS);
     };
 
     const onVisible = () => {
       if (!document.hidden) look();
     };
     look();
+    // A game that starts or ends shows at once.
+    const unlisten = listen(ALL_GAMES, {
+      news: onVisible,
+      status(up) {
+        connected = up;
+        plan();
+      },
+    });
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       stopped = true;
       clearTimeout(timer);
+      unlisten();
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [locked]);

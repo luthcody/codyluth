@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameView } from '../../../lib/games/kit/types';
 import { ApiError, api, sendJson, showError } from '../guess-who/api';
+import { KeepUp, keepUp } from './keep-up';
 
-const MINUTE = 60 * 1000;
-// Quick while things are happening, slower once a room goes quiet, to stay inside the site's daily allowance.
-const pollDelay = (quietFor: number) => (quietFor > 5 * MINUTE ? 6000 : quietFor > MINUTE ? 3000 : 1500);
 const TIMEOUT_MS = 8000;
 
 const tokenKey = (code: string) => `game:${code.toUpperCase()}`;
@@ -61,7 +59,7 @@ export type Game<View = any, Settings = any> = {
   post(body: Record<string, unknown>): Promise<boolean>;
   /** Sends a move to the game's `act` rule, as one of the players on this device. */
   send(action: Record<string, unknown>, as?: string): Promise<boolean>;
-  /** Asks for the latest right away, and checks often again for a while. */
+  /** Asks for the latest right away. */
   refresh(): void;
   /** Starts again after the device has signed in. */
   retry(): void;
@@ -79,67 +77,43 @@ export function useGame<View = any, Settings = any>(code: string, watch = false)
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const token = useRef<string | null>(null);
-  const checkNow = useRef<() => void>(() => undefined);
+  const keeper = useRef<KeepUp | null>(null);
   const path = `/play/${encodeURIComponent(code)}`;
 
   // Updates can arrive out of order, so never step back to an older one.
   const receive = useCallback((next: GameView<View, Settings>) => {
     setRoom((current) => (current && next.version < current.version ? current : next));
+    keeper.current?.saw({ version: next.version, nextIn: next.next === null ? null : next.next - next.now });
   }, []);
 
   useEffect(() => {
     token.current = watch ? null : deviceToken(code);
     let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    let lastVersion = 0;
-    let lastChange = Date.now();
-
-    let asking = false;
-    let askAgain = false;
-    checkNow.current = () => {
-      lastChange = Date.now();
-      // One at a time, however fast the news comes in.
-      if (asking) askAgain = true;
-      else poll();
-    };
-
-    const poll = async () => {
-      clearTimeout(timer);
-      asking = true;
-      askAgain = false;
+    const made = keepUp(code, async () => {
       const sentToken = token.current;
       try {
         const result = await get(path, sentToken ? { 'x-player': sentToken } : {});
-        if (stopped) return;
+        if (stopped) return 'stop';
         // Ignore a reply that was asked for before this device joined or left.
         if (sentToken === token.current) receive(result.room);
         setOffline(false);
-        if (result.room.version !== lastVersion) {
-          lastVersion = result.room.version;
-          lastChange = Date.now();
-        }
+        return true;
       } catch (error) {
-        if (stopped) return;
+        if (stopped) return 'stop';
         const status = (error as ApiError).status;
-        if (status === 401) return setSignedOut(true);
-        if (status === 404) return setProblem((error as ApiError).message);
-        setOffline(true);
+        if (status === 401) setSignedOut(true);
+        else if (status === 404) setProblem((error as ApiError).message);
+        else {
+          setOffline(true);
+          return false;
+        }
+        return 'stop';
       }
-      asking = false;
-      clearTimeout(timer);
-      if (askAgain) return poll();
-      if (!document.hidden) timer = setTimeout(poll, pollDelay(Date.now() - lastChange));
-    };
-
-    const onVisible = () => {
-      if (!document.hidden) poll();
-    };
-    poll();
-    document.addEventListener('visibilitychange', onVisible);
+    });
+    keeper.current = made;
     return () => {
       stopped = true;
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVisible);
+      made.stop();
     };
   }, [code, path, watch, receive, attempt]);
 
@@ -171,7 +145,7 @@ export function useGame<View = any, Settings = any>(code: string, watch = false)
     setAttempt((now) => now + 1);
   }, []);
 
-  const refresh = useCallback(() => checkNow.current(), []);
+  const refresh = useCallback(() => keeper.current?.now(), []);
 
   return { room, problem, offline, signedOut, busy, post, send, refresh, retry };
 }

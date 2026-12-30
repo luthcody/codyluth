@@ -150,7 +150,7 @@ function Pick({ view, room, send, busy, names, seconds }: Props & { names: Names
         <p className={`${styles.banner} ${teamClass(view.turn)}`}>
           <b>{names(view.drawer)}</b> is choosing a word<span className={styles.thinking} aria-hidden="true" />
         </p>
-        <Board sheet={null} live={false} word="?" cheerInk={inkOf(view.mode === 'solo' ? null : view.turn)} />
+        <Board code={room.code} sheet={null} live={false} word="?" cheerInk={inkOf(view.mode === 'solo' ? null : view.turn)} />
         <Scores view={view} players={room.players} />
       </div>
     );
@@ -269,7 +269,7 @@ export default function Phone(props: Props) {
           )}
         </p>
         <Fuse seconds={seconds} of={stealing ? 20 : view.drawFor / 1000} />
-        <Board sheet={view.sheet} live={!stealing} className={`${teamClass(upNow)} ${stealing ? styles.stealing : ''}`} />
+        <Board code={room.code} sheet={view.sheet} live={!stealing} className={`${teamClass(upNow)} ${stealing ? styles.stealing : ''}`} />
         <div className={styles.wordRow}>
           <Blanks blanks={view.blanks} word={view.word} />
           {view.stars && <Stars count={view.stars} />}
@@ -299,7 +299,7 @@ export default function Phone(props: Props) {
           <b>{outcomeLine(result, solo)}</b>
           {result.points > 0 && <span className={styles.points}>+{result.points}</span>}
         </p>
-        <Board sheet={result.sheet} live={false} word={spelling ? result.word : null} cheer={result.points ? result.n : 0} cheerInk={inkOf(result.scorer)} />
+        <Board code={room.code} sheet={result.sheet} live={false} word={spelling ? result.word : null} cheer={result.points ? result.n : 0} cheerInk={inkOf(result.scorer)} />
         <div className={`${styles.wordRow} ${teamClass(result.scorer)}`}>
           <Blanks blanks={view.blanks} word={result.word} />
         </div>
@@ -321,7 +321,7 @@ export default function Phone(props: Props) {
         <Scores view={view} players={room.players} lead />
         {shown && (
           <>
-            <Board key={shown.sheet} sheet={shown.sheet} live={false} replay />
+            <Board key={shown.sheet} code={room.code} sheet={shown.sheet} live={false} replay />
             <div className={styles.caption}>
               <button type="button" className={styles.tool} aria-label="Previous drawing" onClick={() => setSlide((n) => (n + view.history.length - 1) % view.history.length)}>
                 &larr;

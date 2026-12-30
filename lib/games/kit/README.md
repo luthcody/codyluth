@@ -34,7 +34,7 @@ Your screens are only shown in phase `playing` and `over` (`room.game` is null o
 ## Flow
 - Browser `send(action, as?)` -> `POST /api/games/play/CODE {type:'act', as, action}` ->
   kit checks the token owns player `as`, runs `tick` if due, then your `act(state, playerId, action, ctx)`.
-- Every poll (about 1.5 s) -> `view(state, viewers, ctx)`. `viewers` = ids of the players on
+- Every look (at once after a change, see Live news) -> `view(state, viewers, ctx)`. `viewers` = ids of the players on
   the asking device, `[]` for a TV or someone who hasn't joined. Only `view`'s result leaves the server.
 - Throw `GameError('message')` (from `lib/games/kit/engine`) to refuse a move; the phone shows it.
 
@@ -78,11 +78,14 @@ Screens hear about changes at once through a WebSocket, one per game a page has 
   `{topic: 'room', version}` after every saved change to any game, Guess Who included.
 - Browser: `const connected = useLive(code, (news) => ...)` in `app/games/kit/live.ts`. It shares one
   connection per page and reconnects by itself. `{topic: 'back'}` means it has just (re)connected, so fetch.
-- News only says that something changed and its new version. Fetch the latest as usual, and skip it
-  if you already have that version. Nothing secret goes over the socket.
-- Keep polling, slowly, even while connected. A poll is what marks a player as here (at least every
-  20 seconds) and what makes the game's own deadlines (`due`/`tick`) happen. While `connected` is
-  false, poll at the normal speed.
+- News only says that something changed and its new version, and the screen fetches the latest as usual.
+  Nothing secret goes over the socket. The one kind that carries its content is `ink` (Sketch's strokes).
+- `keepUp` in `app/games/kit/keep-up.ts` does all of this for a whole game, and `useGame` and Guess Who are
+  built on it: it looks on news, at `room.next` (when `due` or `needsUntil` will change something by itself),
+  and every 12 to 14 seconds besides. That last look is what marks a player as here, so don't make it rarer than
+  every 20 seconds. Whenever the connection is down it goes back to every 1.5 seconds.
+- So if your `view` or `needs` changes just by time passing, say when: through `due`, or `needsUntil` for `needs`.
+- `ALL_GAMES` stands in for a code to hear that the list of running games changed (the TV and the games page).
 - The Worker's side is `LiveRoom` in `worker.ts`, a Durable Object per game code that stores nothing.
   It needs the family cookie and the site's own origin. It isn't there in tests, `next dev` or previews.
 

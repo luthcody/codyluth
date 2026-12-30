@@ -83,6 +83,8 @@ export type GameDefinition<State = any, View = any, Settings = any> = {
    * Everyone may learn who is on the list, so it mustn't give a secret away.
    */
   needs?(state: State, ctx: Ctx<Settings>): string[];
+  /** If the answer to `needs` changes just by time passing, when that happens (game clock). Null otherwise. */
+  needsUntil?(state: State): number | null;
 
   /**
    * What one device may see. `viewers` are the ids of the players on that device;
@@ -100,6 +102,8 @@ export type GameView<View = any, Settings = any> = {
   paused: boolean;
   /** The game clock when this was sent. Use useClock() rather than reading it directly. */
   now: number;
+  /** When there'll be something new even if nobody does anything (game clock), so screens know to ask again then. */
+  next: number | null;
   players: KitPlayer[];
   /** Ids of the players on this device. Empty on a TV. */
   mine: string[];

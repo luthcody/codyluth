@@ -2,7 +2,7 @@
 // are running, and which device holds which players. Guess Who uses this too.
 
 import { db, randomHex } from '../cloudflare';
-import { tell } from '../live';
+import { ALL_GAMES, tell } from '../live';
 import { MAX_RUNNING_GAMES, Phase, RunningGame } from './types';
 
 /** A problem to show to the player, as opposed to a bug. */
@@ -91,6 +91,7 @@ export async function createRoom(kind: string, build: (code: string, master: str
       .run();
     if (!meta.changes) continue;
     await db().prepare('INSERT OR REPLACE INTO seats (code, token, players, is_master) VALUES (?, ?, ?, 1)').bind(code, master, '[]').run();
+    tell(ALL_GAMES, { topic: 'games' });
     return { code, token: master };
   }
 }
@@ -113,12 +114,13 @@ const seatsOf = (room: StoredRoom) => {
 
 /**
  * Applies a change to the latest copy of a game. If someone else's change was saved
- * in the meantime, it starts again from theirs, so neither is lost.
+ * in the meantime, it starts again from theirs, so neither is lost. When `change` returns
+ * false there was nothing to do, and nothing is saved.
  */
 export async function changeRoom<Room extends StoredRoom>(
   code: string,
   kind: string | null,
-  change: (room: Room) => void,
+  change: (room: Room) => void | false,
   columns: (room: Room) => RoomColumns,
   prepare: (room: Room) => Room = (room) => room,
 ) {
@@ -127,7 +129,8 @@ export async function changeRoom<Room extends StoredRoom>(
     if (kind && loaded.kind !== kind) throw new GameError("There's no game with that code.", 404);
     const room = prepare(loaded.room);
     const seatsBefore = seatsOf(room);
-    change(room);
+    const listedBefore = listing(room, columns);
+    if (change(room) === false) return { room, version: loaded.version };
     const { phase, paused } = columns(room);
     const now = Date.now();
     const { meta } = await db()
@@ -140,12 +143,17 @@ export async function changeRoom<Room extends StoredRoom>(
     if (meta.changes) {
       if (seatsOf(room) !== seatsBefore) await saveSeats(room);
       tell(room.code, { topic: 'room', version: loaded.version + 1 });
+      if (listing(room, columns) !== listedBefore) tell(ALL_GAMES, { topic: 'games' });
       return { room, version: loaded.version + 1 };
     }
     await new Promise((resolve) => setTimeout(resolve, randomInt(40 * (attempt + 1))));
   }
   throw new GameError('Everyone tapped at once. Try that again.', 503);
 }
+
+/** What the list of running games says about this one. */
+const listing = <Room extends StoredRoom>(room: Room, columns: (room: Room) => RoomColumns) =>
+  JSON.stringify([columns(room), room.players.length]);
 
 async function saveSeats(room: StoredRoom) {
   const seats: [string, string[]][] = JSON.parse(seatsOf(room));

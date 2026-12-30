@@ -3,6 +3,7 @@
 // the rows they haven't seen.
 
 import { db } from '../cloudflare';
+import { tell } from '../live';
 
 const MAX_BATCHES = 2500; // about twelve minutes of non-stop drawing
 const MAX_OPS = 16;
@@ -32,7 +33,8 @@ export function cleanOps(raw: unknown): string | null {
 /**
  * Adds a batch to the drawing of the turn being played in room `code`. Only whoever holds
  * that turn's pen may: the check is part of the same statement, so there's no gap between
- * checking and writing, and the room is never unpacked. Returns false if it was refused.
+ * checking and writing, and the room is never unpacked. Then it goes straight to every
+ * screen that's watching. Returns false if it was refused.
  */
 export async function addStrokes(code: string, pen: string, seq: number, ms: number, data: string, now = Date.now()) {
   const insert = db()
@@ -42,14 +44,18 @@ export async function addStrokes(code: string, pen: string, seq: number, ms: num
        WHERE code = ? AND kind = 'sketch' AND phase = 'playing' AND paused = 0
          AND json_extract(state, '$.game.phase') = 'draw'
          AND json_extract(state, '$.game.pen') = ?
-       ON CONFLICT (sheet, seq) DO UPDATE SET at = excluded.at`,
+       ON CONFLICT (sheet, seq) DO UPDATE SET at = excluded.at
+       RETURNING sheet`,
     )
     .bind(seq, ms, data, now, code, pen);
   if (seq > MAX_BATCHES) return false;
   // The first batch of a drawing also sweeps out drawings from games long finished.
-  if (seq !== 1) return (await insert.run()).meta.changes > 0;
-  const [added] = await db().batch([insert, db().prepare('DELETE FROM sketch_strokes WHERE at < ?').bind(now - KEEP_MS)]);
-  return added.meta.changes > 0;
+  const [added] = await db().batch(
+    seq === 1 ? [insert, db().prepare('DELETE FROM sketch_strokes WHERE at < ?').bind(now - KEEP_MS)] : [insert],
+  );
+  const sheet: string | undefined = added.results[0]?.sheet;
+  if (sheet) tell(code, { topic: 'ink', sheet, seq, ms, ops: JSON.parse(data) });
+  return !!sheet;
 }
 
 /** The batches of one drawing after `after`, as the JSON text to send: {"b":[[seq,ms,ops],...]}. */

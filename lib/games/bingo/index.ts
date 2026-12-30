@@ -289,6 +289,7 @@ const bingo: GameDefinition<BingoState, BingoView, BingoSettings> & { results(st
   isOver: (state) => state.phase === 'over',
 
   // Anyone with a face to stamp or a bingo to shout. Everyone while someone's bingo is cheered.
+  needsUntil: (state) => state.partyUntil,
   needs(state, ctx) {
     if (state.phase !== 'play') return [];
     if (state.hold || (state.partyUntil !== null && ctx.now < state.partyUntil)) return Object.keys(state.cards);
