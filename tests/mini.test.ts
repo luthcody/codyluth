@@ -6,6 +6,7 @@ import boxes, { FLAT, SIDE, linesAround } from '../lib/games/mini/boxes';
 import four, { COLUMNS } from '../lib/games/mini/four';
 import race, { FINDS } from '../lib/games/mini/race';
 import rps, { beats } from '../lib/games/mini/rps';
+import ttt, { lineIn } from '../lib/games/mini/ttt';
 import type { LoungeView, MiniView } from '../lib/games/mini/types';
 import mostLikely from '../lib/games/most-likely';
 import { CROWN_AT_MS } from '../lib/games/most-likely/types';
@@ -33,6 +34,33 @@ describe('the mini games', () => {
       rps.play(state, 1, { pick: 'rock' });
     }
     expect(rps.winner(state)).toBe(0);
+  });
+
+  it('Tic-Tac-Toe: first to two rounds, taking turns to start, five rounds at most', () => {
+    const state = ttt.start(0, []);
+    const round = (cells: number[]) => cells.forEach((cell) => ttt.play(state, state.turn, { cell, round: state.rounds }));
+    expect(() => ttt.play(state, 1, { cell: 0, round: 0 })).toThrow('not your turn');
+    expect(() => ttt.play(state, 0, { cell: 9, round: 0 })).toThrow();
+    round([0, 3]);
+    expect(() => ttt.play(state, 0, { cell: 3, round: 0 })).toThrow('taken');
+    round([1, 4, 2]);
+    expect(state).toMatchObject({ wins: [1, 0], rounds: 1, turn: 1, first: 1, before: { line: [0, 1, 2] } });
+    expect(() => ttt.play(state, 1, { cell: 5, round: 0 })).toThrow('That round is over');
+    expect(ttt.winner(state)).toBe(null);
+    round([8, 0, 7, 1, 3, 2]); // the second player lines up the top row
+    expect(state.wins).toEqual([2, 0]);
+    expect(ttt.winner(state)).toBe(0);
+    expect(state.line).toEqual([0, 1, 2]);
+
+    const draw = [0, 1, 2, 4, 3, 5, 7, 6, 8];
+    const even = ttt.start(1, []);
+    for (let i = 0; i < 5; i++) {
+      expect(ttt.winner(even)).toBe(null);
+      draw.forEach((cell) => ttt.play(even, even.turn, { cell, round: i }));
+    }
+    expect(even).toMatchObject({ wins: [0, 0], rounds: 5 });
+    expect(ttt.winner(even)).toBe('tie');
+    expect(lineIn([0, 0, 0, 0, 1, 1, 0, 1, 1])).toEqual([0, 1, 2, 3, 6]);
   });
 
   it('Four in a Row: discs stack, turns alternate, and every direction wins', () => {

@@ -27,6 +27,22 @@ export function Thing({ kind }: { kind: 'rock' | 'paper' | 'scissors' }) {
   );
 }
 
+/** A cross for one seat, a nought for the other. */
+export const Mark = ({ seat }: { seat: 0 | 1 }) => (
+  <svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="11" strokeLinecap="round">
+    {seat === 0 ? <path d="M14 14l36 36M50 14 14 50" pathLength="1" /> : <circle cx="32" cy="32" r="20" pathLength="1" />}
+  </svg>
+);
+
+const Ttt = () => (
+  <svg viewBox="0 0 64 64" aria-hidden="true" fill="none" strokeWidth="5" strokeLinecap="round">
+    <path d="M23 6v52M41 6v52M6 23h52M6 41h52" stroke="currentColor" strokeWidth="3.5" />
+    <path d="m9 9 8 8m0-8-8 8M28 28l8 8m0-8-8 8" stroke="var(--seat0)" />
+    <circle cx="51" cy="13" r="4.5" stroke="var(--seat1)" />
+    <circle cx="13" cy="51" r="4.5" stroke="var(--seat1)" />
+  </svg>
+);
+
 const Four = () => (
   <span className={styles.iconFour} aria-hidden="true">
     {Array.from({ length: 9 }, (_, i) => (
@@ -54,6 +70,7 @@ const Race = () => (
 
 export const MINIS: { kind: MiniKind; name: string; blurb: string; Icon: () => React.ReactNode }[] = [
   { kind: 'rps', name: 'Rock Paper Scissors', blurb: 'First to three.', Icon: () => <Thing kind="scissors" /> },
+  { kind: 'ttt', name: 'Tic-Tac-Toe', blurb: 'First to two rounds.', Icon: Ttt },
   { kind: 'four', name: 'Four in a Row', blurb: 'Drop discs, line up four.', Icon: Four },
   { kind: 'boxes', name: 'Dots and Boxes', blurb: 'Close a box, go again.', Icon: Boxes },
   { kind: 'race', name: 'Face Race', blurb: 'Find 12 faces, fast.', Icon: Race },
