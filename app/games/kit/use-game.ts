@@ -61,6 +61,8 @@ export type Game<View = any, Settings = any> = {
   post(body: Record<string, unknown>): Promise<boolean>;
   /** Sends a move to the game's `act` rule, as one of the players on this device. */
   send(action: Record<string, unknown>, as?: string): Promise<boolean>;
+  /** Asks for the latest right away, and checks often again for a while. */
+  refresh(): void;
   /** Starts again after the device has signed in. */
   retry(): void;
 };
@@ -77,6 +79,7 @@ export function useGame<View = any, Settings = any>(code: string, watch = false)
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const token = useRef<string | null>(null);
+  const checkNow = useRef<() => void>(() => undefined);
   const path = `/play/${encodeURIComponent(code)}`;
 
   // Updates can arrive out of order, so never step back to an older one.
@@ -91,8 +94,19 @@ export function useGame<View = any, Settings = any>(code: string, watch = false)
     let lastVersion = 0;
     let lastChange = Date.now();
 
+    let asking = false;
+    let askAgain = false;
+    checkNow.current = () => {
+      lastChange = Date.now();
+      // One at a time, however fast the news comes in.
+      if (asking) askAgain = true;
+      else poll();
+    };
+
     const poll = async () => {
       clearTimeout(timer);
+      asking = true;
+      askAgain = false;
       const sentToken = token.current;
       try {
         const result = await get(path, sentToken ? { 'x-player': sentToken } : {});
@@ -111,7 +125,9 @@ export function useGame<View = any, Settings = any>(code: string, watch = false)
         if (status === 404) return setProblem((error as ApiError).message);
         setOffline(true);
       }
+      asking = false;
       clearTimeout(timer);
+      if (askAgain) return poll();
       if (!document.hidden) timer = setTimeout(poll, pollDelay(Date.now() - lastChange));
     };
 
@@ -155,5 +171,7 @@ export function useGame<View = any, Settings = any>(code: string, watch = false)
     setAttempt((now) => now + 1);
   }, []);
 
-  return { room, problem, offline, signedOut, busy, post, send, retry };
+  const refresh = useCallback(() => checkNow.current(), []);
+
+  return { room, problem, offline, signedOut, busy, post, send, refresh, retry };
 }

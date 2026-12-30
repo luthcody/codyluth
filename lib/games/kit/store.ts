@@ -2,6 +2,7 @@
 // are running, and which device holds which players. Guess Who uses this too.
 
 import { db, randomHex } from '../cloudflare';
+import { tell } from '../live';
 import { MAX_RUNNING_GAMES, Phase, RunningGame } from './types';
 
 /** A problem to show to the player, as opposed to a bug. */
@@ -138,6 +139,7 @@ export async function changeRoom<Room extends StoredRoom>(
       .run();
     if (meta.changes) {
       if (seatsOf(room) !== seatsBefore) await saveSeats(room);
+      tell(room.code, { topic: 'room', version: loaded.version + 1 });
       return { room, version: loaded.version + 1 };
     }
     await new Promise((resolve) => setTimeout(resolve, randomInt(40 * (attempt + 1))));

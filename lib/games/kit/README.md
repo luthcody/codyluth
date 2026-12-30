@@ -59,6 +59,33 @@ Your screens are only shown in phase `playing` and `over` (`room.game` is null o
   registry entry (`{type:'skip', label:'Skip this round'}`) and handle them in `master`. They
   must not decide the outcome.
 
+## Who the game needs, and mini games
+Players who are waiting can challenge each other to mini games (`lib/games/mini`, `app/games/mini`).
+Your game always comes first: the optional rule `needs(state, ctx)` lists the players who have
+something to do, or something they shouldn't miss. When someone on a phone is on the list, whatever
+mini game is open there closes and pauses, and challenges wait. When nobody is, they can pop up.
+- Return everyone for a reveal, then an empty list once it has been seen (compare `ctx.now`).
+- Every phone may see the list, so it mustn't give a secret away.
+- Without `needs`, your game never calls anyone back.
+
+To add a mini game: its rules (`MiniRules`) in `lib/games/mini/`, a screen that takes `MiniProps` in
+`app/games/mini/`, and an entry in `RULES` (`lib/games/mini/index.ts`), `MINIS` (`list.tsx`) and
+`SCREENS` (`table.tsx`). There is no clock: a turn waits for as long as the main game needs someone.
+
+## Live news
+Screens hear about changes at once through a WebSocket, one per game a page has open.
+- Server: `tell(code, news)` in `lib/games/live.ts`. `changeRoom` already calls it with
+  `{topic: 'room', version}` after every saved change to any game, Guess Who included.
+- Browser: `const connected = useLive(code, (news) => ...)` in `app/games/kit/live.ts`. It shares one
+  connection per page and reconnects by itself. `{topic: 'back'}` means it has just (re)connected, so fetch.
+- News only says that something changed and its new version. Fetch the latest as usual, and skip it
+  if you already have that version. Nothing secret goes over the socket.
+- Keep polling, slowly, even while connected. A poll is what marks a player as here (at least every
+  20 seconds) and what makes the game's own deadlines (`due`/`tick`) happen. While `connected` is
+  false, poll at the normal speed.
+- The Worker's side is `LiveRoom` in `worker.ts`, a Durable Object per game code that stores nothing.
+  It needs the family cookie and the site's own origin. It isn't there in tests, `next dev` or previews.
+
 ## Photos
 `ctx.people` (`{id, name, focus, version}`) is filled in for `start` only. The pool can hold 200
 people, so deal a random subset and keep whole person objects in your state. Draw a person with `<Face person />` from `app/games/kit`. `usePeople()` there fetches the pool.

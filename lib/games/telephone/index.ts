@@ -295,6 +295,16 @@ const telephone: GameDefinition<State, View, Settings> = {
 
   isOver: (state) => state.phase === 'done',
 
+  // Whoever still has a step to do. The show is for everyone, apart from those who have voted already.
+  needs(state, ctx) {
+    if (state.phase === 'play') return Object.keys(state.tasks).filter((id) => !state.tasks[id].done);
+    if (state.phase !== 'show') return [];
+    const show = state.show!;
+    const everyone = ctx.players.map((player) => player.id);
+    if (show.stage !== 'vote') return everyone;
+    return everyone.filter((id) => show.votes[id] === undefined && canVote(state.chains[show.chain], id));
+  },
+
   results(state, ctx) {
     const won = winners(state);
     return ctx.players.filter((player) => state.order.includes(player.id)).map((player) => ({ playerId: player.id, points: state.points[player.id] || 0, won: won.includes(player.id) }));

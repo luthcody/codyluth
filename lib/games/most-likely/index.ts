@@ -10,6 +10,7 @@ import { Person, UNNAMED } from '../types';
 import { PROMPTS, cleanPrompt } from './prompts';
 import {
   Award,
+  CROWN_AT_MS,
   DEALT_LINEUP,
   DEFAULT_SETTINGS,
   MAX_LINEUP,
@@ -31,6 +32,8 @@ type GameCtx = Ctx<Settings>;
 const SPARES = 12;
 /** How long after any vote the round stays open at least. */
 const GRACE_MS = 12 * 1000;
+/** How long to leave the winner on show before anyone goes back to a mini game. */
+const CROWNED_MS = 4 * 1000;
 
 const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 
@@ -317,6 +320,13 @@ function results(state: State, ctx: GameCtx) {
   return ctx.players.map((p) => ({ playerId: p.id, points: scores[p.id] || 0, won: most > 0 && scores[p.id] === most }));
 }
 
+/** Whoever hasn't voted, and then everyone until the winner has been crowned. */
+function needs(state: State, ctx: GameCtx) {
+  const everyone = ctx.players.map((p) => p.id);
+  if (state.phase === 'ask') return everyone.filter((id) => !(id in state.votes));
+  return state.phase === 'reveal' && ctx.now < (state.revealedAt ?? 0) + CROWN_AT_MS + CROWNED_MS ? everyone : [];
+}
+
 const rules = {
   kind: 'most-likely',
   minPlayers: 2,
@@ -330,6 +340,7 @@ const rules = {
   master,
   playersChanged,
   isOver: (state: State) => state.phase === 'awards',
+  needs,
   results,
   view,
 };

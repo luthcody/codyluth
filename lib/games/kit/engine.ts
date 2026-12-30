@@ -3,6 +3,7 @@
 
 import { randomHex } from '../cloudflare';
 import { cleanName, getPerson, listPeople } from '../people';
+import { summarize } from '../mini/store';
 import { definitionOf } from '../registry';
 import { Person } from '../types';
 import {
@@ -113,7 +114,18 @@ export async function viewGame(code: string, token: string | null): Promise<Game
   return view(room, version, token, seen, rules);
 }
 
-function view(room: Room, version: number, token: string | null, seen: Seen, rules: GameDefinition): GameView {
+/** Who the game is waiting for, or wants watching. Nobody while it's paused or not being played. */
+const neededIn = (room: Room, rules: GameDefinition, ctx: Ctx) =>
+  room.phase === 'playing' && room.clock.pausedAt === null ? (rules.needs?.(room.game, ctx) ?? []) : [];
+
+/** Who is in the game and who it needs, for the mini games. */
+export async function attention(code: string) {
+  const { room } = await loadRoom<Room>(code);
+  const ctx = context(room, await loadSeen(room.code));
+  return { players: ctx.players, needed: neededIn(room, rulesOf(room.kind), ctx) };
+}
+
+async function view(room: Room, version: number, token: string | null, seen: Seen, rules: GameDefinition): Promise<GameView> {
   const ctx = context(room, seen);
   const mine = playersOn(room, token).map((p) => p.id);
   return {
@@ -131,6 +143,7 @@ function view(room: Room, version: number, token: string | null, seen: Seen, rul
     settings: room.settings,
     minPlayers: rules.minPlayers,
     game: room.game && (room.phase === 'playing' || room.phase === 'over') ? rules.view(room.game, mine, ctx) : null,
+    minis: await summarize(room.code, mine, room.players, neededIn(room, rules, ctx)),
   };
 }
 
@@ -158,7 +171,7 @@ export async function actGame(code: string, givenToken: string | null, body: any
     columns,
   );
   if (results) await recordResults(room.kind, room.players, results);
-  return { room: view(room, version, token, seen, rules!), token };
+  return { room: await view(room, version, token, seen, rules!), token };
 }
 
 /** Returns the results if a deadline that had already passed finished the game. */
