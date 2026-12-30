@@ -3,12 +3,14 @@ import fibs from '../lib/games/fibs';
 import {
   CONFESS_MS,
   FIB_MS,
+  SORT_MS,
   FibsContext,
   FibsState,
   POINTS,
   VOTE_MS,
   dice,
   essence,
+  fibsToSort,
   revealTimeline,
   viewFibs,
 } from '../lib/games/fibs/game';
@@ -51,8 +53,13 @@ function confessAll(state: FibsState) {
   }
 }
 const fibbers = (state: FibsState) => players.filter((p) => p.id !== see(state).subject);
+/** What the server does once it has asked which answers mean the same: here, that none do unless told. */
+function sorted(state: FibsState, groups: number[][] = []) {
+  if (state.phase === 'sort') act(state, players[0].id, { type: 'sorted', key: state.sort!.key, groups });
+}
 function fibAll(state: FibsState) {
   for (const p of fibbers(state)) if (state.phase === 'fib') act(state, p.id, { type: 'fib', text: `${p.name} fib` });
+  sorted(state);
 }
 const optionFor = (state: FibsState, text: string) => state.options.find((o) => o.text === text.toUpperCase())!.id;
 
@@ -204,6 +211,7 @@ describe('a round', () => {
     const [a, b] = fibbers(state);
     act(state, a.id, { type: 'fib', text: 'A big dog.' });
     act(state, b.id, { type: 'fib', text: 'big  DOG' });
+    sorted(state);
     expect(state.options).toHaveLength(4); // the truth, the shared fib and two spares
     const shared = state.options.find((o) => o.by.length === 2)!;
     expect(shared.text).toBe('A BIG DOG');
@@ -225,6 +233,146 @@ describe('a round', () => {
     fibs.tick!(state, ctx());
     expect(state.phase).toBe('fib');
     expect(state.round).toBe(2);
+  });
+});
+
+describe('questions for everyone', () => {
+  const offersOf = (state: FibsState, id: string) => see(state, id).mine[0].offers.map((o) => o.id);
+
+  it('gives no two players the same question to choose from', () => {
+    for (const start of [1, 2, 3, 4, 5]) {
+      seed(start);
+      const state = game(5);
+      const all = players.flatMap((p) => offersOf(state, p.id));
+      expect(all).toHaveLength(15);
+      expect(new Set(all).size).toBe(15);
+    }
+  });
+
+  it('brings new questions on a swap, not ones anybody is looking at', () => {
+    const state = game(5);
+    const before = offersOf(state, 'ann');
+    const others = players.slice(1).flatMap((p) => offersOf(state, p.id));
+    act(state, 'ann', { type: 'swap' });
+    const after = offersOf(state, 'ann');
+    expect(after.filter((id) => before.includes(id) || others.includes(id))).toEqual([]);
+  });
+
+  it('never has two players answer the same question, however often they swap', () => {
+    seed(3);
+    const state = game(5);
+    const answered: string[] = [];
+    for (const p of players) {
+      for (let i = 0; i < 12; i++) act(state, p.id, { type: 'swap' });
+      const pick = offersOf(state, p.id).find((id) => !answered.includes(id));
+      expect(pick).toBeTruthy();
+      for (const other of players) {
+        if (other.id !== p.id && !(other.id in state.truths)) {
+          expect(offersOf(state, other.id).filter((id) => answered.includes(id))).toEqual([]);
+        }
+      }
+      answered.push(pick!);
+      act(state, p.id, { type: 'confess', questionId: pick!, text: `${p.name} truth` });
+    }
+    expect(new Set(answered).size).toBe(5);
+  });
+
+  it('takes an answered question out of the others\' choices', () => {
+    const state = game(4);
+    // Put one question in front of two players, as an old game or a very long one could.
+    const shared = offersOf(state, 'ann')[0];
+    state.offers.bob[0] = shared;
+    act(state, 'ann', { type: 'confess', questionId: shared, text: 'Ann truth' });
+    expect(offersOf(state, 'bob')).toHaveLength(3);
+    expect(offersOf(state, 'bob')).not.toContain(shared);
+    expect(refusal(() => act(state, 'bob', { type: 'confess', questionId: shared, text: 'x' }))).toBe('Pick one of your questions.');
+  });
+});
+
+describe('answers that mean the same', () => {
+  /** A four-player game with the fibs in, waiting to be sorted. */
+  function waiting(texts: string[]) {
+    const state = game(4);
+    confessAll(state);
+    const writers = fibbers(state);
+    writers.forEach((p, i) => act(state, p.id, { type: 'fib', text: texts[i] }));
+    expect(state.phase).toBe('sort');
+    return { state, writers };
+  }
+
+  it('waits a moment before the vote, and shows nobody the answers or the key', () => {
+    const { state, writers } = waiting(['Dancing', 'She dances', 'Fishing']);
+    expect(fibs.due!(state)).toBe(now + SORT_MS);
+    for (const viewer of [[], [writers[0].id], [see(state).subject!]]) {
+      const view = see(state, ...viewer);
+      expect(view.options).toBeNull();
+      expect(JSON.stringify(view)).not.toContain(state.sort!.key);
+      expect(JSON.stringify(view).toUpperCase()).not.toContain('SHE DANCES');
+    }
+    const asking = fibsToSort(state)!;
+    expect(asking.answers).toEqual([state.truths[see(state).subject!].text, 'Dancing', 'She dances', 'Fishing']);
+    // Nobody's name goes out with the question.
+    for (const name of NAMES) expect(asking.question).not.toContain(name);
+  });
+
+  it('makes one option of two fibs, and both writers score when it fools someone', () => {
+    const { state, writers } = waiting(['Dancing', 'She dances', 'Fishing']);
+    const [a, b, c] = writers;
+    sorted(state, [[1, 2]]);
+    expect(state.phase).toBe('vote');
+    expect(state.options).toHaveLength(4); // the truth, the dancing, the fishing and a spare
+    expect(state.options.filter((o) => !o.truth && !o.by.length)).toHaveLength(1);
+    const dance = state.options.find((o) => o.by.length === 2)!;
+    expect(dance.text).toBe('DANCING');
+    expect([...dance.by].sort()).toEqual([a.id, b.id].sort());
+    expect(refusal(() => act(state, b.id, { type: 'vote', optionId: dance.id }))).toBe("That's your own fib.");
+    const truth = state.options.find((o) => o.truth)!.id;
+    act(state, a.id, { type: 'vote', optionId: truth });
+    act(state, b.id, { type: 'vote', optionId: truth });
+    act(state, c.id, { type: 'vote', optionId: dance.id });
+    expect(see(state).reveal!.gains).toEqual({
+      [a.id]: POINTS.found + POINTS.fooled,
+      [b.id]: POINTS.found + POINTS.fooled,
+      [see(state).subject!]: POINTS.unbelievable,
+    });
+  });
+
+  it('folds a fib that matches the truth into the truth, where it scores nothing', () => {
+    const { state, writers } = waiting(['Dancing', 'Fishing', 'Knitting']);
+    const [a, b] = writers;
+    sorted(state, [[0, 1]]);
+    const truth = state.options.find((o) => o.truth)!;
+    expect(state.options.filter((o) => o.by.length).map((o) => o.text).sort()).toEqual(['FISHING', 'KNITTING']);
+    expect(truth.by).toEqual([]);
+    expect(state.options.some((o) => o.text === 'DANCING')).toBe(false);
+    act(state, b.id, { type: 'vote', optionId: truth.id });
+    expect(see(state, a.id).mine[0].ownOption).toBeNull();
+    act(state, a.id, { type: 'vote', optionId: truth.id });
+    act(state, writers[2].id, { type: 'vote', optionId: truth.id });
+    expect(see(state).reveal!.gains[a.id]).toBe(POINTS.found);
+  });
+
+  it('only listens to the server, once, and ignores groups that make no sense', () => {
+    const { state, writers } = waiting(['Dancing', 'She dances', 'Fishing']);
+    expect(refusal(() => act(state, writers[0].id, { type: 'sorted', key: 'guess', groups: [[1, 2, 3]] }))).toBe("That isn't yours to do.");
+    act(state, writers[0].id, { type: 'sorting' });
+    expect(refusal(() => act(state, writers[1].id, { type: 'sorting' }))).toBe('The answers are already being sorted.');
+    sorted(state, [[1, 9], 'x' as any, [2, 2, 3], [3, 1.5, 1]]);
+    expect(state.phase).toBe('vote');
+    // Only 2 with 3 holds up: the rest is out of range, not a list, or uses an answer twice.
+    expect(state.options.filter((o) => o.by.length).map((o) => o.text)).toHaveLength(2);
+    expect(state.options.find((o) => o.by.length === 2)!.text).toBe('SHE DANCES');
+    expect(refusal(() => act(state, writers[0].id, { type: 'sorting' }))).toBeTruthy();
+  });
+
+  it('goes to the vote by itself when nobody sorts in time', () => {
+    const { state } = waiting(['Dancing', 'She dances', 'Fishing']);
+    act(state, players[0].id, { type: 'sorting' });
+    now += SORT_MS;
+    fibs.tick!(state, ctx());
+    expect(state.phase).toBe('vote');
+    expect(state.options).toHaveLength(4);
+    expect(state.sort).toBeNull();
   });
 });
 
@@ -297,6 +445,7 @@ describe('a whole game', () => {
     act(state, b.id, { type: 'fib', text: 'two' });
     players = players.filter((p) => p.id !== c.id && p.id !== subject);
     fibs.playersChanged!(state, ctx());
+    sorted(state);
     expect(state.phase).toBe('vote');
     act(state, a.id, { type: 'vote', optionId: optionFor(state, 'two') });
     act(state, b.id, { type: 'vote', optionId: optionFor(state, 'one') });

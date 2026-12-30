@@ -9,6 +9,11 @@ import { QUESTIONS, Question, askAbout, questionById } from './questions';
  * round puts one of those questions to the room: everyone but its subject writes a fake
  * answer, the fakes are mixed with the real one, and everyone votes for what they think is true.
  *
+ * Between the writing and the voting there is a short `sort` phase. In it the server may ask a
+ * small language model which answers mean the same thing (see sort.ts), so that "dancing" and
+ * "she dances" become one answer. The rules never wait on it: when the time is up they carry on
+ * with only the answers that match letter for letter.
+ *
  * `FibsState` holds every secret, so it must stay on the server. `viewFibs` is the only thing
  * that may be sent to a phone or a TV.
  */
@@ -18,7 +23,7 @@ type FibsPlayer = { id: string; name: string; away: boolean };
 export type FibsSettings = { rounds: number | null };
 export type FibsContext = Ctx<FibsSettings>;
 
-export type FibsPhase = 'confess' | 'fib' | 'vote' | 'reveal' | 'over';
+export type FibsPhase = 'confess' | 'fib' | 'sort' | 'vote' | 'reveal' | 'over';
 
 type Truth = { questionId: string; text: string };
 
@@ -37,8 +42,12 @@ export type FibsState = {
   /** The most rounds to play, or null for one each. */
   maxRounds: number | null;
   players: FibsPlayer[];
-  /** The questions each player may choose from. */
+  /** The questions each player may choose from. No two players are offered the same one. */
   offers: Record<string, string[]>;
+  /** Every question each player has been shown, so asking for different ones brings new ones. */
+  shown?: Record<string, string[]>;
+  /** While the answers are being sorted: a secret only the server knows, and whether it has started. */
+  sort?: { key: string; asked: boolean } | null;
   truths: Record<string, Truth>;
   /** Everyone who has been the subject, in order. The last one is the current subject. */
   subjects: string[];
@@ -57,7 +66,10 @@ export type FibsAction =
   | { type: 'confess'; questionId: string; text: string }
   | { type: 'swap' }
   | { type: 'fib'; text: string }
-  | { type: 'vote'; optionId: string };
+  | { type: 'vote'; optionId: string }
+  /** From the server's own sorting, never from a phone: see sort.ts. */
+  | { type: 'sorting' }
+  | { type: 'sorted'; key: string; groups: number[][] };
 
 /** What the game master can do: stop waiting and move on. It never changes anyone's answers. */
 export type FibsMasterAction = { type: 'skip' };
@@ -73,6 +85,8 @@ const SECOND = 1000;
 export const CONFESS_MS = 150 * SECOND;
 // Long enough for a phone to go round a few people. A round ends early once everyone is done.
 export const FIB_MS = 120 * SECOND;
+// The longest the game waits to hear which answers mean the same. It usually takes a second or two.
+export const SORT_MS = 9 * SECOND;
 export const VOTE_MS = 75 * SECOND;
 
 // ---- the reveal, which the server times and the screens act out
@@ -141,15 +155,37 @@ const roundsPlanned = (state: FibsState) => {
   return Math.min(state.maxRounds ?? MAX_ROUNDS, MAX_ROUNDS, Math.max(able, state.round));
 };
 
-function offer(state: FibsState, playerId: string) {
-  // Questions already answered in this game are left for last.
-  const taken = new Set(Object.values(state.truths).map((t) => t.questionId));
-  const before = new Set(state.offers[playerId] || []);
-  const rank = (q: Question) => (before.has(q.id) ? 2 : taken.has(q.id) ? 1 : 0);
-  state.offers[playerId] = shuffle(QUESTIONS)
+/**
+ * Picks questions for a player that nobody else in the game has: not answered, and not sitting
+ * among anyone else's choices. `keep` holds on to choices they already have.
+ */
+function offer(state: FibsState, playerId: string, keep: string[] = []) {
+  const answered = new Set(Object.values(state.truths).map((t) => t.questionId));
+  const elsewhere = new Set(
+    Object.entries(state.offers).flatMap(([id, ids]) => (id === playerId || state.truths[id] ? [] : ids)),
+  );
+  const seen = new Set((state.shown ??= {})[playerId] || []);
+  // Fresh ones first. With a very big family the questions run short, and then the ones this
+  // player has already passed over come back before anything another player might still pick.
+  const rank = (q: Question) => (answered.has(q.id) ? 3 : elsewhere.has(q.id) ? 2 : seen.has(q.id) ? 1 : 0);
+  const fresh = shuffle(QUESTIONS.filter((q) => !keep.includes(q.id)))
     .sort((a, b) => rank(a) - rank(b))
-    .slice(0, OFFERED)
+    .slice(0, OFFERED - keep.length)
     .map((q) => q.id);
+  state.offers[playerId] = [...keep, ...fresh];
+  state.shown[playerId] = [...seen, ...fresh];
+}
+
+/** Takes a question that has just been answered out of everyone else's choices. */
+function withdraw(state: FibsState, questionId: string, answeredBy: string) {
+  for (const [playerId, ids] of Object.entries(state.offers)) {
+    if (playerId === answeredBy || state.truths[playerId] || !ids.includes(questionId)) continue;
+    offer(
+      state,
+      playerId,
+      ids.filter((id) => id !== questionId),
+    );
+  }
 }
 
 // ---- starting and keeping up with who is playing
@@ -215,26 +251,86 @@ function startRound(state: FibsState, ctx: FibsContext) {
   begin(state, 'fib', ctx, FIB_MS);
 }
 
-function startVote(state: FibsState, ctx: FibsContext) {
+/** The answers that are really different, going by their letters alone: the truth first, then each fib. */
+function distinct(state: FibsState) {
+  const truth = state.truths[subjectOf(state)!];
+  const answers: { text: string; truth: boolean; by: string[] }[] = [{ text: truth.text, truth: true, by: [] }];
+  for (const [playerId, text] of Object.entries(state.fibs)) {
+    const twin = answers.find((a) => essence(a.text) === essence(text));
+    if (twin) twin.by.push(playerId);
+    else answers.push({ text, truth: false, by: [playerId] });
+  }
+  return answers;
+}
+
+/** What sort.ts asks about: the question and the different answers, in an order `sorted` understands. */
+export function fibsToSort(state: FibsState) {
+  if (state.phase !== 'sort' || !state.sort) return null;
+  const question = questionById(state.truths[subjectOf(state)!].questionId);
+  return {
+    key: state.sort.key,
+    // Without the name: who the family is stays at home.
+    question: question ? askAbout(question, 'this person') : '',
+    answers: distinct(state).map((a) => a.text),
+  };
+}
+
+function startSort(state: FibsState, ctx: FibsContext) {
+  // With one answer or none there is nothing to compare.
+  if (distinct(state).length < 2) return startVote(state, ctx, []);
+  state.sort = { key: newId() + newId(), asked: false };
+  begin(state, 'sort', ctx, SORT_MS);
+}
+
+/**
+ * Builds the list to vote on. `groups` says which of the `distinct` answers mean the same thing,
+ * by their place in that list; each group becomes one answer, with everyone who wrote it.
+ */
+function startVote(state: FibsState, ctx: FibsContext, groups: number[][]) {
   const subject = subjectOf(state)!;
   const truth = state.truths[subject];
-  const options: Option[] = [{ id: newId(), text: display(truth.text), truth: true, by: [] }];
-  const same = (text: string) => options.find((o) => essence(o.text) === essence(text));
-
-  for (const [playerId, text] of Object.entries(state.fibs)) {
-    const twin = same(text);
-    // A fib that lands on the truth can't be told apart from it, so it scores nothing.
-    if (twin?.truth) continue;
-    if (twin) twin.by.push(playerId);
-    else options.push({ id: newId(), text: display(text), truth: false, by: [playerId] });
+  const answers = distinct(state);
+  // Each answer starts out on its own, and joins the first answer of any group it is in.
+  const leader = answers.map((_, i) => i);
+  for (const group of cleanGroups(groups, answers.length)) {
+    const first = Math.min(...group);
+    for (const i of group) leader[i] = first;
   }
+  const made: Option[] = [];
+  const options: Option[] = [];
+  answers.forEach((answer, i) => {
+    if (leader[i] === i) {
+      made[i] = { id: newId(), text: display(answer.text), truth: answer.truth, by: [...answer.by] };
+      options.push(made[i]);
+    } else if (!made[leader[i]].truth) {
+      made[leader[i]].by.push(...answer.by);
+    }
+    // A fib that means the same as the truth can't be told apart from it, so it scores nothing.
+  });
+  const same = (text: string) => options.find((o) => essence(o.text) === essence(text));
   const spares = shuffle(questionById(truth.questionId)?.decoys || []);
   while (options.length < MIN_FIBS + 1 && spares.length) {
     const spare = spares.pop()!;
     if (!same(spare)) options.push({ id: newId(), text: display(spare), truth: false, by: [] });
   }
   state.options = shuffle(options);
+  state.sort = null;
   begin(state, 'vote', ctx, VOTE_MS);
+}
+
+/** Checks groups that came from outside: whole numbers, each a real answer, none used twice. */
+function cleanGroups(raw: unknown, count: number): number[][] {
+  if (!Array.isArray(raw)) return [];
+  const used = new Set<number>();
+  const groups: number[][] = [];
+  for (const group of raw.slice(0, count)) {
+    if (!Array.isArray(group)) continue;
+    const members = Array.from(new Set(group)).filter((i): i is number => Number.isInteger(i) && i >= 0 && i < count && !used.has(i));
+    if (members.length < 2) continue;
+    members.forEach((i) => used.add(i));
+    groups.push(members);
+  }
+  return groups;
 }
 
 function startReveal(state: FibsState, ctx: FibsContext) {
@@ -293,7 +389,12 @@ function settle(state: FibsState, ctx: FibsContext, force = false): boolean {
     }
     case 'fib':
       if (!(late || everyone(state.fibs, others(state)))) return false;
-      startVote(state, ctx);
+      startSort(state, ctx);
+      return true;
+    case 'sort':
+      // Nobody answered in time, so only answers that match letter for letter are joined.
+      if (!late) return false;
+      startVote(state, ctx, []);
       return true;
     case 'vote':
       if (!(late || everyone(state.votes, others(state)))) return false;
@@ -319,7 +420,7 @@ export function fibsResults(state: FibsState) {
 
 /** Whoever still owes an answer, a fib or a vote. Everyone for the reveal, until only the scores are left. */
 export function fibsNeeds(state: FibsState, ctx: FibsContext): string[] {
-  const done: Record<string, unknown> | null = { confess: state.truths, fib: state.fibs, vote: state.votes, reveal: null, over: null }[state.phase];
+  const done: Record<string, unknown> | null = { confess: state.truths, fib: state.fibs, sort: {}, vote: state.votes, reveal: null, over: null }[state.phase];
   if (done) return state.players.filter((p) => p.id !== subjectOf(state) && !(p.id in done)).map((p) => p.id);
   return ctx.now < (fibsNeedsUntil(state) ?? 0) ? state.players.map((p) => p.id) : [];
 }
@@ -373,6 +474,7 @@ export function applyFibs(state: FibsState, playerId: string, action: FibsAction
       const text = clean(action.text, MAX_ANSWER);
       if (!essence(text)) throw new GameError('Type your answer first.', 400);
       state.truths[me.id] = { questionId: action.questionId, text };
+      withdraw(state, action.questionId, me.id);
       break;
     }
 
@@ -402,6 +504,21 @@ export function applyFibs(state: FibsState, playerId: string, action: FibsAction
       state.votes[me.id] = option.id;
       break;
     }
+
+    // The two halves of sorting the answers. Phones can't do the second: they never see the key.
+    case 'sorting':
+      requirePhase('sort');
+      if (!state.sort || state.sort.asked) throw new GameError('The answers are already being sorted.');
+      state.sort.asked = true;
+      return;
+
+    case 'sorted':
+      requirePhase('sort');
+      if (!state.sort || typeof action.key !== 'string' || action.key !== state.sort.key) {
+        throw new GameError("That isn't yours to do.", 403);
+      }
+      startVote(state, ctx, action.groups);
+      return;
 
     default:
       throw new GameError('Unknown action.', 400);
@@ -456,6 +573,7 @@ export function viewFibs(state: FibsState, viewers: string[]): FibsView {
   const doneBy: Record<FibsPhase, (id: string) => boolean> = {
     confess: (id) => id in state.truths,
     fib: (id) => id === subject || id in state.fibs,
+    sort: () => true,
     vote: (id) => id === subject || id in state.votes,
     reveal: () => true,
     over: () => true,

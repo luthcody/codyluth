@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import * as drawing from '../app/api/games/drawings/[id]/route';
 import * as drawings from '../app/api/games/drawings/route';
+import * as fibsSort from '../app/api/games/fibs/[code]/sort/route';
 import * as game from '../app/api/games/guess-who/[code]/route';
 import * as games from '../app/api/games/guess-who/route';
 import * as leaderboard from '../app/api/games/leaderboard/route';
@@ -94,6 +95,7 @@ export async function call(path: string, options: Options = {}): Promise<Respons
   else if (root === 'play' && id) [route, context] = [playing, params({ code: id })];
   else if (root === 'play') route = play;
   else if (root === 'mini') [route, context] = [mini, params({ code: id })];
+  else if (root === 'fibs' && last === 'sort') [route, context] = [fibsSort, params({ code: id })];
   else if (root === 'leaderboard') route = leaderboard;
   else if (root === 'sketch') route = strokes;
   else if (root === 'drawings' && id) [route, context] = [drawing, params({ id })];

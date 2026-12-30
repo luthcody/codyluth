@@ -27,7 +27,7 @@ export default function Stage({ view, room, size, me }: Props) {
   const waitingOn = view.players.filter((p) => p.id !== view.subject && !p.away);
   const share = waitingOn.length ? waitingOn.filter((p) => p.done).length / waitingOn.length : 0;
   const [suspense, setSuspense] = useState(false);
-  const nerves = { confess: 0.08 + share * 0.2, fib: 0.2 + share * 0.45, vote: 0.35 + share * 0.4, reveal: suspense ? 1 : 0.15, over: 0.1 }[
+  const nerves = { confess: 0.08 + share * 0.2, fib: 0.2 + share * 0.45, sort: 0.7, vote: 0.35 + share * 0.4, reveal: suspense ? 1 : 0.15, over: 0.1 }[
     view.phase
   ];
 
@@ -76,7 +76,7 @@ export default function Stage({ view, room, size, me }: Props) {
             <span className={styles.round}>
               {view.phase === 'confess' ? 'Before we start' : `Round ${view.round} of ${Math.max(view.rounds, view.round)}`}
             </span>
-            {view.phase !== 'reveal' && <Fuse room={room} from={view.startedAt} until={view.deadline} />}
+            {view.phase !== 'reveal' && view.phase !== 'sort' && <Fuse room={room} from={view.startedAt} until={view.deadline} />}
           </header>
         )}
 
@@ -97,6 +97,23 @@ export default function Stage({ view, room, size, me }: Props) {
             <Suspect player={subject} photo={photo} label="This one is about" />
             <div className={styles.ask}>
               <p className={styles.kicker}>Make up an answer that sounds real</p>
+              <h2 className={styles.question} data-long={(view.question || '').length > 60 ? 'yes' : undefined}>
+                {view.question}
+              </h2>
+            </div>
+            <Booths players={view.players} photo={photo} doneLabel="Fib filed" skip={subject.id} me={me} />
+          </section>
+        )}
+
+        {view.phase === 'sort' && subject && (
+          <section key={view.round} className={styles.fibbing}>
+            <Suspect player={subject} photo={photo} label="This one is about" />
+            <div className={styles.ask}>
+              <p className={cx(styles.kicker, styles.sorting)}>
+                Shuffling the answers<i>.</i>
+                <i>.</i>
+                <i>.</i>
+              </p>
               <h2 className={styles.question} data-long={(view.question || '').length > 60 ? 'yes' : undefined}>
                 {view.question}
               </h2>
