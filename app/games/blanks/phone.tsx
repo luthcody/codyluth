@@ -119,7 +119,7 @@ function Hand({ view, me, send, busy, sharing }: Props & { sharing: boolean }) {
   const mine = view.mine.find((m) => m.id === me.id);
   const need = blanksIn(view.prompt!);
   const [picked, setPicked] = useState<string[]>([]);
-  const [own, setOwn] = useState<string | null>(null);
+  const [own, setOwn] = useState<string[] | null>(null);
   if (!mine) return null;
 
   const tap = (card: string) => {
@@ -128,8 +128,8 @@ function Hand({ view, me, send, busy, sharing }: Props & { sharing: boolean }) {
     setPicked((now) => (now.includes(card) ? now.filter((c) => c !== card) : need === 1 ? [card] : [...now, card].slice(-need)));
   };
   const writing = own !== null;
-  const cards = writing ? (own.trim() ? [own.trim()] : []) : picked;
-  const ready = cards.length === need;
+  const cards = writing ? own.map((text) => text.trim()) : picked;
+  const ready = cards.length === need && cards.every(Boolean);
   const put = async (event: React.MouseEvent) => {
     const { clientX: x, clientY: y } = event;
     if (!(await send(writing ? { type: 'play', own } : { type: 'play', cards: picked }, me.id))) return;
@@ -142,7 +142,7 @@ function Hand({ view, me, send, busy, sharing }: Props & { sharing: boolean }) {
       <Prompt prompt={view.prompt!} cards={cards} className={styles.stuck} />
       <p className={styles.hint}>
         {sharing && <b>{me.name}: </b>}
-        {need > 1 ? `Pick ${need} cards, in order.` : 'Tap a card to try it in the blank.'}
+        {need > 1 ? `Pick ${need} cards, in order${view.writeIns ? ', or write your own' : ''}.` : 'Tap a card to try it in the blank.'}
       </p>
       <ul className={styles.hand}>
         {mine.hand.map((card, i) => {
@@ -156,38 +156,40 @@ function Hand({ view, me, send, busy, sharing }: Props & { sharing: boolean }) {
             </li>
           );
         })}
-        {need === 1 && mine.canWrite && (
-          <li style={{ '--i': 7, '--tilt': '0deg' } as React.CSSProperties}>
-            {writing ? (
-              <textarea
-                className={styles.own}
-                value={own}
-                autoFocus
-                maxLength={MAX_OWN}
-                rows={3}
-                aria-label="Your own card"
-                placeholder="Your own answer"
-                onChange={(event) => setOwn(event.target.value.replace(/\n/g, ' '))}
-              />
-            ) : (
-              <button
-                type="button"
-                className={styles.blankCard}
-                onClick={() => {
-                  setPicked([]);
-                  setOwn('');
-                }}
-              >
-                <b>Write your own</b>
-                Once a game
-              </button>
-            )}
-          </li>
-        )}
+        {(need === 1 || view.writeIns) &&
+          mine.canWrite &&
+          (own ?? [null]).map((text, i) => (
+            <li key={`own ${i}`} style={{ '--i': 7 + i, '--tilt': '0deg' } as React.CSSProperties}>
+              {text !== null ? (
+                <textarea
+                  className={styles.own}
+                  value={text}
+                  autoFocus={i === 0}
+                  maxLength={MAX_OWN}
+                  rows={3}
+                  aria-label={need > 1 ? `Your own answer ${i + 1}` : 'Your own card'}
+                  placeholder={need > 1 ? `Your answer ${i + 1}` : 'Your own answer'}
+                  onChange={(event) => setOwn((now) => now && now.map((t, at) => (at === i ? event.target.value.replace(/\n/g, ' ') : t)))}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className={styles.blankCard}
+                  onClick={() => {
+                    setPicked([]);
+                    setOwn(Array(need).fill(''));
+                  }}
+                >
+                  <b>Write your own</b>
+                  {view.writeIns ? 'Any round' : 'Once a game'}
+                </button>
+              )}
+            </li>
+          ))}
       </ul>
       <div className={styles.dock}>
         <button type="button" className={styles.go} disabled={!ready || busy} onClick={put}>
-          {ready ? 'Play it' : need > 1 && picked.length ? 'One more card' : writing ? 'Write something' : 'Pick a card'}
+          {ready ? 'Play it' : writing ? (cards.some(Boolean) ? 'One more answer' : 'Write something') : need > 1 && picked.length ? 'One more card' : 'Pick a card'}
         </button>
       </div>
     </>

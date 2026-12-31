@@ -53,6 +53,7 @@ function cleanSettings(raw: unknown, current: Settings = DEFAULT_SETTINGS): Sett
     rating: sent.rating === 'g' || sent.rating === 'adult' ? sent.rating : current.rating,
     target: TARGET_CHOICES.includes(sent.target!) ? sent.target! : current.target,
     seconds: SECOND_CHOICES.includes(sent.seconds!) ? sent.seconds! : current.seconds,
+    writeIns: typeof sent.writeIns === 'boolean' ? sent.writeIns : (current.writeIns ?? false),
   };
 }
 
@@ -93,6 +94,7 @@ function start(ctx: GameCtx): State {
     ...settings,
     round: 0,
     judge: null,
+    queue: [],
     prompt: null,
     prompts: [],
     answers: [],
@@ -111,12 +113,18 @@ function start(ctx: GameCtx): State {
   };
 }
 
-/** The next person round the table who is here. */
+/**
+ * The first in line who is here, who then goes to the back. Somebody whose phone is asleep at that
+ * moment keeps their place, so they judge as soon as they're back. Latecomers join at the back.
+ */
 function nextJudge(state: State, ctx: GameCtx) {
   const ids = ctx.players.map((p) => p.id);
-  const at = state.judge ? ids.indexOf(state.judge) : random(ids.length || 1) - 1;
-  const order = [...ids.slice(at + 1), ...ids.slice(0, at + 1)];
-  return order.find((id) => ctx.players.some((p) => p.id === id && p.online)) ?? order[0] ?? null;
+  const at = state.judge ? ids.indexOf(state.judge) + 1 : random(ids.length || 1);
+  const line = [...new Set([...(state.queue ?? []), ...ids.slice(at), ...ids.slice(0, at)])].filter((id) => ids.includes(id));
+  const judge = line.find((id) => ctx.players.some((p) => p.id === id && p.online)) ?? line[0] ?? null;
+  state.queue = line.filter((id) => id !== judge);
+  if (judge) state.queue.push(judge);
+  return judge;
 }
 
 function deal(state: State, ctx: GameCtx, judge = nextJudge(state, ctx)) {
@@ -175,6 +183,8 @@ function tick(state: State, ctx: GameCtx) {
   state.deadline = null;
 }
 
+const mayWrite = (state: State, id: string) => state.writeIns || !state.wrote.includes(id);
+
 const cleanOwn = (raw: unknown) => (typeof raw === 'string' ? raw.replace(/\s+/g, ' ').replace(/_{2,}/g, '_').trim().slice(0, MAX_OWN).replace(/\.+$/, '').trim() : '');
 
 function play(state: State, playerId: string, action: any, ctx: GameCtx) {
@@ -185,12 +195,12 @@ function play(state: State, playerId: string, action: any, ctx: GameCtx) {
   const hand = state.hands[playerId] || [];
   let entry: Entry;
   if ('own' in action) {
-    if (need > 1) throw new GameError('Save your own card for a prompt with one blank.');
-    if (state.wrote.includes(playerId)) throw new GameError('You have already used your own card this game.');
-    const text = cleanOwn(action.own);
-    if (!text) throw new GameError('Write something first.');
-    state.wrote.push(playerId);
-    entry = { id: randomHex(6), by: playerId, cards: [text], own: true };
+    if (need > 1 && !state.writeIns) throw new GameError('Save your own card for a prompt with one blank.');
+    if (!mayWrite(state, playerId)) throw new GameError('You have already used your own card this game.');
+    const written = (Array.isArray(action.own) ? action.own : [action.own]).map(cleanOwn);
+    if (written.length !== need || !written.every(Boolean)) throw new GameError(need > 1 ? `Write ${need} answers.` : 'Write something first.');
+    if (!state.wrote.includes(playerId)) state.wrote.push(playerId);
+    entry = { id: randomHex(6), by: playerId, cards: written, own: true };
   } else {
     const cards: unknown[] = Array.isArray(action.cards) ? action.cards : [];
     if (cards.length !== need || new Set(cards).size !== need) throw new GameError(need > 1 ? `Pick ${need} cards.` : 'Pick a card.');
@@ -306,6 +316,7 @@ function view(state: State, viewers: string[], ctx: GameCtx): View {
     rating: state.rating,
     target: state.target,
     seconds: state.seconds,
+    writeIns: !!state.writeIns,
     round: state.round,
     judge: state.judge,
     prompt: state.phase === 'over' ? null : state.prompt,
@@ -319,7 +330,7 @@ function view(state: State, viewers: string[], ctx: GameCtx): View {
     mine: viewers.map((id) => ({
       id,
       hand: state.hands[id] || [],
-      canWrite: !state.wrote.includes(id),
+      canWrite: mayWrite(state, id),
       played: state.entries.find((entry) => entry.by === id)?.cards ?? null,
     })),
     wants: wants(state, ctx),

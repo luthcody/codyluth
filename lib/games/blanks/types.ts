@@ -8,6 +8,8 @@ export type Settings = {
   target: number;
   /** How long everyone gets to choose a card. */
   seconds: number;
+  /** Everyone may write their own answer every round, rather than once a game. */
+  writeIns: boolean;
 };
 
 export type Phase = 'intro' | 'play' | 'judge' | 'win' | 'over';
@@ -27,8 +29,11 @@ export type State = {
   rating: Rating;
   target: number;
   seconds: number;
+  writeIns: boolean;
   round: number;
   judge: string | null;
+  /** Whose turn it is to judge, next first. */
+  queue: string[];
   prompt: string | null;
   /** Cards still to be dealt. The server tops these up with ones the family hasn't had. */
   prompts: string[];
@@ -57,6 +62,7 @@ export type View = {
   rating: Rating;
   target: number;
   seconds: number;
+  writeIns: boolean;
   round: number;
   judge: string | null;
   prompt: string | null;
@@ -78,7 +84,7 @@ export type View = {
 
 export const TARGET_CHOICES = [3, 5, 7];
 export const SECOND_CHOICES = [45, 75, 120];
-export const DEFAULT_SETTINGS: Settings = { rating: 'g', target: 5, seconds: 75 };
+export const DEFAULT_SETTINGS: Settings = { rating: 'g', target: 5, seconds: 75, writeIns: false };
 
 export const HAND = 7;
 export const MIN_PLAYERS = 3;
