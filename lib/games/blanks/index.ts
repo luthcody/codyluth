@@ -54,6 +54,7 @@ function cleanSettings(raw: unknown, current: Settings = DEFAULT_SETTINGS): Sett
     target: TARGET_CHOICES.includes(sent.target!) ? sent.target! : current.target,
     seconds: SECOND_CHOICES.includes(sent.seconds!) ? sent.seconds! : current.seconds,
     writeIns: typeof sent.writeIns === 'boolean' ? sent.writeIns : (current.writeIns ?? false),
+    swaps: typeof sent.swaps === 'boolean' ? sent.swaps : (current.swaps ?? false),
   };
 }
 
@@ -100,6 +101,7 @@ function start(ctx: GameCtx): State {
     answers: [],
     hands: {},
     wrote: [],
+    swapped: [],
     entries: [],
     winner: null,
     scores: {},
@@ -185,6 +187,8 @@ function tick(state: State, ctx: GameCtx) {
 
 const mayWrite = (state: State, id: string) => state.writeIns || !state.wrote.includes(id);
 
+const maySwap = (state: State, id: string) => !!state.swaps && !(state.swapped ?? []).includes(id);
+
 const cleanOwn = (raw: unknown) => (typeof raw === 'string' ? raw.replace(/\s+/g, ' ').replace(/_{2,}/g, '_').trim().slice(0, MAX_OWN).replace(/\.+$/, '').trim() : '');
 
 function play(state: State, playerId: string, action: any, ctx: GameCtx) {
@@ -213,6 +217,20 @@ function play(state: State, playerId: string, action: any, ctx: GameCtx) {
   const latest = state.deadline === null ? ctx.now + GRACE_MS : state.startedAt + state.seconds * 2000;
   state.deadline = Math.max(state.deadline ?? 0, Math.min(latest, ctx.now + GRACE_MS));
   judgeIfAllIn(state, ctx);
+}
+
+/** Trades a whole hand for new cards. The old ones count as dealt, so they won't be back for a long while. */
+function swap(state: State, playerId: string, ctx: GameCtx) {
+  if (!state.swaps) throw new GameError("This game doesn't allow replacing your cards.");
+  if (!maySwap(state, playerId)) throw new GameError('You have already replaced your cards this game.');
+  if (state.phase !== 'play') throw new GameError('Wait for the next round to replace your cards.');
+  if (playerId === state.judge) throw new GameError("You're judging this round.");
+  if (hasPlayed(state, playerId)) throw new GameError('Your card is already down.');
+  (state.swapped ||= []).push(playerId);
+  // Drawn while the old hand still counts as in play, so none of it comes straight back.
+  state.hands[playerId] = Array.from({ length: HAND }, () => draw(state, 'answer'));
+  // Time to read the new ones.
+  if (state.deadline !== null) state.deadline = Math.max(state.deadline, Math.min(state.startedAt + state.seconds * 2000, ctx.now + GRACE_MS));
 }
 
 function pick(state: State, playerId: string, entryId: unknown, ctx: GameCtx) {
@@ -256,6 +274,8 @@ function act(state: State, playerId: string, action: any, ctx: GameCtx) {
   switch (action?.type) {
     case 'play':
       return play(state, playerId, action, ctx);
+    case 'swap':
+      return swap(state, playerId, ctx);
     case 'pick':
       return pick(state, playerId, action.entry, ctx);
     // The two halves of fetching cards (fresh.ts). Only the server knows the key.
@@ -317,6 +337,7 @@ function view(state: State, viewers: string[], ctx: GameCtx): View {
     target: state.target,
     seconds: state.seconds,
     writeIns: !!state.writeIns,
+    swaps: !!state.swaps,
     round: state.round,
     judge: state.judge,
     prompt: state.phase === 'over' ? null : state.prompt,
@@ -331,6 +352,7 @@ function view(state: State, viewers: string[], ctx: GameCtx): View {
       id,
       hand: state.hands[id] || [],
       canWrite: mayWrite(state, id),
+      canSwap: maySwap(state, id),
       played: state.entries.find((entry) => entry.by === id)?.cards ?? null,
     })),
     wants: wants(state, ctx),

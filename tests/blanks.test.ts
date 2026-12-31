@@ -142,6 +142,23 @@ describe('a round', () => {
     expect(state.hands[a]).toHaveLength(HAND);
   });
 
+  it('lets each player replace their whole hand once, if the lobby says so', () => {
+    const off = table();
+    expect(off.see('ann').mine[0].canSwap).toBe(false);
+    expect(() => off.act(off.others()[0], { type: 'swap' })).toThrow(/doesn't allow/);
+    const { state, act, others, see, playCard } = table(undefined, { swaps: true });
+    const [a, b] = others();
+    const before = state.hands[a];
+    expect(() => act(state.judge!, { type: 'swap' })).toThrow(/judging/);
+    act(a, { type: 'swap' });
+    expect(new Set([...before, ...state.hands[a]]).size).toBe(HAND * 2);
+    expect(see(a).mine[0].canSwap).toBe(false);
+    expect(see(b).mine[0].canSwap).toBe(true);
+    expect(() => act(a, { type: 'swap' })).toThrow(/already replaced/);
+    playCard(b);
+    expect(() => act(b, { type: 'swap' })).toThrow(/already down/);
+  });
+
   it('gives a missed turn to judge back, and lets nobody judge twice before everyone has once', () => {
     const { state, ctx, wait, playCard, others } = table(['ann', 'bob', 'cy', 'dee', 'eve']);
     const next = () => {
@@ -231,7 +248,7 @@ describe('a round', () => {
 
   it('only takes sensible settings', () => {
     const clean = (raw: unknown) => game.cleanSettings!(raw, game.defaultSettings!);
-    expect(clean({ rating: 'adult', target: 7, seconds: 45, writeIns: true })).toEqual({ rating: 'adult', target: 7, seconds: 45, writeIns: true });
+    expect(clean({ rating: 'adult', target: 7, seconds: 45, writeIns: true, swaps: true })).toEqual({ rating: 'adult', target: 7, seconds: 45, writeIns: true, swaps: true });
     expect(clean({ rating: 'x', target: 1000, seconds: 0, writeIns: 'yes' })).toEqual(game.defaultSettings);
     expect(clean(null)).toEqual(game.defaultSettings);
   });

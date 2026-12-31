@@ -10,6 +10,8 @@ export type Settings = {
   seconds: number;
   /** Everyone may write their own answer every round, rather than once a game. */
   writeIns: boolean;
+  /** Once a game, everyone may trade their whole hand for new cards. */
+  swaps: boolean;
 };
 
 export type Phase = 'intro' | 'play' | 'judge' | 'win' | 'over';
@@ -30,6 +32,7 @@ export type State = {
   target: number;
   seconds: number;
   writeIns: boolean;
+  swaps: boolean;
   round: number;
   judge: string | null;
   /** Whose turn it is to judge, next first. */
@@ -41,6 +44,8 @@ export type State = {
   hands: Record<string, string[]>;
   /** Players who have used the one card they may write themselves. */
   wrote: string[];
+  /** Players who have replaced their hand. */
+  swapped: string[];
   entries: Entry[];
   winner: string | null;
   scores: Record<string, number>;
@@ -63,6 +68,7 @@ export type View = {
   target: number;
   seconds: number;
   writeIns: boolean;
+  swaps: boolean;
   round: number;
   judge: string | null;
   prompt: string | null;
@@ -77,14 +83,14 @@ export type View = {
   scores: Record<string, number>;
   history: Won[];
   /** This device's own players and their hands. Empty for the TV. */
-  mine: { id: string; hand: string[]; canWrite: boolean; played: string[] | null }[];
+  mine: { id: string; hand: string[]; canWrite: boolean; canSwap: boolean; played: string[] | null }[];
   /** The game would like someone's phone to ask for more cards. */
   wants: boolean;
 };
 
 export const TARGET_CHOICES = [3, 5, 7];
 export const SECOND_CHOICES = [45, 75, 120];
-export const DEFAULT_SETTINGS: Settings = { rating: 'g', target: 5, seconds: 75, writeIns: false };
+export const DEFAULT_SETTINGS: Settings = { rating: 'g', target: 5, seconds: 75, writeIns: false, swaps: false };
 
 export const HAND = 7;
 export const MIN_PLAYERS = 3;

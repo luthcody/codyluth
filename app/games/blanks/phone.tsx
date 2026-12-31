@@ -120,6 +120,7 @@ function Hand({ view, me, send, busy, sharing }: Props & { sharing: boolean }) {
   const need = blanksIn(view.prompt!);
   const [picked, setPicked] = useState<string[]>([]);
   const [own, setOwn] = useState<string[] | null>(null);
+  const [swapping, setSwapping] = useState(false);
   if (!mine) return null;
 
   const tap = (card: string) => {
@@ -187,6 +188,32 @@ function Hand({ view, me, send, busy, sharing }: Props & { sharing: boolean }) {
             </li>
           ))}
       </ul>
+      {mine.canSwap &&
+        (swapping ? (
+          <div className={styles.ask} role="alert">
+            <p>Replace all {mine.hand.length} cards? You can only do this once a game.</p>
+            <button
+              type="button"
+              className={styles.go}
+              disabled={busy}
+              onClick={async () => {
+                if (!(await send({ type: 'swap' }, me.id))) return;
+                buzz(15);
+                setPicked([]);
+                setSwapping(false);
+              }}
+            >
+              Replace them
+            </button>
+            <button type="button" className={styles.link} onClick={() => setSwapping(false)}>
+              Keep these
+            </button>
+          </div>
+        ) : (
+          <button type="button" className={styles.link} onClick={() => setSwapping(true)}>
+            Replace all my cards
+          </button>
+        ))}
       <div className={styles.dock}>
         <button type="button" className={styles.go} disabled={!ready || busy} onClick={put}>
           {ready ? 'Play it' : writing ? (cards.some(Boolean) ? 'One more answer' : 'Write something') : need > 1 && picked.length ? 'One more card' : 'Pick a card'}

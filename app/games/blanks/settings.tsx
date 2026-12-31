@@ -67,6 +67,7 @@ export default function BlanksSettings({ settings, set }: SettingsProps<Settings
       {row('Points to win', TARGET_CHOICES, settings.target, String, (target) => set?.({ ...settings, target }))}
       {row('Time to pick a card', SECOND_CHOICES, settings.seconds, (n) => `${n} s`, (seconds) => set?.({ ...settings, seconds }))}
       {row('Write your own answer', [false, true], settings.writeIns ?? false, (on) => (on ? 'Every round' : 'Once a game'), (writeIns) => set?.({ ...settings, writeIns }))}
+      {row('Replace all your cards', [false, true], settings.swaps ?? false, (on) => (on ? 'Once a game' : 'Off'), (swaps) => set?.({ ...settings, swaps }))}
       <p className={styles.note}>
         A card comes up with something missing. Everyone fills it in from their hand, and a judge, who changes every round, picks the best. Three or more can play, and sharing a phone is fine.
       </p>
