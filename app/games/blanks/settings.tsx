@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { SECOND_CHOICES, Settings, TARGET_CHOICES } from '../../../lib/games/blanks/types';
+import { SECOND_CHOICES, Settings, TARGET_CHOICES, WRITE_IN_CHOICES } from '../../../lib/games/blanks/types';
 import { SettingsProps } from '../kit';
 import styles from './blanks.module.scss';
 import { cx } from './parts';
@@ -10,7 +10,7 @@ import { cx } from './parts';
 export default function BlanksSettings({ settings, set }: SettingsProps<Settings>) {
   const [asking, setAsking] = useState(false);
   const adult = settings.rating === 'adult';
-  const row = <T extends number | boolean>(label: string, options: T[], value: T, text: (option: T) => string, change: (option: T) => void) => (
+  const row = <T extends number | boolean | string>(label: string, options: T[], value: T, text: (option: T) => string, change: (option: T) => void) => (
     <div className={styles.option} role="radiogroup" aria-label={label}>
       <span>{label}</span>
       <div>
@@ -66,7 +66,7 @@ export default function BlanksSettings({ settings, set }: SettingsProps<Settings
       )}
       {row('Points to win', TARGET_CHOICES, settings.target, String, (target) => set?.({ ...settings, target }))}
       {row('Time to pick a card', SECOND_CHOICES, settings.seconds, (n) => `${n} s`, (seconds) => set?.({ ...settings, seconds }))}
-      {row('Write your own answer', [false, true], settings.writeIns ?? false, (on) => (on ? 'Every round' : 'Once a game'), (writeIns) => set?.({ ...settings, writeIns }))}
+      {row('Write your own answer', WRITE_IN_CHOICES, settings.writeIns, (when) => ({ once: 'Once a game', random: 'Random', every: 'Every round' })[when], (writeIns) => set?.({ ...settings, writeIns }))}
       {row('Replace all your cards', [false, true], settings.swaps ?? false, (on) => (on ? 'Once a game' : 'Off'), (swaps) => set?.({ ...settings, swaps }))}
       <p className={styles.note}>
         A card comes up with something missing. Everyone fills it in from their hand, and a judge, who changes every round, picks the best. Three or more can play, and sharing a phone is fine.
