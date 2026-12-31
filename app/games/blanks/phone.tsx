@@ -149,7 +149,7 @@ function Hand({ view, me, send, busy, sharing }: Props & { sharing: boolean }) {
           const at = picked.indexOf(card);
           return (
             <li key={card} style={{ '--i': i, '--tilt': `${(((i * 37) % 5) - 2) * 0.5}deg` } as React.CSSProperties}>
-              <button type="button" className={cx(styles.card, at >= 0 && styles.lit)} aria-pressed={at >= 0} onClick={() => tap(card)}>
+              <button type="button" className={cx(styles.card, card.length <= 12 && styles.punchy, at >= 0 && styles.lit)} aria-pressed={at >= 0} onClick={() => tap(card)}>
                 <span>{card}</span>
                 {at >= 0 && need > 1 && <em>{at + 1}</em>}
               </button>

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import game, { inPlay } from '../lib/games/blanks';
 import { DECKS } from '../lib/games/blanks/cards';
-import { pickCards, record, usable, welcome, writeMore } from '../lib/games/blanks/fresh';
+import { pickCards, record, isShort, usable, welcome, writeMore } from '../lib/games/blanks/fresh';
 import { HAND, Rating, State, allFlippedAt, blanksIn, sentence } from '../lib/games/blanks/types';
 import type { Ctx } from '../lib/games/kit/types';
 import { call, database, env, setUpDatabase } from './helpers';
@@ -44,6 +44,7 @@ describe('the cards', () => {
     for (const text of prompt) expect(text, text).toMatch(/___|\?$/);
     for (const text of answer) expect(text, text).not.toMatch(/___|\.$|^\s|\s$/);
     expect(answer.filter((text) => text.length > 65)).toEqual([]);
+    expect(answer.filter(isShort).length).toBeGreaterThan(170);
     expect([...prompt, ...answer].filter((text) => rating === 'adult' && !welcome(rating, text))).toEqual([]);
   });
 
@@ -218,6 +219,23 @@ describe('fresh cards', () => {
     expect(new Set(again.slice(30))).toEqual(new Set(first.slice(0, 10)));
     // The other deck hasn't been touched.
     expect((await pickCards('adult', 'answer', 1)).unseenLeft).toBe(DECKS.adult.answer.length - 1);
+  });
+
+  it('deals half short cards and half long ones', async () => {
+    const { cards, unseenLeft, shortLeft, longLeft } = await pickCards('adult', 'answer', 60);
+    expect(cards.filter(isShort)).toHaveLength(30);
+    expect(shortLeft + longLeft).toBe(unseenLeft);
+    expect(['gravy', 'a mullet', 'the dog', 'two hot dogs', 'a goose with a grudge'].map(isShort)).toEqual([true, true, true, false, false]);
+  });
+
+  it('has short ones written when those are what is missing', async () => {
+    env.OPENAI_API_KEY = 'made-up';
+    const asked = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(reply(['marmalade', 'gravy', 'an ox', 'a badger who runs the post office'])));
+    expect(await writeMore('g', 'answer', true)).toBe(2);
+    const sent = JSON.parse(String(asked.mock.calls[0][1]!.body));
+    expect(sent.instructions).toContain('single word');
+    expect(sent.input).toContain('- gravy');
+    expect(sent.input.length).toBeLessThan(6000);
   });
 
   it('keeps only cards that fit, suit the rating and are not nearly the same as another', () => {

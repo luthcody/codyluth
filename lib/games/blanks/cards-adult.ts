@@ -102,6 +102,30 @@ You say "midlife crisis." I say ___ and ___.
 The perfect crime needs ___, ___ and a really good alibi.
 Trade you ___ for ___. No questions asked.
 Behind every great man is ___ and a drawer full of ___.
+What turns me on?
+What turned me off?
+Thanks for ___, babe.
+Not tonight. I have ___.
+I'd pay good money for ___.
+Two words: ___.
+What's under the robe?
+Who brought ___ to the orgy?
+Ladies love ___.
+Drunk me loves ___.
+Sober me regrets ___.
+It's not you. It's ___.
+What's my type?
+What's the opposite of sexy?
+No glove, no ___.
+Forgive me. I was thinking about ___.
+What's better than sex?
+What's worse than being single?
+Come for dinner, stay for ___.
+Honk if you love ___.
+I'm giving up ___ for good.
+Why did I wake up naked?
+Everything hurts because of ___.
+First ___, then ___, then brunch.
 `);
 
 export const ANSWERS_ADULT = lines(`
@@ -366,4 +390,193 @@ a booty call that turned into a tax consultation
 tits up in a ditch
 a whole lot of nothing down there
 explaining the smell
+nipples
+lube
+tequila
+regret
+crotch sweat
+my ex
+taxes
+butt sweat
+morning wood
+side boob
+chlamydia
+vodka
+a thong
+divorce
+gin
+balls
+moaning
+spanking
+nudity
+cheap wine
+blackout curtains
+a big dick
+a small dick
+an average dick
+great tits
+sad tits
+camel toe
+foreplay
+back sweat
+swingers
+cocaine
+weed
+a boner
+thighs
+hemorrhoids
+an orgy
+a quickie
+a bad kisser
+sexting
+handcuffs
+a hangover
+alimony
+latex
+leather pants
+begging
+stamina
+edibles
+lingerie
+no pants
+shame
+dry humping
+a hickey
+hot wax
+a wax gone wrong
+diarrhea
+bad sex
+okay sex
+makeup sex
+shower sex
+phone sex
+angry sex
+silent sex
+a strap-on
+nudes
+blurry nudes
+anal
+a condom
+the wet spot
+commitment issues
+day drinking
+a pap smear
+a prostate exam
+a butt plug
+bourbon
+vomit
+a gimp
+a stripper
+two strippers
+a motorboat
+the hot tub
+gas station sushi
+gas station wine
+my browser history
+a dominatrix
+whips
+chains
+a sex tape
+an awkward threesome
+a foursome
+menopause
+testosterone
+body shots
+the bartender
+the bartender's wife
+bail money
+an open marriage
+hush money
+herpes
+crying
+ugly crying
+a pity party
+pity sex
+wine
+more wine
+a box of wine
+hairy knuckles
+swallowing
+gagging
+my landlord
+hot yoga
+a tight ass
+a flat ass
+a lap dance
+bush
+the full bush
+manscaping
+fishnets
+a mankini
+beer
+warm beer
+sexual tension
+consent forms
+rug burn
+carpet burn
+queefing
+cleavage
+butt cheeks
+a sugar high
+debt
+crippling debt
+low expectations
+low standards
+poor judgment
+Viagra
+expired Viagra
+an affair
+karma
+a restraining order
+a mugshot
+rehab
+massage oil
+chafing
+jiggling
+grinding
+thrusting
+weak thrusting
+a gloryhole
+nipple hair
+the pull-out method
+the pull-out couch
+fisting
+a safe word
+a second mortgage
+fake tits
+real tits
+loud neighbors
+a burner phone
+skinny jeans
+whiskey
+wet dreams
+a used thong
+butt chins
+a cold sore
+feelings
+catching feelings
+being on top
+bad lighting
+a harness
+sweaty sheets
+the clitoris
+finding the clitoris
+rope
+a midnight burrito
+gonorrhea
+a massive dump
+friends with benefits
+pubic hair
+one pube
+my hot therapist
+taint
+polyamory
+a fart
+tax fraud
+blue balls
+hot singles
+a speedo
+a nooner
+bitterness
+a tiny speedo
 `);

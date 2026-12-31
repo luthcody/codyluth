@@ -118,6 +118,30 @@ The scariest thing in the ocean isn't sharks. It's ___ holding ___.
 My two favorite smells are ___ and ___.
 The new superhero has the strength of ___ and the speed of ___.
 Tonight on the cooking show: how to turn ___ into ___.
+I love ___.
+I blame ___.
+Who invited ___?
+Beware of ___.
+Help! It's ___!
+Never trust ___.
+I smell ___.
+More ___, please.
+What's for dinner?
+What's in the box?
+What's under the bed?
+My hero: ___.
+Next stop: ___!
+Today is ruined because of ___.
+What makes Grandpa giggle?
+Not ___ again!
+I dreamed about ___.
+Free ___ with every haircut!
+The answer is always ___.
+No more ___ before bed.
+What does the moon smell like?
+Everybody loves ___.
+One word: ___.
+First ___, then ___.
 `);
 
 export const ANSWERS_G = lines(`
@@ -432,4 +456,187 @@ an army crawl to the cookie jar
 a hula hoop stuck on a horse
 a family of ducks crossing the road very slowly
 a fire-breathing gerbil
+pants
+soup
+burps
+beans on toast
+Mondays
+wigs
+moist socks
+sausages
+spatulas
+more cheese
+a big stick
+lint
+the floor
+armpits
+kale
+goats
+turnips
+bad breath
+my left foot
+Dad
+Mom's phone voice
+Grandpa
+naps
+cabbage
+sand everywhere
+drool
+earwax
+toe jam
+belly buttons
+a wedgie
+tickling
+gerbils
+a loud turkey
+meatloaf
+puddles
+nostrils
+elbows
+a mullet
+snacks
+tuna
+stinky cheese
+kazoos
+warm milk
+a cowboy hat
+clowns
+mud
+a sad balloon
+eyebrows
+pigeons
+slippers
+extra pickles
+bubbles
+a yodel
+chaos
+screaming
+vegetables
+too much glue
+a gong
+oatmeal
+pudding
+one bean
+slime
+glitter
+pajama day
+bagpipes
+an old potato
+a tiny hat
+noodles
+snoring
+a moose
+wet bread
+nonsense
+broccoli
+homework
+the dog
+the cat
+lasagna
+boogers
+dentures
+a plunger
+sweatpants
+a unicycle
+interpretive dance
+jazz hands
+karate
+rude geese
+squirrels
+feet
+hairy toes
+a fake mustache
+mystery meat
+expired yogurt
+raisins
+ointment
+a good cry
+toilet paper
+a leaf blower
+spiders
+bath time
+bedtime
+nothing at all
+sock puppets
+magic beans
+a sandwich
+a second sandwich
+the potty
+leftovers
+seagulls
+a hot potato
+ham
+free samples
+being short
+bald eagles
+a bald spot
+dust bunnies
+wiggling
+a crumb
+fancy cheese
+a trombone
+bubble gum
+mayonnaise
+tube socks
+butterflies
+an egg
+two eggs
+a dozen hamsters
+sprinkles
+a sneeze
+hot soup
+cold soup
+sticky fingers
+ear hair
+nose hair
+a llama
+the moon
+a crumpet
+cheese puffs
+diapers
+prune juice
+wobbling
+a raw onion
+a bucket
+a better bucket
+corn
+corn, again
+my nemesis
+revenge
+quicksand
+lava
+unlimited breadsticks
+a pinecone
+marbles
+gravel
+squishy fruit
+a mean parrot
+cauliflower
+waffles
+backwards pants
+hiccups
+an opera singer
+the claw machine
+a potato
+fish sticks
+lunch
+a llama's opinion
+extreme napping
+drama
+dirty dishes
+a long nap
+someone's grandma
+loud chewing
+a very wet dog
+the vacuum
+bad karaoke
+sideburns
+a wild hamster
+butter
+a swamp
+sprouts
+flapping
+baby carrots
+frog legs
+kittens
 `);

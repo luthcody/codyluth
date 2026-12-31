@@ -13,14 +13,20 @@ import { BLANK, Dealt, Rating, State } from './types';
  * oldest first. Long before the unseen ones run out, a small, cheap language model writes more,
  * through the shared helper that keeps the family's spending under its limit.
  *
+ * Half of what's dealt is very short, down to a single word: a plain word in the right blank is often
+ * the funniest card there is, and a hand of nothing but long jokes gets tiring.
+ *
  * The two ratings are separate all the way through: their cards, their records and their writers.
  */
 
 type Kind = Dealt['kind'];
 const KINDS: Kind[] = ['answer', 'prompt'];
 
-/** Write more once fewer unseen cards than this are left: about two games' worth. */
-const LOW: Record<Kind, number> = { answer: 160, prompt: 45 };
+/** One or two words, not counting "a" or "the". */
+export const isShort = (text: string) => text.replace(/^(an?|the|my) /i, '').split(' ').length <= 2;
+
+/** Write more once fewer unseen cards than this are left: about two games' worth. For answers it's of each length. */
+const LOW: Record<Kind, number> = { answer: 80, prompt: 45 };
 const BATCH: Record<Kind, number> = { answer: 45, prompt: 25 };
 const EXAMPLES: Record<Kind, number> = { answer: 70, prompt: 40 };
 
@@ -63,13 +69,19 @@ export async function record(rating: Rating, dealt: Dealt[], now = Date.now()) {
     .run();
 }
 
-/** The next `count` cards for a game, leaving out the ones it already has, and how many unseen ones remain. */
+/** Takes one of each at a time, either way round, so what comes first is half and half for as long as both last. */
+const alternate = <T>(a: T[], b: T[]) => Array.from({ length: Math.max(a.length, b.length) }, (_, i) => shuffle([...a.slice(i, i + 1), ...b.slice(i, i + 1)])).flat();
+
+/** The next `count` cards for a game, leaving out the ones it already has, and how many unseen ones of each length remain. */
 export async function pickCards(rating: Rating, kind: Kind, count: number, not: Set<string> = new Set()) {
   const all = (await allCards(rating, kind)).filter((card) => !not.has(card.text));
-  const unseen = shuffle(all.filter((card) => card.dealt_at === null));
+  const fresh = shuffle(all.filter((card) => card.dealt_at === null));
+  const unseen = kind === 'answer' ? alternate(fresh.filter((card) => isShort(card.text)), fresh.filter((card) => !isShort(card.text))) : fresh;
   const held = all.filter((card) => card.dealt_at !== null && card.played_at === null).sort((a, b) => a.dealt_at! - b.dealt_at!);
   const played = all.filter((card) => card.played_at !== null).sort((a, b) => a.played_at! - b.played_at!);
-  return { cards: [...unseen, ...held, ...played].slice(0, count).map((card) => card.text), unseenLeft: Math.max(0, unseen.length - count) };
+  const left = unseen.slice(count);
+  const shortLeft = left.filter((card) => isShort(card.text)).length;
+  return { cards: [...unseen, ...held, ...played].slice(0, count).map((card) => card.text), unseenLeft: left.length, shortLeft, longLeft: left.length - shortLeft };
 }
 
 // ---- writing more
@@ -78,12 +90,20 @@ const GRAMMAR: Record<Kind, string> = {
   answer: `Each card is something that can fill the blank in a sentence like "I opened the door and found ___." or "Nothing ruins a party like ___.":
 - a thing, a creature or an activity, as a noun phrase ("a goose with a grudge") or a verb ending in -ing ("yodeling in the bath"), never a whole sentence
 - 1 to 9 words, starting in lower case unless it starts with a name or I, with no full stop
-- funny by itself because it is specific and unexpected, not because it is random`,
+- funny by itself because it is specific and unexpected, not because it is random
+- built in different ways: don't keep writing "a creature doing something" or "an object wearing something"`,
   prompt: `Each card is a sentence with a blank, written as ${BLANK}, or a short question ending in a question mark:
 - the blank must work with ANY noun phrase or -ing phrase, because players fill it from cards they already hold, so never write "to ${BLANK}", "a ${BLANK}" or "the ${BLANK}"
 - most have exactly one blank; about one in six have two
-- under 16 words, set up like a joke that is waiting for its punchline, and ending in punctuation`,
+- about a third are very short and plain, under 6 words ("I blame ___.")
+- the rest are under 16 words, set up like a joke that is waiting for its punchline, and ending in punctuation`,
 };
+
+const SHORT = `Each card is one, two or at most three words that can fill the blank in a sentence like "I opened the door and found ___." or "Nothing ruins a party like ___.":
+- a plain, blunt, everyday noun ("gravy", "elbows", "a mullet", "bad breath") or a single -ing word, starting in lower case, with no full stop
+- the joke comes from the sentence it lands in, so just name the thing: no clever description, no wordplay, no story
+- choose words that are funny to say out loud, faintly embarrassing or oddly specific, not dull ones like "table"
+- at least half are a single word`;
 
 const TONE: Record<Rating, string> = {
   g: `It is played by small children and grandparents in the same room. Be silly and a little absurd: animals, food, household mishaps, wizards, embarrassing but harmless moments. Nothing about romance, bodies beyond a burp or a fart, alcohol, drugs, weapons, crime, illness, death, politics or religion, and nothing that mocks a kind of person. No brands, no real people, no film, book or game characters.`,
@@ -146,9 +166,9 @@ export function usable(rating: Rating, kind: Kind, written: unknown, existing: s
     const words = text.split(' ').length;
     const blanks = text.split(BLANK).length - 1;
     if (kind === 'answer') {
-      if (blanks || words > 11 || text.length < 4 || text.length > 65) continue;
+      if (blanks || words > 11 || text.length < 2 || text.length > 65) continue;
     } else {
-      if (blanks > 2 || (!blanks && !text.endsWith('?')) || words < 3 || words > 20 || text.length > 120) continue;
+      if (blanks > 2 || (!blanks && !text.endsWith('?')) || words < 2 || words > 20 || text.length > 120) continue;
       if (/\b(a|an|to) ___/i.test(text) || !/[.?!"”]$/.test(text)) continue;
     }
     const mine = gist(text);
@@ -159,19 +179,20 @@ export function usable(rating: Rating, kind: Kind, written: unknown, existing: s
   return kept;
 }
 
-/** Has a batch of new cards written and kept for later. Returns how many were added. */
-export async function writeMore(rating: Rating, kind: Kind) {
+/** Has a batch of new cards written and kept for later. With `short`, they're answers of a word or two. Returns how many were added. */
+export async function writeMore(rating: Rating, kind: Kind, short = false) {
   const existing = (await allCards(rating, kind)).map((card) => card.text);
+  // Short ones are easy to write twice, so the writer sees far more of those.
+  const examples = short ? shuffle(existing.filter(isShort)).slice(0, 220) : shuffle(existing).slice(0, EXAMPLES[kind]);
   const reply = await askText<{ cards: string[] }>({
-    instructions: `You write cards for a party game in which players finish a sentence with the funniest card in their hand.\n\n${TONE[rating]}\n\nWrite ${BATCH[kind]} new ${kind} cards. ${GRAMMAR[kind]}\n\nWrite original jokes. Don't use cards from any published game. Make every card different in subject and wording from the others and from the examples.`,
-    input: `Work in these subjects among others: ${shuffle(THEMES[rating]).slice(0, 8).join(', ')}.\n\nSome cards the game already has:\n${shuffle(existing)
-      .slice(0, EXAMPLES[kind])
+    instructions: `You write cards for a party game in which players finish a sentence with the funniest card in their hand.\n\n${TONE[rating]}\n\nWrite ${BATCH[kind]} new ${kind} cards. ${short ? SHORT : GRAMMAR[kind]}\n\nWrite original jokes. Don't use cards from any published game. Make every card different in subject and wording from the others and from the examples.`,
+    input: `Work in these subjects among others: ${shuffle(THEMES[rating]).slice(0, 8).join(', ')}.\n\nSome cards the game already has:\n${examples
       .map((text) => `- ${text}`)
       .join('\n')}`,
     schema: SCHEMA,
     maxTokens: 1200,
   });
-  const fresh = usable(rating, kind, reply?.cards, existing);
+  const fresh = usable(rating, kind, reply?.cards, existing).filter((text) => !short || isShort(text));
   if (!fresh.length) return 0;
   await db().batch(
     fresh.map((text) =>
@@ -204,15 +225,17 @@ export async function restock(code: string, token: string | null) {
 
   const short = shortage(game, latest.players.length);
   const used = inPlay(game);
-  const low: Kind[] = [];
+  const low: { kind: Kind; short?: boolean }[] = [];
   const picked: Record<Kind, string[]> = { prompt: [], answer: [] };
   for (const kind of KINDS) {
     if (!short[kind]) continue;
-    const { cards, unseenLeft } = await pickCards(game.rating, kind, short[kind], used);
+    const { cards, unseenLeft, shortLeft, longLeft } = await pickCards(game.rating, kind, short[kind], used);
     picked[kind] = cards;
-    if (unseenLeft < LOW[kind]) low.push(kind);
+    if (kind === 'prompt' && unseenLeft < LOW.prompt) low.push({ kind });
+    if (kind === 'answer' && shortLeft < LOW.answer) low.push({ kind, short: true });
+    if (kind === 'answer' && longLeft < LOW.answer) low.push({ kind });
   }
   await act({ type: 'fetched', logged: game.log.length, prompts: picked.prompt, answers: picked.answer });
   // Writing takes a few seconds, so it's for later rounds and later games.
-  for (const kind of low) void keepGoing(writeMore(game.rating, kind)).catch(() => undefined);
+  for (const { kind, short } of low) void keepGoing(writeMore(game.rating, kind, short)).catch(() => undefined);
 }
