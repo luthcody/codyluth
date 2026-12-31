@@ -108,6 +108,7 @@ function Teams({ view, room, me, send, busy }: Props) {
   );
 }
 
+// The artist's taps are sent as the artist, whoever the shared phone thinks is holding it.
 function Pick({ view, room, send, busy, names, seconds }: Props & { names: Names; seconds: number }) {
   if (!view.choices) {
     return (
@@ -126,7 +127,7 @@ function Pick({ view, room, send, busy, names, seconds }: Props & { names: Names
       <p className={styles.lead}>Pick a word. Keep it secret. {seconds} seconds, or you get the first one.</p>
       <div className={styles.choices}>
         {view.choices.map((choice, i) => (
-          <button key={choice.word} type="button" className={styles.choice} style={{ animationDelay: `${i * 90}ms` }} disabled={busy} onClick={() => send({ type: 'pick', index: i })}>
+          <button key={choice.word} type="button" className={styles.choice} style={{ animationDelay: `${i * 90}ms` }} disabled={busy} onClick={() => send({ type: 'pick', index: i }, view.drawer || undefined)}>
             <strong>{choice.word}</strong>
             <span>
               <Stars count={choice.stars} /> up to {choice.stars * 100 + 100} points
@@ -135,7 +136,7 @@ function Pick({ view, room, send, busy, names, seconds }: Props & { names: Names
         ))}
       </div>
       {view.rerolls > 0 && (
-        <button type="button" className={styles.quiet} disabled={busy} onClick={() => send({ type: 'reroll' })}>
+        <button type="button" className={styles.quiet} disabled={busy} onClick={() => send({ type: 'reroll' }, view.drawer || undefined)}>
           Show me three different words
         </button>
       )}
@@ -186,7 +187,15 @@ export default function Phone(props: Props) {
       <div className={styles.stack}>
         <h2 className={styles.heading}>Pass the phone to {names(view.drawer)}</h2>
         <p className={styles.lead}>It’s {names(view.drawer)}’s turn to draw. Everyone else, eyes away: the secret word is next.</p>
-        <button type="button" className={styles.primary} onClick={() => setPassed(view.n)}>
+        <button
+          type="button"
+          className={styles.primary}
+          onClick={() => {
+            setPassed(view.n);
+            // The phone is now the artist's, so everything they tap is theirs.
+            if (view.drawer) props.hold?.(view.drawer);
+          }}
+        >
           I’m {names(view.drawer)}. Show me ({seconds})
         </button>
       </div>
@@ -207,7 +216,7 @@ export default function Phone(props: Props) {
         <Fuse seconds={seconds} of={view.drawFor / 1000} />
         <Pad key={view.sheet} code={room.code} pen={view.pen} sheet={view.sheet} onLost={() => undefined} />
         <GotIt {...props} />
-        <button type="button" className={styles.quiet} disabled={busy} onClick={() => send({ type: 'giveUp' })}>
+        <button type="button" className={styles.quiet} disabled={busy} onClick={() => send({ type: 'giveUp' }, view.drawer || undefined)}>
           {solo ? 'I’m stuck. Skip this one.' : 'I’m stuck. Let the other team try.'}
         </button>
       </div>
