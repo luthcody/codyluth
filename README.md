@@ -8,10 +8,21 @@ Every push to `master` goes live. In the Worker's build settings, the build comm
 
 ## Games
 
-`/games` is the family's games, behind the family code. `/games/guess-who` is a two-team Guess Who that uses family photos.
+`/games` is the family's games, locked unless the owner has turned them on. `/games/guess-who` is a two-team Guess Who that uses family photos.
 
 - The site runs as a Cloudflare Worker. Photos and live games are stored in the `codyluth-games` D1 database (see `wrangler.toml`), never in this repo.
-- Set `GAMES_FAMILY_CODE` as a **secret** on the Worker (Settings → Variables and Secrets). It's the code family members type to get in; the game stays locked without it, and changing it signs everyone out.
+- `GAMES_FAMILY_CODE`, a secret on the Worker, is the old way in: a code people typed. It stops counting for good the first time the games are turned on from `/owner`, and can be deleted after that.
+
+### Turning the games on and off
+
+The owner signs in at `/owner` and turns the games on. That makes a random code that only goes round inside QR codes; a phone that scans one is in until the games are turned off. Turning them off wipes the code, which locks out every phone and TV at once and stops anything that costs money. Photos, drawings and scores stay in the database.
+
+- Everyone else sees the locked page (`app/games/kit/locked.tsx`): what the games are, and why they're closed. It's public, so nothing of the family's belongs on it.
+- A locked TV shows its own QR code after "Connect this TV". The owner scans it and says yes, and the TV unlocks by itself.
+- Signing in uses [Clerk](https://clerk.com) with our own page (`app/owner/sign-in.tsx`): an email address, then a code. Nobody can register. `CLERK_PUBLISHABLE_KEY` and `OWNER_USER_ID` in `wrangler.toml` say which Clerk app and which account; neither is a secret, and no secret key is needed (`lib/games/owner.ts` checks Clerk's tokens against its public keys).
+- Clerk's live app only works on codyluth.com. To sign in on your own machine, put the development app's `CLERK_PUBLISHABLE_KEY` and a user of it as `OWNER_USER_ID` in `.dev.vars`.
+
+### Guess Who
 
 How a turn goes:
 
@@ -21,7 +32,7 @@ How a turn goes:
 
 Instead of asking, the captain can name the secret person. That only counts once every teammate who is around agrees. People without a phone can be added to someone else's, on the same team.
 
-`/tv` shows the games in play on a TV: one fills the screen, two sit side by side, and three or four each take a quarter. It finds them by itself, needs the family code once, and is never sent anything secret, such as either Guess Who team's person, until a game is over. Its QR codes sign a phone in and take it straight into a game, with nothing to type.
+`/tv` shows the games in play on a TV: one fills the screen, two sit side by side, and three or four each take a quarter. It finds them by itself, has to be let in by the owner once per session, and is never sent anything secret, such as either Guess Who team's person, until a game is over. Its QR codes sign a phone in and take it straight into a game, with nothing to type.
 
 While no game is running, `/tv` is a screensaver: the family's faces in short scenes picked at random (`app/tv/screensaver/scenes.ts`), with the QR code to start a game always on the screen. `/tv?scene=pong` plays one scene over and over.
 
@@ -45,7 +56,7 @@ Games are built on a shared kit: see [`lib/games/kit/README.md`](lib/games/kit/R
 - The original photo is kept in the same database, so a cartoon can be redrawn or undone.
 - `lib/games/links.ts` only fetches ordinary public web addresses, and checks every redirect.
 
-To run it locally, put `GAMES_FAMILY_CODE=something` in `.dev.vars`, then:
+To run it locally, put `GAMES_FAMILY_CODE=something` in `.dev.vars` (it lets you in until you turn the games on), then:
 
 ```bash
 npm ci

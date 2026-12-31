@@ -5,8 +5,7 @@ import { createPortal } from 'react-dom';
 import { RunningGame } from '../../lib/games/kit/types';
 import { ALL_GAMES } from '../../lib/games/live';
 import games from '../games/games.module.scss';
-import { ApiError } from '../games/guess-who/api';
-import FamilyCode from '../games/guess-who/family-code';
+import { ApiError, LOCKED_EVENT } from '../games/guess-who/api';
 import { Hero, Title } from '../games/guess-who/hero';
 import { listen } from '../games/kit/live';
 import { JoinQr } from '../games/kit/qr';
@@ -15,6 +14,7 @@ import { get } from '../games/kit/use-game';
 import { cardOf, entryOf } from '../games/registry';
 import GuessWhoPane from './guess-who-pane';
 import KitPane from './kit-pane';
+import Locked from './locked';
 import Screensaver from './screensaver/screensaver';
 import { PaneContext } from './pane';
 import styles from './tv.module.scss';
@@ -87,10 +87,17 @@ function useRunning() {
       },
     });
     document.addEventListener('visibilitychange', onVisible);
+    // The games were just turned off.
+    const onLocked = () => {
+      setRunning([]);
+      setStatus('locked');
+    };
+    window.addEventListener(LOCKED_EVENT, onLocked);
     return () => {
       stopped = true;
       clearTimeout(timer);
       unlisten();
+      window.removeEventListener(LOCKED_EVENT, onLocked);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [locked]);
@@ -132,10 +139,7 @@ export default function Tv() {
   return createPortal(
     <div className={`${games.page} ${styles.screen}`}>
       {status === 'locked' ? (
-        <div className={styles.locked}>
-          <Title text="Family games" />
-          <FamilyCode onDone={unlock} />
-        </div>
+        <Locked onDone={unlock} />
       ) : running.length ? (
         <>
           {running.map((game, i) => (

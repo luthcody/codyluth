@@ -25,3 +25,10 @@ export function tell(code: string, news: News) {
   const room = rooms.get(rooms.idFromName(code));
   keepGoing(room.fetch('https://live/', { method: 'POST', body: JSON.stringify(news) }));
 }
+
+/** Drops everyone who is connected to these games. Used when the games are turned off. */
+export async function hangUp(codes: string[]) {
+  const rooms = liveRooms();
+  if (!rooms) return;
+  await Promise.allSettled(codes.map((code) => rooms.get(rooms.idFromName(code)).fetch('https://live/', { method: 'DELETE' })));
+}

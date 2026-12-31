@@ -22,7 +22,11 @@ type Env = {
   GAMES_DB?: Database;
   /** Holds the open connections of each game (LiveRoom in worker.ts). */
   LIVE?: DurableObjectNamespace;
+  /** The old way in. Stops counting once the games have been turned on from /owner. */
   GAMES_FAMILY_CODE?: string;
+  /** Which Clerk app the owner signs in with, and who the owner is there. Neither is a secret. */
+  CLERK_PUBLISHABLE_KEY?: string;
+  OWNER_USER_ID?: string;
   /** Switches on the example game. Never set on the real site. */
   GAMES_DEMO?: string;
   OPENAI_API_KEY?: string;
@@ -58,7 +62,13 @@ export const liveRooms = () => env().LIVE;
 export const familyCode = () => (env().GAMES_FAMILY_CODE || '').trim();
 /** Switches on the example game, for trying things out on your own machine. */
 export const demoMode = () => !!env().GAMES_DEMO;
-export const isConfigured = () => familyCode() !== '' && !!env().GAMES_DB;
+/** False under "next dev" and in branch previews, where the games are simply locked. */
+export const hasDatabase = () => !!env().GAMES_DB;
+
+export const ownerSettings = () => ({
+  publishableKey: (env().CLERK_PUBLISHABLE_KEY || '').trim(),
+  userId: (env().OWNER_USER_ID || '').trim(),
+});
 
 export function db() {
   const database = env().GAMES_DB;

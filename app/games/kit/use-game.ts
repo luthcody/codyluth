@@ -53,7 +53,6 @@ export type Game<View = any, Settings = any> = {
   /** Set when the game can't be shown at all, such as a wrong code. */
   problem: string;
   offline: boolean;
-  signedOut: boolean;
   busy: boolean;
   /** Sends one of the kit's own requests (join, start, pause...). Shows errors itself. */
   post(body: Record<string, unknown>): Promise<boolean>;
@@ -73,7 +72,6 @@ export function useGame<View = any, Settings = any>(code: string, watch = false)
   const [room, setRoom] = useState<GameView<View, Settings> | null>(null);
   const [problem, setProblem] = useState('');
   const [offline, setOffline] = useState(false);
-  const [signedOut, setSignedOut] = useState(false);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const token = useRef<string | null>(null);
@@ -101,9 +99,8 @@ export function useGame<View = any, Settings = any>(code: string, watch = false)
       } catch (error) {
         if (stopped) return 'stop';
         const status = (error as ApiError).status;
-        if (status === 401) setSignedOut(true);
-        else if (status === 404) setProblem((error as ApiError).message);
-        else {
+        if (status === 404) setProblem((error as ApiError).message);
+        else if (status !== 401) {
           setOffline(true);
           return false;
         }
@@ -141,11 +138,10 @@ export function useGame<View = any, Settings = any>(code: string, watch = false)
   const send = useCallback((action: Record<string, unknown>, as?: string) => post({ type: 'act', as, action }), [post]);
 
   const retry = useCallback(() => {
-    setSignedOut(false);
     setAttempt((now) => now + 1);
   }, []);
 
   const refresh = useCallback(() => keeper.current?.now(), []);
 
-  return { room, problem, offline, signedOut, busy, post, send, refresh, retry };
+  return { room, problem, offline, busy, post, send, refresh, retry };
 }

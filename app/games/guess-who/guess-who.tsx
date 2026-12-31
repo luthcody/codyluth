@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { BOARD_SIZE, Person } from '../../../lib/games/types';
 import styles from '../games.module.scss';
 import { api, sendJson, showError } from './api';
-import FamilyCode from './family-code';
+import { FamilyGate } from '../kit/gate';
 import { WhoGate } from '../kit/who';
 import { Hero, Title } from './hero';
 import Room from './room';
@@ -24,45 +24,18 @@ export default function GuessWho() {
     if (showPhotos) router.replace('/games/photos');
   }, [showPhotos, router]);
 
-  const [session, setSession] = useState<{ configured: boolean; signedIn: boolean } | null>(null);
-  const [failed, setFailed] = useState('');
-
-  useEffect(() => {
-    api('/session').then(setSession, (error) => setFailed(error.message));
-  }, []);
-
-  const lockOut = () => setSession({ configured: true, signedIn: false });
-
-  let content: React.ReactNode;
-  if (failed) content = <p>{failed}</p>;
-  else if (!session) content = <p>Loading...</p>;
-  else if (!session.configured)
-    content = (
-      <p className={styles.narrow}>
-        This game isn&apos;t switched on yet. Set <code>GAMES_FAMILY_CODE</code> as a secret in the site&apos;s Cloudflare
-        settings, to a code only your family knows, then deploy again.
-      </p>
-    );
-  else if (!session.signedIn) content = <FamilyCode onDone={() => setSession({ configured: true, signedIn: true })} />;
-  else if (roomCode)
-    content = (
-      <WhoGate>
-        <Room key={roomCode} code={roomCode} onExit={() => router.push(PATH)} onSignedOut={lockOut} />
-      </WhoGate>
-    );
-  else
-    content = (
-      <Welcome onRoom={(code) => router.push(`${PATH}?room=${encodeURIComponent(code)}`)} />
-    );
-
   return (
     <div className={styles.page}>
-      {session?.signedIn && roomCode ? (
-        <h1 className={styles.smallTitle}>Family Guess Who</h1>
-      ) : (
-        <Title text="Family Guess Who" />
-      )}
-      {content}
+      {roomCode ? <h1 className={styles.smallTitle}>Family Guess Who</h1> : <Title text="Family Guess Who" />}
+      <FamilyGate>
+        {roomCode ? (
+          <WhoGate>
+            <Room key={roomCode} code={roomCode} onExit={() => router.push(PATH)} />
+          </WhoGate>
+        ) : (
+          <Welcome onRoom={(code) => router.push(`${PATH}?room=${encodeURIComponent(code)}`)} />
+        )}
+      </FamilyGate>
     </div>
   );
 }

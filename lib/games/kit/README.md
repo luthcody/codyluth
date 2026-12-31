@@ -128,8 +128,8 @@ Workers free plan: about 10 ms CPU per request. Keep state small (no images in s
 `view` cheap. The repo is public: no family photos, names or codes in it.
 
 ## Sign-in
-Pages outside a game wrap themselves in `<FamilyGate>` from `app/games/kit` (it shows the
-family code form until the device is signed in). Game screens are already inside it.
+Pages outside a game wrap themselves in `<FamilyGate>` from `app/games/kit` (it shows the public
+locked page until the device is let in, and again as soon as the games are turned off). Game screens are already inside it.
 
 ## People as players, and leaderboards
 1. `KitPlayer` gains `person: Person | null`. It is the family member the player picked when
@@ -149,12 +149,13 @@ family code form until the device is signed in). Game screens are already inside
    phone holds several people. None of this changes what a game sees: you still get players
    with `id`, `name`, `online` and now `person`.
 
-## QR codes and the family code
-- Every games page is behind the family code (`FamilyGate`). The TV asks for it once.
-- A signed-in screen can make a QR code with `<JoinQr code="ABCD" />`. It leads to
-  `/games/join#ABCD.<pass>`. The pass is an HMAC made from the family code and the game code:
-  it signs a phone in, can't be turned back into the family code, and stops working when the
-  game ends. With no game code, the pass lasts a day or two and leads to the games page.
+## QR codes and being let in
+- The owner turns the games on and off at `/owner` (`lib/games/sessions.ts`). Every request checks
+  that they're on: start each new API route with `requireFamily`, or use `respond`, and add it to
+  `familyOnly` in `tests/helpers.ts`.
+- A screen that is in can make a QR code with `<JoinQr code="ABCD" />`. It leads to
+  `/games/join#ABCD.<pass>`, where the pass is the session's random code. It lets a phone in, and
+  works until the games are turned off. With no game code it leads to the games page.
 - The pass is after the `#`, so it is never sent in a request line or kept in server logs.
 
 ## Running games

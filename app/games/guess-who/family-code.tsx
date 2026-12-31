@@ -1,7 +1,6 @@
 import React, { FormEvent, useState } from 'react';
 import styles from '../games.module.scss';
 import { api, sendJson } from './api';
-import { Hero } from './hero';
 
 export default function FamilyCode({ onDone }: { onDone: () => void }) {
   const [code, setCode] = useState('');
@@ -22,10 +21,8 @@ export default function FamilyCode({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <>
-      <Hero />
-      <form className={styles.narrow} onSubmit={submit}>
-        <label htmlFor="family-code">Enter the family code to see everyone&apos;s photos</label>
+    <form className={styles.narrow} onSubmit={submit}>
+        <label htmlFor="family-code">Family? Type the family code</label>
         <div className={styles.inline}>
           <input
             id="family-code"
@@ -46,7 +43,6 @@ export default function FamilyCode({ onDone }: { onDone: () => void }) {
           </p>
         )}
         <p className={styles.hint}>You only need to do this once on each device.</p>
-      </form>
-    </>
+    </form>
   );
 }

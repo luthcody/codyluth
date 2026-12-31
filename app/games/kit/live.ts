@@ -2,7 +2,9 @@
 // open, shared by everything on the page that wants to hear about it.
 
 import { useEffect, useRef, useState } from 'react';
+import { LOCKED } from '../../../lib/games/family';
 import type { News } from '../../../lib/games/live';
+import { tellLocked } from '../guess-who/api';
 
 /** "back" comes after each time the connection opens: news may have been missed, so have a look. */
 export type LiveNews = News | { topic: 'back' };
@@ -61,8 +63,10 @@ class Connection {
         // Something a newer version of the site understands.
       }
     };
-    socket.onclose = () => {
-      if (this.socket === socket) this.again();
+    socket.onclose = (event) => {
+      if (this.socket !== socket) return;
+      this.again();
+      if (event.code === LOCKED) tellLocked();
     };
   }
 
