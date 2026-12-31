@@ -143,7 +143,7 @@ function Hand({ view, me, send, busy, sharing }: Props & { sharing: boolean }) {
       <Prompt prompt={view.prompt!} cards={cards} className={styles.stuck} />
       <p className={styles.hint}>
         {sharing && <b>{me.name}: </b>}
-        {need > 1 ? `Pick ${need} cards, in order${view.writeIns ? ', or write your own' : ''}.` : 'Tap a card to try it in the blank.'}
+        {need > 1 ? `Pick ${need} cards, in order${view.writeIns !== 'once' && mine.canWrite ? ', or write your own' : ''}.` : 'Tap a card to try it in the blank.'}
       </p>
       <ul className={styles.hand}>
         {mine.hand.map((card, i) => {
@@ -157,7 +157,7 @@ function Hand({ view, me, send, busy, sharing }: Props & { sharing: boolean }) {
             </li>
           );
         })}
-        {(need === 1 || view.writeIns) &&
+        {(need === 1 || view.writeIns !== 'once') &&
           mine.canWrite &&
           (own ?? [null]).map((text, i) => (
             <li key={`own ${i}`} style={{ '--i': 7 + i, '--tilt': '0deg' } as React.CSSProperties}>
@@ -182,7 +182,7 @@ function Hand({ view, me, send, busy, sharing }: Props & { sharing: boolean }) {
                   }}
                 >
                   <b>Write your own</b>
-                  {view.writeIns ? 'Any round' : 'Once a game'}
+                  {{ once: 'Once a game', random: 'Surprise blank card!', every: 'Any round' }[view.writeIns]}
                 </button>
               )}
             </li>
