@@ -8,6 +8,7 @@ import { api, sendJson, showError } from '../guess-who/api';
 import { confetti, tellDots } from '../guess-who/effects';
 import { FamilyGate } from '../kit/gate';
 import { Who, WhoBar, WhoFace, WhoGate, joinBody, useWho, whoKey, whoName } from '../kit/who';
+import { useKeeper, useSaved, writeDraft } from '../sketch/draft';
 import { Ink, Op, createInk } from '../sketch/ink';
 import { usePen } from '../sketch/pen';
 import { Tools } from '../sketch/tools';
@@ -32,9 +33,14 @@ export default function Draw() {
   );
 }
 
+/** A drawing that wasn't sent yet, and whose it is. */
+type Saved = { artist: string; title: string; color: number; size: number; strokes: Stroke[] };
+const DRAFT = 'tv';
+
 function Studio() {
   const [who] = useWho();
-  const [artistKey, setArtistKey] = useState('');
+  const saved = useSaved<Saved>(DRAFT);
+  const [artistKey, setArtistKey] = useState(saved?.artist || '');
   const [drawings, setDrawings] = useState<Drawing[] | null>(null);
 
   const load = useCallback(() => api<{ drawings: Drawing[] }>('/drawings').then((result) => setDrawings(result.drawings), showError), []);
@@ -61,6 +67,8 @@ function Studio() {
       )}
       <Easel
         artist={artist}
+        // Only for whoever made it: someone else may have picked up the phone since.
+        saved={saved?.artist === whoKey(artist) ? saved : null}
         onSent={(drawing) => {
           setDrawings((now) => [drawing, ...(now || [])]);
           load();
@@ -83,25 +91,38 @@ function slim(strokes: Stroke[]) {
 }
 
 /** The pad, its pens, and the button that sends the drawing to the TV. */
-function Easel({ artist, onSent }: { artist: Who; onSent: (drawing: Drawing) => void }) {
+function Easel({ artist, saved, onSent }: { artist: Who; saved: Saved | null; onSent: (drawing: Drawing) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const ink = useRef<Ink | null>(null);
-  const lines = useRef<Line[]>([]);
-  const nextId = useRef(1);
-  const [color, setColor] = useState(1);
-  const [size, setSize] = useState(1);
-  const [count, setCount] = useState(0);
-  const [title, setTitle] = useState('');
+  const lines = useRef<Line[]>((saved?.strokes || []).map((stroke, i) => ({ id: i + 1, stroke })));
+  const nextId = useRef((saved?.strokes.length || 0) + 1);
+  const [color, setColor] = useState(saved?.color ?? 1);
+  const [size, setSize] = useState(saved?.size ?? 1);
+  const [count, setCount] = useState(saved?.strokes.length || 0);
+  const [title, setTitle] = useState(saved?.title || '');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<Drawing | null>(null);
 
   useEffect(() => {
     const made = createInk(canvas.current!);
     ink.current = made;
+    for (const { id, stroke } of lines.current) made.draw(['s', id, ...stroke]);
     return () => made.destroy();
   }, []);
 
-  const apply = (op: Op) => ink.current?.draw(op, true);
+  const rest = useRef({ artist: whoKey(artist), title, color, size });
+  const done = useRef(false); // it's on the TV, so there's nothing left to bring back
+  const keeper = useKeeper(DRAFT, () => (lines.current.length && !done.current ? { ...rest.current, strokes: lines.current.map((line) => line.stroke) } : null));
+  const by = whoKey(artist);
+  useEffect(() => {
+    rest.current = { artist: by, title, color, size };
+    if (lines.current.length) keeper.current?.changed();
+  }, [by, title, color, size, keeper]);
+
+  const apply = (op: Op) => {
+    ink.current?.draw(op, true);
+    keeper.current?.changed();
+  };
 
   const pen = usePen({
     canvas,
@@ -143,6 +164,8 @@ function Easel({ artist, onSent }: { artist: Who; onSent: (drawing: Drawing) => 
       const strokes = slim(lines.current.map((line) => line.stroke));
       const { drawing } = await api<{ drawing: Drawing }>('/drawings', sendJson('POST', { ...joinBody(artist), title: title.trim(), strokes }));
       keepStrokes(drawing.id, strokes);
+      done.current = true;
+      writeDraft(DRAFT, null);
       pen.showAll();
       setSent(drawing);
       onSent(drawing);
@@ -156,6 +179,7 @@ function Easel({ artist, onSent }: { artist: Who; onSent: (drawing: Drawing) => 
   };
 
   const again = () => {
+    done.current = false;
     wipe();
     setTitle('');
     setSent(null);

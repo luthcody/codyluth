@@ -3,9 +3,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import styles from './sketch.module.scss';
 import { Ink, Op, createInk } from './ink';
-import { Sender, createSender, fetchDrawing } from './live';
+import { useKeeper, useSaved } from './draft';
+import { Sender, Unsent, createSender, fetchDrawing, stillUnsent } from './live';
 import { usePen } from './pen';
 import { Tools } from './tools';
+
+/** The server has the drawing itself. The phone keeps only what hadn't got there yet. */
+type Saved = { unsent: Unsent | null; color: number; size: number };
 
 type Props = { code: string; pen: string; sheet: string; onLost: () => void };
 
@@ -20,8 +24,16 @@ export function Pad({ code, pen: key, sheet, onLost }: Props) {
   useEffect(() => {
     lost.current = onLost;
   }, [onLost]);
-  const [color, setColor] = useState(0);
-  const [size, setSize] = useState(1);
+  const name = `sketch:${sheet}`;
+  const saved = useSaved<Saved>(name);
+  const [color, setColor] = useState(saved?.color ?? 0);
+  const [size, setSize] = useState(saved?.size ?? 1);
+  const pens = useRef({ color, size });
+  const keeper = useKeeper(name, () => ({ unsent: sender.current ? sender.current.unsent() : saved?.unsent || null, ...pens.current }));
+  useEffect(() => {
+    pens.current = { color, size };
+    keeper.current?.changed();
+  }, [color, size, keeper]);
   const [count, setCount] = useState(0);
   const [ready, setReady] = useState(false);
 
@@ -30,11 +42,22 @@ export function Pad({ code, pen: key, sheet, onLost }: Props) {
     ink.current = made;
     let cancelled = false;
     // If the artist's phone reloads mid-turn, pick the drawing up where it was.
-    fetchDrawing(sheet)
-      .catch(() => [])
+    // Drawing on without knowing what is there would lose the new lines, so this tries until it knows.
+    const load = async () => {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await fetchDrawing(sheet);
+        } catch {
+          if (cancelled) return [];
+          await new Promise((resolve) => setTimeout(resolve, Math.min(2000, 300 * (attempt + 1))));
+        }
+      }
+    };
+    load()
       .then((batches) => {
         if (cancelled) return;
-        for (const [, , ops] of batches) {
+        const left = stillUnsent(saved?.unsent || null, batches.length ? batches[batches.length - 1][0] : 0);
+        for (const ops of [...batches.map((batch) => batch[2]), left.batch?.ops || [], left.waiting]) {
           for (const op of ops) {
             made.draw(op);
             if (op[0] === 's') {
@@ -45,7 +68,7 @@ export function Pad({ code, pen: key, sheet, onLost }: Props) {
           }
         }
         setCount(mine.current.length);
-        sender.current = createSender(code, key, batches.length ? batches[batches.length - 1][0] + 1 : 1, () => lost.current());
+        sender.current = createSender(code, key, left, () => keeper.current?.changed(), () => lost.current());
         setReady(true);
       });
     return () => {
@@ -53,11 +76,12 @@ export function Pad({ code, pen: key, sheet, onLost }: Props) {
       sender.current?.stop();
       made.destroy();
     };
-  }, [code, key, sheet]);
+  }, [code, key, sheet, saved, keeper]);
 
   const apply = (op: Op) => {
     ink.current?.draw(op, true);
     sender.current?.push(op);
+    keeper.current?.changed();
   };
 
   const pen = usePen({

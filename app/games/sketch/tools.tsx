@@ -66,7 +66,7 @@ type Props = {
 
 /** Everything under a drawing pad: colours, pen sizes, undo, clear and zoom. */
 export function Tools({ color, onColor, size, onSize, pen, canvas, empty, onUndo, onClear }: Props) {
-  const [mine, setMine] = useState(inkFrom(PALETTE[3][0].hex)); // the last colour picked from the palette
+  const [mine, setMine] = useState(color >= INKS ? color : inkFrom(PALETTE[3][0].hex)); // the last colour picked from the palette
   const [open, setOpen] = useState(false);
   const [sure, setSure] = useState(false);
   const box = useRef<HTMLDivElement>(null);
