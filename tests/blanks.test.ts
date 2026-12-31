@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import game, { inPlay } from '../lib/games/blanks';
 import { DECKS } from '../lib/games/blanks/cards';
-import { pickCards, record, isShort, usable, welcome, writeMore } from '../lib/games/blanks/fresh';
+import { pickCards, record, usable, welcome, writeMore } from '../lib/games/blanks/fresh';
 import { HAND, Rating, State, allFlippedAt, blanksIn, sentence } from '../lib/games/blanks/types';
 import type { Ctx } from '../lib/games/kit/types';
 import { call, database, env, setUpDatabase } from './helpers';
@@ -44,7 +44,9 @@ describe('the cards', () => {
     for (const text of prompt) expect(text, text).toMatch(/___|\?$/);
     for (const text of answer) expect(text, text).not.toMatch(/___|\.$|^\s|\s$/);
     expect(answer.filter((text) => text.length > 65)).toEqual([]);
-    expect(answer.filter(isShort).length).toBeGreaterThan(170);
+    // Every length is well represented: a word or two, a phrase, and a longer joke.
+    const words = answer.map((text) => text.split(' ').length);
+    for (const [from, to] of [[1, 1], [2, 3], [4, 6], [7, 11]]) expect(words.filter((n) => n >= from && n <= to).length, `${from} to ${to} words`).toBeGreaterThan(35);
     expect([...prompt, ...answer].filter((text) => rating === 'adult' && !welcome(rating, text))).toEqual([]);
   });
 
@@ -221,28 +223,11 @@ describe('fresh cards', () => {
     expect((await pickCards('adult', 'answer', 1)).unseenLeft).toBe(DECKS.adult.answer.length - 1);
   });
 
-  it('deals half short cards and half long ones', async () => {
-    const { cards, unseenLeft, shortLeft, longLeft } = await pickCards('adult', 'answer', 60);
-    expect(cards.filter(isShort)).toHaveLength(30);
-    expect(shortLeft + longLeft).toBe(unseenLeft);
-    expect(['gravy', 'a mullet', 'the dog', 'two hot dogs', 'a goose with a grudge'].map(isShort)).toEqual([true, true, true, false, false]);
-  });
-
-  it('has short ones written when those are what is missing', async () => {
-    env.OPENAI_API_KEY = 'made-up';
-    const asked = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(reply(['marmalade', 'gravy', 'an ox', 'a badger who runs the post office'])));
-    expect(await writeMore('g', 'answer', true)).toBe(2);
-    const sent = JSON.parse(String(asked.mock.calls[0][1]!.body));
-    expect(sent.instructions).toContain('single word');
-    expect(sent.input).toContain('- gravy');
-    expect(sent.input.length).toBeLessThan(6000);
-  });
-
   it('keeps only cards that fit, suit the rating and are not nearly the same as another', () => {
     const existing = ['a goose with a grudge', 'burnt popcorn'];
     expect(
-      usable('g', 'answer', ['A goose with a big grudge', 'burnt popcorn.', 'a tipsy llama drinking wine', 'a moth in a cardigan.', 'moths in cardigans', 'see ___', 7, 'http://x.test/<b>'], existing)
-    ).toEqual(['a moth in a cardigan']);
+      usable('g', 'answer', ['marmalade', 'A goose with a big grudge', 'burnt popcorn.', 'a tipsy llama drinking wine', 'a moth in a cardigan.', 'moths in cardigans', 'see ___', 7, 'http://x.test/<b>'], existing)
+    ).toEqual(['marmalade', 'a moth in a cardigan']);
     expect(usable('adult', 'answer', ['a hangover in a hat', 'sexting a teenager', "my mom's vibrator"], existing)).toEqual(['a hangover in a hat']);
     expect(usable('g', 'prompt', ['The moon is made of _____.', 'I want to ___.', 'Look, a ___!', 'No blank here.', 'Who let the frogs in?', '___ and ___ and ___.'], [])).toEqual([
       'The moon is made of ___.',
