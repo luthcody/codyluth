@@ -44,6 +44,9 @@ describe('the cards', () => {
     for (const text of prompt) expect(text, text).toMatch(/___|\?$/);
     for (const text of answer) expect(text, text).not.toMatch(/___|\.$|^\s|\s$/);
     expect(answer.filter((text) => text.length > 65)).toEqual([]);
+    // Every length is well represented: a word or two, a phrase, and a longer joke.
+    const words = answer.map((text) => text.split(' ').length);
+    for (const [from, to] of [[1, 1], [2, 3], [4, 6], [7, 11]]) expect(words.filter((n) => n >= from && n <= to).length, `${from} to ${to} words`).toBeGreaterThan(35);
     expect([...prompt, ...answer].filter((text) => rating === 'adult' && !welcome(rating, text))).toEqual([]);
   });
 
@@ -122,6 +125,45 @@ describe('a round', () => {
     expect(() => act(a, { type: 'play', own: 'another' })).toThrow(/already used/);
   });
 
+  it('lets everyone write every round, both blanks too, when the lobby says so', () => {
+    const { state, act, others, see, wait } = table(undefined, { writeIns: true });
+    for (let i = 0; i < 3; i++) {
+      state.prompt = 'I like ___.';
+      for (const id of others()) act(id, { type: 'play', own: `joke ${id}` });
+      expect(see('ann').mine[0].canWrite).toBe(true);
+      wait(200_000);
+      wait(200_000);
+    }
+    state.prompt = 'I like ___ and ___.';
+    const [a] = others();
+    expect(() => act(a, { type: 'play', own: ['gravy', ' '] })).toThrow(/Write 2/);
+    act(a, { type: 'play', own: ['gravy', 'elbows'] });
+    expect(state.entries[0].cards).toEqual(['gravy', 'elbows']);
+    expect(state.hands[a]).toHaveLength(HAND);
+  });
+
+  it('gives a missed turn to judge back, and lets nobody judge twice before everyone has once', () => {
+    const { state, ctx, wait, playCard, others } = table(['ann', 'bob', 'cy', 'dee', 'eve']);
+    const next = () => {
+      const was = state.round;
+      playCard(others()[0]);
+      while (state.round === was) wait(200_000);
+      return state.judge!;
+    };
+    // Whoever is next has a sleeping phone, just as the round is dealt.
+    const first = state.judge!;
+    const ids = ctx.players.map((p) => p.id);
+    const sleepy = ids[(ids.indexOf(first) + 1) % 5];
+    const phone = ctx.players.find((p) => p.id === sleepy)!;
+    phone.online = false;
+    const second = next();
+    expect(second).not.toBe(sleepy);
+    phone.online = true;
+    expect(next()).toBe(sleepy);
+    expect(new Set([first, second, sleepy, next(), next()]).size).toBe(5);
+    expect(next()).toBe(first);
+  });
+
   it('passes the judge on, tops hands up, and ends at the target', () => {
     const { state, round, wait, ctx } = table(undefined, { target: 3 });
     const judges: string[] = [];
@@ -189,8 +231,8 @@ describe('a round', () => {
 
   it('only takes sensible settings', () => {
     const clean = (raw: unknown) => game.cleanSettings!(raw, game.defaultSettings!);
-    expect(clean({ rating: 'adult', target: 7, seconds: 45 })).toEqual({ rating: 'adult', target: 7, seconds: 45 });
-    expect(clean({ rating: 'x', target: 1000, seconds: 0 })).toEqual(game.defaultSettings);
+    expect(clean({ rating: 'adult', target: 7, seconds: 45, writeIns: true })).toEqual({ rating: 'adult', target: 7, seconds: 45, writeIns: true });
+    expect(clean({ rating: 'x', target: 1000, seconds: 0, writeIns: 'yes' })).toEqual(game.defaultSettings);
     expect(clean(null)).toEqual(game.defaultSettings);
   });
 });
@@ -223,8 +265,8 @@ describe('fresh cards', () => {
   it('keeps only cards that fit, suit the rating and are not nearly the same as another', () => {
     const existing = ['a goose with a grudge', 'burnt popcorn'];
     expect(
-      usable('g', 'answer', ['A goose with a big grudge', 'burnt popcorn.', 'a tipsy llama drinking wine', 'a moth in a cardigan.', 'moths in cardigans', 'see ___', 7, 'http://x.test/<b>'], existing)
-    ).toEqual(['a moth in a cardigan']);
+      usable('g', 'answer', ['marmalade', 'A goose with a big grudge', 'burnt popcorn.', 'a tipsy llama drinking wine', 'a moth in a cardigan.', 'moths in cardigans', 'see ___', 7, 'http://x.test/<b>'], existing)
+    ).toEqual(['marmalade', 'a moth in a cardigan']);
     expect(usable('adult', 'answer', ['a hangover in a hat', 'sexting a teenager', "my mom's vibrator"], existing)).toEqual(['a hangover in a hat']);
     expect(usable('g', 'prompt', ['The moon is made of _____.', 'I want to ___.', 'Look, a ___!', 'No blank here.', 'Who let the frogs in?', '___ and ___ and ___.'], [])).toEqual([
       'The moon is made of ___.',

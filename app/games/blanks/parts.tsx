@@ -87,7 +87,7 @@ export function Table({
         ) : (
           <Dots />
         );
-        const looks = cx(styles.card, !up && styles.down, up && lit === entry.id && styles.lit, winner === entry.id && styles.won, !!winner && winner !== entry.id && styles.lost);
+        const looks = cx(styles.card, entry.cards.every((card) => card.length <= 12) && styles.punchy, !up && styles.down, up && lit === entry.id && styles.lit, winner === entry.id && styles.won, !!winner && winner !== entry.id && styles.lost);
         return (
           <li key={`${entry.id}${up}`} style={{ '--i': i } as React.CSSProperties}>
             {onPick && up ? (

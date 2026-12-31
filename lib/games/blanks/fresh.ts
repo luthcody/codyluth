@@ -13,6 +13,9 @@ import { BLANK, Dealt, Rating, State } from './types';
  * oldest first. Long before the unseen ones run out, a small, cheap language model writes more,
  * through the shared helper that keeps the family's spending under its limit.
  *
+ * Which cards come up is left to chance: single words, short phrases and long specific jokes all go in
+ * together. The variety comes from writing every kind, not from rationing them.
+ *
  * The two ratings are separate all the way through: their cards, their records and their writers.
  */
 
@@ -22,7 +25,7 @@ const KINDS: Kind[] = ['answer', 'prompt'];
 /** Write more once fewer unseen cards than this are left: about two games' worth. */
 const LOW: Record<Kind, number> = { answer: 160, prompt: 45 };
 const BATCH: Record<Kind, number> = { answer: 45, prompt: 25 };
-const EXAMPLES: Record<Kind, number> = { answer: 70, prompt: 40 };
+const EXAMPLES: Record<Kind, number> = { answer: 120, prompt: 40 };
 
 type Row = { key: string; text: string; dealt_at: number | null; played_at: number | null };
 
@@ -76,13 +79,20 @@ export async function pickCards(rating: Rating, kind: Kind, count: number, not: 
 
 const GRAMMAR: Record<Kind, string> = {
   answer: `Each card is something that can fill the blank in a sentence like "I opened the door and found ___." or "Nothing ruins a party like ___.":
-- a thing, a creature or an activity, as a noun phrase ("a goose with a grudge") or a verb ending in -ing ("yodeling in the bath"), never a whole sentence
-- 1 to 9 words, starting in lower case unless it starts with a name or I, with no full stop
-- funny by itself because it is specific and unexpected, not because it is random`,
+- a noun phrase or something somebody does, as a verb ending in -ing, never a whole sentence
+- starting in lower case unless it starts with a name or I, with no full stop
+Make it a real jumble, as if ten different people wrote them, in no particular order and in roughly equal parts:
+- single words, plain and blunt ("gravy", "elbows", "chaos")
+- two or three words, faintly embarrassing or oddly specific ("a mullet", "bad breath", "my left foot")
+- things people do ("clapping when the airplane lands", "yodeling")
+- everyday situations and small disasters ("the last slice of pizza", "a nap that got out of hand")
+- longer ones, up to 11 words, with a twist at the end
+Most should be things from real life. Have only a few creatures behaving like people or objects wearing clothes, because the game has plenty of those.`,
   prompt: `Each card is a sentence with a blank, written as ${BLANK}, or a short question ending in a question mark:
 - the blank must work with ANY noun phrase or -ing phrase, because players fill it from cards they already hold, so never write "to ${BLANK}", "a ${BLANK}" or "the ${BLANK}"
 - most have exactly one blank; about one in six have two
-- under 16 words, set up like a joke that is waiting for its punchline, and ending in punctuation`,
+- about a third are very short and plain, under 6 words ("I blame ___.")
+- the rest are under 16 words, set up like a joke that is waiting for its punchline, and ending in punctuation`,
 };
 
 const TONE: Record<Rating, string> = {
@@ -146,9 +156,9 @@ export function usable(rating: Rating, kind: Kind, written: unknown, existing: s
     const words = text.split(' ').length;
     const blanks = text.split(BLANK).length - 1;
     if (kind === 'answer') {
-      if (blanks || words > 11 || text.length < 4 || text.length > 65) continue;
+      if (blanks || words > 11 || text.length < 2 || text.length > 65) continue;
     } else {
-      if (blanks > 2 || (!blanks && !text.endsWith('?')) || words < 3 || words > 20 || text.length > 120) continue;
+      if (blanks > 2 || (!blanks && !text.endsWith('?')) || words < 2 || words > 20 || text.length > 120) continue;
       if (/\b(a|an|to) ___/i.test(text) || !/[.?!"”]$/.test(text)) continue;
     }
     const mine = gist(text);
