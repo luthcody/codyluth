@@ -22,6 +22,7 @@ import {
   State,
   TARGET_CHOICES,
   View,
+  WRITE_IN_CHOICES,
   WIN_MS,
   allFlippedAt,
   blanksIn,
@@ -36,6 +37,9 @@ const CHEER_MS = 5 * 1000;
 /** If the server set off for cards and never came back, another phone may ask after this long. */
 const FETCH_MS = 12 * 1000;
 
+/** With write-ins at random, one in this many players without a blank card gets one each round. */
+const BLANK_ODDS = 5;
+
 const random = (below: number) => crypto.getRandomValues(new Uint32Array(1))[0] % below;
 
 function shuffle<T>(items: T[]) {
@@ -47,13 +51,16 @@ function shuffle<T>(items: T[]) {
   return result;
 }
 
+/** Lobbies and games from before there were three choices have true or false. */
+const writeInsOf = (value: unknown) => (value === true ? 'every' : WRITE_IN_CHOICES.find((choice) => choice === value));
+
 function cleanSettings(raw: unknown, current: Settings = DEFAULT_SETTINGS): Settings {
   const sent = (raw && typeof raw === 'object' ? raw : {}) as Partial<Settings>;
   return {
     rating: sent.rating === 'g' || sent.rating === 'adult' ? sent.rating : current.rating,
     target: TARGET_CHOICES.includes(sent.target!) ? sent.target! : current.target,
     seconds: SECOND_CHOICES.includes(sent.seconds!) ? sent.seconds! : current.seconds,
-    writeIns: typeof sent.writeIns === 'boolean' ? sent.writeIns : (current.writeIns ?? false),
+    writeIns: writeInsOf(sent.writeIns) ?? writeInsOf(current.writeIns) ?? 'once',
     swaps: typeof sent.swaps === 'boolean' ? sent.swaps : (current.swaps ?? false),
   };
 }
@@ -101,6 +108,8 @@ function start(ctx: GameCtx): State {
     answers: [],
     hands: {},
     wrote: [],
+    blanks: [],
+    blanksRound: 0,
     swapped: [],
     entries: [],
     winner: null,
@@ -129,6 +138,13 @@ function nextJudge(state: State, ctx: GameCtx) {
   return judge;
 }
 
+/** A blank card is an extra, on top of a full hand, and is kept until it's used. A round dealt again hands out no more. */
+function handOutBlanks(state: State, ctx: GameCtx) {
+  if (state.writeIns !== 'random' || state.round <= state.blanksRound) return;
+  state.blanksRound = state.round;
+  for (const { id } of ctx.players) if (!state.blanks.includes(id) && random(BLANK_ODDS) === 0) state.blanks.push(id);
+}
+
 function deal(state: State, ctx: GameCtx, judge = nextJudge(state, ctx)) {
   state.phase = 'play';
   state.round += 1;
@@ -136,6 +152,7 @@ function deal(state: State, ctx: GameCtx, judge = nextJudge(state, ctx)) {
   state.entries = [];
   state.winner = null;
   for (const player of ctx.players) fillHand(state, player.id);
+  handOutBlanks(state, ctx);
   state.prompt = draw(state, 'prompt');
   state.startedAt = ctx.now;
   state.deadline = ctx.now + state.seconds * 1000;
@@ -145,7 +162,10 @@ function deal(state: State, ctx: GameCtx, judge = nextJudge(state, ctx)) {
 function redeal(state: State, ctx: GameCtx, judge?: string) {
   for (const entry of state.entries) {
     if (!state.hands[entry.by]) continue;
-    if (entry.own) state.wrote = state.wrote.filter((id) => id !== entry.by);
+    if (entry.own) {
+      state.wrote = state.wrote.filter((id) => id !== entry.by);
+      if (state.writeIns === 'random') state.blanks.push(entry.by);
+    }
     else state.hands[entry.by].push(...entry.cards);
   }
   state.round -= 1;
@@ -185,7 +205,10 @@ function tick(state: State, ctx: GameCtx) {
   state.deadline = null;
 }
 
-const mayWrite = (state: State, id: string) => state.writeIns || !state.wrote.includes(id);
+function mayWrite(state: State, id: string) {
+  const when = writeInsOf(state.writeIns);
+  return when === 'every' || (when === 'random' ? state.blanks.includes(id) : !state.wrote.includes(id));
+}
 
 const maySwap = (state: State, id: string) => !!state.swaps && !(state.swapped ?? []).includes(id);
 
@@ -199,11 +222,12 @@ function play(state: State, playerId: string, action: any, ctx: GameCtx) {
   const hand = state.hands[playerId] || [];
   let entry: Entry;
   if ('own' in action) {
-    if (need > 1 && !state.writeIns) throw new GameError('Save your own card for a prompt with one blank.');
-    if (!mayWrite(state, playerId)) throw new GameError('You have already used your own card this game.');
+    if (need > 1 && (writeInsOf(state.writeIns) ?? 'once') === 'once') throw new GameError('Save your own card for a prompt with one blank.');
+    if (!mayWrite(state, playerId)) throw new GameError(state.writeIns === 'random' ? "You don't have a blank card." : 'You have already used your own card this game.');
     const written = (Array.isArray(action.own) ? action.own : [action.own]).map(cleanOwn);
     if (written.length !== need || !written.every(Boolean)) throw new GameError(need > 1 ? `Write ${need} answers.` : 'Write something first.');
     if (!state.wrote.includes(playerId)) state.wrote.push(playerId);
+    if (state.writeIns === 'random') state.blanks = state.blanks.filter((id) => id !== playerId);
     entry = { id: randomHex(6), by: playerId, cards: written, own: true };
   } else {
     const cards: unknown[] = Array.isArray(action.cards) ? action.cards : [];
@@ -336,7 +360,7 @@ function view(state: State, viewers: string[], ctx: GameCtx): View {
     rating: state.rating,
     target: state.target,
     seconds: state.seconds,
-    writeIns: !!state.writeIns,
+    writeIns: writeInsOf(state.writeIns) ?? 'once',
     swaps: !!state.swaps,
     round: state.round,
     judge: state.judge,

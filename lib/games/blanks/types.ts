@@ -1,6 +1,9 @@
 /** Who a game is for. The two decks never mix, and neither do the records of what has been dealt. */
 export type Rating = 'g' | 'adult';
 
+/** When players may write an answer instead of playing a card: once each, when a blank card happens to turn up, or always. */
+export type WriteIns = 'once' | 'random' | 'every';
+
 /** What the game master can set in the lobby. */
 export type Settings = {
   rating: Rating;
@@ -8,8 +11,7 @@ export type Settings = {
   target: number;
   /** How long everyone gets to choose a card. */
   seconds: number;
-  /** Everyone may write their own answer every round, rather than once a game. */
-  writeIns: boolean;
+  writeIns: WriteIns;
   /** Once a game, everyone may trade their whole hand for new cards. */
   swaps: boolean;
 };
@@ -31,7 +33,7 @@ export type State = {
   rating: Rating;
   target: number;
   seconds: number;
-  writeIns: boolean;
+  writeIns: WriteIns;
   swaps: boolean;
   round: number;
   judge: string | null;
@@ -44,6 +46,9 @@ export type State = {
   hands: Record<string, string[]>;
   /** Players who have used the one card they may write themselves. */
   wrote: string[];
+  /** With `random`: players holding a blank card, and the last round any were handed out. */
+  blanks: string[];
+  blanksRound: number;
   /** Players who have replaced their hand. */
   swapped: string[];
   entries: Entry[];
@@ -67,7 +72,7 @@ export type View = {
   rating: Rating;
   target: number;
   seconds: number;
-  writeIns: boolean;
+  writeIns: WriteIns;
   swaps: boolean;
   round: number;
   judge: string | null;
@@ -90,7 +95,9 @@ export type View = {
 
 export const TARGET_CHOICES = [3, 5, 7];
 export const SECOND_CHOICES = [45, 75, 120];
-export const DEFAULT_SETTINGS: Settings = { rating: 'g', target: 5, seconds: 75, writeIns: false, swaps: false };
+export const DEFAULT_SETTINGS: Settings = { rating: 'g', target: 5, seconds: 75, writeIns: 'once', swaps: false };
+
+export const WRITE_IN_CHOICES: WriteIns[] = ['once', 'random', 'every'];
 
 export const HAND = 7;
 export const MIN_PLAYERS = 3;

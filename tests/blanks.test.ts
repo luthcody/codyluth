@@ -126,7 +126,7 @@ describe('a round', () => {
   });
 
   it('lets everyone write every round, both blanks too, when the lobby says so', () => {
-    const { state, act, others, see, wait } = table(undefined, { writeIns: true });
+    const { state, act, others, see, wait } = table(undefined, { writeIns: 'every' });
     for (let i = 0; i < 3; i++) {
       state.prompt = 'I like ___.';
       for (const id of others()) act(id, { type: 'play', own: `joke ${id}` });
@@ -140,6 +140,53 @@ describe('a round', () => {
     act(a, { type: 'play', own: ['gravy', 'elbows'] });
     expect(state.entries[0].cards).toEqual(['gravy', 'elbows']);
     expect(state.hands[a]).toHaveLength(HAND);
+  });
+
+  it('hands out blank cards at random, each good for one answer', () => {
+    const { state, ctx, act, others, see, wait } = table(undefined, { writeIns: 'random' });
+    let handedOut = 0;
+    let written = 0;
+    for (let i = 0; i < 60; i++) {
+      state.prompt = i % 2 ? 'I like ___.' : 'I like ___ and ___.';
+      const own = i % 2 ? 'gravy' : ['gravy', 'elbows'];
+      const [a, b] = others();
+      handedOut += state.blanks.length;
+      for (const id of [a, b]) {
+        const holding = state.blanks.includes(id);
+        expect(see(id).mine[0].canWrite).toBe(holding);
+        if (!holding) {
+          expect(() => act(id, { type: 'play', own })).toThrow(/blank card/);
+          act(id, { type: 'play', cards: state.hands[id].slice(0, blanksIn(state.prompt!)) });
+          continue;
+        }
+        act(id, { type: 'play', own });
+        written++;
+        expect(see(id).mine[0].canWrite).toBe(false);
+        expect(state.hands[id]).toHaveLength(HAND);
+        if (id === a) {
+          // The round is called off: the blank card comes back, and nobody gets an extra one.
+          const held = [...state.blanks, id].sort();
+          game.master!(state, { type: 'reprompt' }, ctx);
+          expect([...state.blanks].sort()).toEqual(held);
+          break;
+        }
+      }
+      if (!state.entries.length) act(others()[0], { type: 'play', cards: state.hands[others()[0]].slice(0, blanksIn(state.prompt!)) });
+      wait(200_000);
+      wait(200_000);
+    }
+    expect(handedOut).toBeGreaterThan(0);
+    expect(written).toBeGreaterThan(0);
+  });
+
+  it('understands lobbies and games from before there were three choices', () => {
+    const { state, act, others } = table();
+    const old = (writeIns: unknown) => game.cleanSettings!({ writeIns }, { ...game.defaultSettings!, writeIns: writeIns as never }).writeIns;
+    expect([old(true), old(false), old(undefined)]).toEqual(['every', 'once', 'once']);
+    state.writeIns = true as never;
+    state.prompt = 'I like ___.';
+    state.wrote = [others()[0]];
+    act(others()[0], { type: 'play', own: 'gravy' });
   });
 
   it('lets each player replace their whole hand once, if the lobby says so', () => {
@@ -248,8 +295,8 @@ describe('a round', () => {
 
   it('only takes sensible settings', () => {
     const clean = (raw: unknown) => game.cleanSettings!(raw, game.defaultSettings!);
-    expect(clean({ rating: 'adult', target: 7, seconds: 45, writeIns: true, swaps: true })).toEqual({ rating: 'adult', target: 7, seconds: 45, writeIns: true, swaps: true });
-    expect(clean({ rating: 'x', target: 1000, seconds: 0, writeIns: 'yes' })).toEqual(game.defaultSettings);
+    expect(clean({ rating: 'adult', target: 7, seconds: 45, writeIns: 'every', swaps: true })).toEqual({ rating: 'adult', target: 7, seconds: 45, writeIns: 'every', swaps: true });
+    expect(clean({ rating: 'x', target: 1000, seconds: 0, writeIns: 'sometimes' })).toEqual(game.defaultSettings);
     expect(clean(null)).toEqual(game.defaultSettings);
   });
 });
