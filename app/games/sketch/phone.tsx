@@ -51,47 +51,40 @@ function SameTeam({ view, mine, send, busy }: Props) {
 }
 
 /**
- * Nobody types a guess: people shout, the artist says "yes!", and the game master taps whoever
- * said it first. If the game master has gone, the artist's phone gets this instead.
- * A second tap confirms, so a stray finger can't end the turn.
+ * Nobody types a guess: people shout, and the artist taps "They got it". With teams one tap is
+ * enough, because the team scores. Without teams the artist taps who it was.
  */
-function GotIt({ view, room, send, master, isMaster, busy }: Props) {
-  const [picked, setPicked] = useState<string | null>(null);
-  const tell = (action: Record<string, unknown>) => (isMaster && master ? master(action) : send(action, view.drawer || undefined));
-  const artist = room.players.find((player) => player.id === view.drawer)?.name || 'the artist';
+function GotIt({ view, room, send, busy }: Props) {
   const steal = view.phase === 'steal';
+  const solo = view.mode === 'solo';
   const side = steal ? otherTeam(view.turn) : view.turn;
-  const callers = room.players.filter((player) => player.id !== view.drawer && (view.mode === 'solo' || view.teams[player.id] === side));
-  const chosen = callers.find((player) => player.id === picked);
-  if (chosen) {
+  const tell = (action: Record<string, unknown>) => send(action, view.drawer || undefined);
+  if (!solo) {
     return (
-      <div className={`${styles.gotIt} ${view.mode === 'solo' ? '' : teamClass(side)}`} role="group" aria-label="Confirm who got it">
-        <button type="button" className={styles.primary} disabled={busy} onClick={() => tell({ type: 'heard', by: chosen.id })}>
-          Yes, {chosen.name} got it
+      <div className={`${styles.gotIt} ${teamClass(side)}`} role="group" aria-label={steal ? 'Did they steal it' : 'Did they get it'}>
+        <button type="button" className={`${styles.primary} ${styles.gotItButton}`} disabled={busy} onClick={() => tell({ type: 'heard' })}>
+          {steal ? `${TEAM_NAMES[side]} stole it!` : 'They got it!'}
         </button>
-        <button type="button" className={styles.secondary} onClick={() => setPicked(null)}>
-          Not yet
-        </button>
+        {steal && (
+          <button type="button" className={styles.secondary} disabled={busy} onClick={() => tell({ type: 'nobody' })}>
+            Nobody got it
+          </button>
+        )}
       </div>
     );
   }
+  const callers = room.players.filter((player) => player.id !== view.drawer);
   return (
-    <div className={`${styles.gotIt} ${view.mode === 'solo' ? '' : teamClass(side)}`} role="group" aria-label="Who got it">
-      <span>{steal ? 'Who stole it?' : 'Who shouted it first?'}</span>
-      {isMaster && !view.word && <small>You’re the game master. When {artist} says “yes!”, tap who got it.</small>}
+    <div className={styles.gotIt} role="group" aria-label="Who got it">
+      <span>Who got it?</span>
       <div className={styles.callers}>
         {callers.map((player) => (
-          <button key={player.id} type="button" onClick={() => setPicked(player.id)}>
+          <button key={player.id} type="button" disabled={busy} onClick={() => tell({ type: 'heard', by: player.id })}>
             <Mug player={player} />
             {player.name}
           </button>
         ))}
       </div>
-      {steal && (
-        <button type="button" className={styles.secondary} disabled={busy} onClick={() => tell({ type: 'nobody' })}>
-          Nobody got it
-        </button>
-      )}
     </div>
   );
 }
@@ -155,9 +148,7 @@ export default function Phone(props: Props) {
   const solo = view.mode === 'solo';
   const names = namesFrom(room.players);
   const drawingHere = props.mine.some((player) => player.id === view.drawer);
-  // The game master taps who got it. If they have gone, the artist does, so a turn never gets stuck.
-  const picking = props.isMaster || (room.masterAway && drawingHere);
-  const picker = room.masterAway ? names(view.drawer) : room.masterName || 'The game master';
+  const picker = names(view.drawer);
   const seconds = useClock(room).secondsLeft(view.deadline ?? 0);
   const spelling = useSpelling(view);
   const [slide, setSlide] = useState(0);
@@ -215,7 +206,7 @@ export default function Phone(props: Props) {
         </div>
         <Fuse seconds={seconds} of={view.drawFor / 1000} />
         <Pad key={view.sheet} code={room.code} pen={view.pen} sheet={view.sheet} onLost={() => undefined} />
-        {picking ? <GotIt {...props} /> : <p className={styles.shout}>Say “yes!” when someone gets it. {picker} taps who it was.</p>}
+        <GotIt {...props} />
         <button type="button" className={styles.quiet} disabled={busy} onClick={() => send({ type: 'giveUp' })}>
           {solo ? 'I’m stuck. Skip this one.' : 'I’m stuck. Let the other team try.'}
         </button>
@@ -251,13 +242,13 @@ export default function Phone(props: Props) {
               ? 'Shh. This phone has seen the answer.'
               : shouting
                 ? stealing
-                  ? `Shout it out! ${picker} taps whoever steals it.`
-                  : `Shout it out! ${picker} taps whoever says it first.`
+                  ? `Shout it out! ${picker} says if you’ve stolen it.`
+                  : `Shout it out! ${picker} taps when you get it.`
                 : stealing
                   ? 'Fingers crossed they miss.'
                   : 'Shh. If they run out of time, you can shout it out and steal it.'}
         </p>
-        {picking && <GotIt {...props} />}
+        {stealing && drawingHere && <GotIt {...props} />}
       </div>
     );
   } else if (view.phase === 'reveal' && result) {

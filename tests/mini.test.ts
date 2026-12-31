@@ -136,18 +136,20 @@ describe('who each game needs', () => {
     expect(mostLikely.needs!(state, { ...c, now: CROWN_AT_MS + 5000 })).toEqual([]);
   });
 
-  it('Sketch and Guess: the artist to pick a word, then everyone while it is drawn and stolen', () => {
+  it('Sketch and Guess: the artist, then their team, then the artist and the others for a steal', () => {
     const c = ctx(sketch.defaultSettings);
     const state = sketch.start(c);
     expect(sketch.needs!(state, c)).toEqual([]);
     sketch.act(state, 'a', { type: 'go' }, c);
     expect(sketch.needs!(state, c)).toEqual([state.drawer]);
     sketch.act(state, state.drawer!, { type: 'pick', index: 0 }, c);
-    // People shout and the game master, who may be on either team, taps who got it.
-    expect(sketch.needs!(state, c)).toEqual(['a', 'b', 'c', 'd']);
+    const team = (own: boolean) => ['a', 'b', 'c', 'd'].filter((id) => (state.teams[id] === state.turn) === own);
+    expect(sketch.needs!(state, c)).toEqual(team(true));
     sketch.act(state, state.drawer!, { type: 'giveUp' }, c);
     expect(state.phase).toBe('steal');
-    expect(sketch.needs!(state, c)).toEqual(['a', 'b', 'c', 'd']);
+    // The artist stays too: they say whether the other team got it.
+    const artist = state.drawer;
+    expect(sketch.needs!(state, c)).toEqual(['a', 'b', 'c', 'd'].filter((id) => id === artist || state.teams[id] !== state.turn));
   });
 
   it('Family Fibs: everyone but the subject, until they have written and voted', () => {
