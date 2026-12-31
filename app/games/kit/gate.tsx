@@ -1,53 +1,67 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import styles from '../games.module.scss';
-import { api } from '../guess-who/api';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ALL_GAMES } from '../../../lib/games/live';
+import { LOCKED_EVENT, api } from '../guess-who/api';
 import FamilyCode from '../guess-who/family-code';
+import { listen } from './live';
+import { Locked } from './locked';
 
 /**
- * Keeps a page for the family only: it shows the family code form until this device
- * has signed in, then its children. Scanning a QR code from the TV signs a device in too.
+ * Keeps a page for the family only. While the games are off, or this device hasn't scanned a QR
+ * code since they were turned on, it shows the locked page instead of its children.
  */
 export function FamilyGate({
   children,
-  signedOut = false,
+  notice,
   onSignedIn,
 }: {
   children: React.ReactNode;
-  /** Set when a request found out the device isn't signed in after all. */
-  signedOut?: boolean;
-  /** Called once the family code has been typed, so whatever was refused can be asked for again. */
+  /** Something to say above the locked page, such as why a QR code didn't work. */
+  notice?: string;
+  /** Called once the old family code has been typed, so whatever was refused can be asked for again. */
   onSignedIn?: () => void;
 }) {
-  const [session, setSession] = useState<{ configured: boolean; signedIn: boolean } | null>(null);
+  const [session, setSession] = useState<{ signedIn: boolean; typed: boolean } | null>(null);
   const [failed, setFailed] = useState('');
 
+  const look = useCallback(() => api('/session').then(setSession, (error) => setFailed(error.message)), []);
   useEffect(() => {
-    api('/session').then(setSession, (error) => setFailed(error.message));
-  }, []);
-  // A page can find out later that the code was changed, and say so here.
-  useEffect(() => {
-    if (signedOut) setSession({ configured: true, signedIn: false });
-  }, [signedOut]);
+    look();
+    // Any request can find out that the games were turned off.
+    window.addEventListener(LOCKED_EVENT, look);
+    return () => window.removeEventListener(LOCKED_EVENT, look);
+  }, [look]);
 
-  if (failed) return <p>{failed}</p>;
-  if (!session) return <p>Loading...</p>;
-  if (!session.configured)
+  // A page that has nothing to ask for still has to close at once: the connection is cut when the
+  // games are turned off, and a phone that slept through that looks when it's picked up.
+  const signedIn = !!session?.signedIn;
+  useEffect(() => {
+    if (!signedIn) return;
+    const onVisible = () => {
+      if (!document.hidden) look();
+    };
+    const unlisten = listen(ALL_GAMES, { news: () => undefined, status: () => undefined });
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      unlisten();
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [signedIn, look]);
+
+  if (session?.signedIn) return <>{children}</>;
+  if (session)
     return (
-      <p className={styles.narrow}>
-        The games aren&apos;t switched on yet. Set <code>GAMES_FAMILY_CODE</code> as a secret in the site&apos;s Cloudflare
-        settings, to a code only your family knows, then deploy again.
-      </p>
+      <Locked notice={notice}>
+        {session.typed && (
+          <FamilyCode
+            onDone={() => {
+              setSession({ signedIn: true, typed: true });
+              onSignedIn?.();
+            }}
+          />
+        )}
+      </Locked>
     );
-  if (!session.signedIn)
-    return (
-      <FamilyCode
-        onDone={() => {
-          setSession({ configured: true, signedIn: true });
-          onSignedIn?.();
-        }}
-      />
-    );
-  return <>{children}</>;
+  return <p>{failed || 'Loading...'}</p>;
 }

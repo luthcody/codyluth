@@ -39,7 +39,7 @@ export function GameShell({ code }: { code: string }) {
 
   return (
     <div className={games.page}>
-      <FamilyGate signedOut={game.signedOut} onSignedIn={game.retry}>
+      <FamilyGate onSignedIn={game.retry}>
         <WhoGate>{content}</WhoGate>
       </FamilyGate>
     </div>

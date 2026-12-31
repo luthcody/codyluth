@@ -19,6 +19,7 @@ const TITLES: Record<string, string[]> = {
   '/games/play': [],
   '/games/join': [],
   '/tv': ['GAMES'],
+  '/owner': ['HELLO'],
   '/containers': ['SERVER'],
 };
 const HOLD_MS = 1150; // how long the word stays before the dots drift into the background

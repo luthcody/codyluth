@@ -8,7 +8,7 @@ import { api, sendJson, showError } from '../guess-who/api';
 import { burst, waveCards } from '../guess-who/effects';
 import Face from '../guess-who/face';
 import { tellFaces } from '../guess-who/live-faces';
-import FamilyCode from '../guess-who/family-code';
+import { FamilyGate } from '../kit/gate';
 import { ConfirmButton } from '../kit/master';
 import { useCropper } from './cropper';
 import styles from './photos.module.scss';
@@ -22,24 +22,12 @@ const MAX_BUSY_WAITS = 6;
 type Pool = { people: PoolPerson[]; cartoonsReady: boolean; max: number };
 
 export default function PhotosPage() {
-  const [session, setSession] = useState<{ configured: boolean; signedIn: boolean } | null>(null);
-  const [failed, setFailed] = useState('');
-
-  useEffect(() => {
-    api('/session').then(setSession, (error) => setFailed(error.message));
-  }, []);
-
-  let content: React.ReactNode;
-  if (failed) content = <p>{failed}</p>;
-  else if (!session) content = <p>Loading...</p>;
-  else if (!session.configured) content = <p>The family games aren&apos;t switched on yet.</p>;
-  else if (!session.signedIn) return <div className={games.page}><FamilyCode onDone={() => setSession({ configured: true, signedIn: true })} /></div>;
-  else content = <Photos />;
-
   return (
     <div className={games.page}>
       <h1 className={`${games.title} ${styles.title}`}>Family photos</h1>
-      {content}
+      <FamilyGate>
+        <Photos />
+      </FamilyGate>
     </div>
   );
 }

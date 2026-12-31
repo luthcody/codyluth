@@ -19,8 +19,10 @@ import * as people from '../app/api/games/people/route';
 import * as play from '../app/api/games/play/route';
 import * as playing from '../app/api/games/play/[code]/route';
 import * as mini from '../app/api/games/mini/[code]/route';
+import * as owner from '../app/api/games/owner/route';
 import * as pass from '../app/api/games/session/pass/route';
 import * as session from '../app/api/games/session/route';
+import * as tvSession from '../app/api/games/session/tv/route';
 import * as strokes from '../app/api/games/sketch/strokes/route';
 import * as telephoneDrawing from '../app/api/games/telephone/drawing/route';
 import * as telephoneIdeas from '../app/api/games/telephone/ideas/route';
@@ -29,7 +31,7 @@ import type { RoomView, Team } from '../lib/games/types';
 
 export const FAMILY_CODE = 'Test Code'; // made up for the tests, not the real one
 
-export const env: { GAMES_DB?: Database; GAMES_FAMILY_CODE?: string; GAMES_DEMO?: string; OPENAI_API_KEY?: string } = {};
+export const env: { GAMES_DB?: Database; GAMES_FAMILY_CODE?: string; GAMES_DEMO?: string; OPENAI_API_KEY?: string; CLERK_PUBLISHABLE_KEY?: string; OWNER_USER_ID?: string; LIVE?: unknown } = {};
 export let database: Database;
 
 /** Gives each test an empty copy of the real tables, in Cloudflare's own local version of D1. */
@@ -57,9 +59,12 @@ export function setUpDatabase() {
     env.GAMES_FAMILY_CODE = FAMILY_CODE;
     delete env.OPENAI_API_KEY;
     delete env.GAMES_DEMO;
+    delete env.CLERK_PUBLISHABLE_KEY;
+    delete env.OWNER_USER_ID;
+    delete env.LIVE;
     (globalThis as any)[Symbol.for('__cloudflare-context__')] = { env, ctx: { waitUntil: () => {} }, cf: {} };
     await database.batch(
-      ['people', 'person_originals', 'openai_usage', 'rooms', 'presence', 'seats', 'sketch_strokes', 'telephone_drawings', 'telephone_ideas', 'duels', 'most_likely_questions', 'blank_cards', 'scores', 'drawings', 'sign_in_attempts'].map((table) => database.prepare(`DELETE FROM ${table}`))
+      ['people', 'person_originals', 'openai_usage', 'rooms', 'presence', 'seats', 'sketch_strokes', 'telephone_drawings', 'telephone_ideas', 'duels', 'most_likely_questions', 'blank_cards', 'scores', 'drawings', 'sign_in_attempts', 'game_sessions', 'tv_links'].map((table) => database.prepare(`DELETE FROM ${table}`))
     );
   });
 
@@ -94,7 +99,9 @@ export async function call(path: string, options: Options = {}): Promise<Respons
   let route: any;
   let context: any;
   if (root === 'session' && id === 'pass') route = pass;
+  else if (root === 'session' && id === 'tv') route = tvSession;
   else if (root === 'session') route = session;
+  else if (root === 'owner') route = owner;
   else if (root === 'play' && id) [route, context] = [playing, params({ code: id })];
   else if (root === 'play') route = play;
   else if (root === 'mini') [route, context] = [mini, params({ code: id })];
@@ -186,3 +193,40 @@ export async function startGame(options: { people?: number; wrongGuess?: 'turn' 
   const [first, second] = room.turn === 'blue' ? [blue, red] : [red, blue];
   return { code, blue, red, first, second };
 }
+
+/** Every request that needs a device to be let in. */
+export const familyOnly: [method: string, path: string][] = [
+  ['GET', '/people'],
+  ['POST', '/people?name=A'],
+  ['PATCH', '/people/abc'],
+  ['DELETE', '/people/abc'],
+  ['GET', '/people/abc/photo'],
+  ['POST', '/people/abc/cartoon'],
+  ['DELETE', '/people/abc/cartoon'],
+  ['POST', '/people/link'],
+  ['GET', '/people/changes'],
+  ['GET', '/session/pass'],
+  ['GET', '/play'],
+  ['POST', '/play'],
+  ['GET', '/play/ABCD'],
+  ['POST', '/play/ABCD'],
+  ['GET', '/mini/ABCD'],
+  ['POST', '/mini/ABCD'],
+  ['GET', '/leaderboard'],
+  ['GET', '/drawings'],
+  ['POST', '/drawings'],
+  ['GET', '/drawings/abc'],
+  ['DELETE', '/drawings/abc'],
+  ['GET', '/sketch/strokes'],
+  ['POST', '/sketch/strokes'],
+  ['GET', '/telephone/drawing'],
+  ['POST', '/telephone/drawing'],
+  ['POST', '/telephone/ideas'],
+  ['POST', '/fibs/ABCD/sort'],
+  ['POST', '/blanks/ABCD/cards'],
+  ['POST', '/most-likely/ABCD/fresh'],
+  ['GET', '/guess-who'],
+  ['POST', '/guess-who'],
+  ['GET', '/guess-who/ABCD'],
+  ['POST', '/guess-who/ABCD'],
+];

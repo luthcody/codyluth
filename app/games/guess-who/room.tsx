@@ -23,7 +23,7 @@ type Act = (action: Record<string, unknown>) => Promise<boolean>;
 
 const tokenKey = (code: string) => `guess-who:${code}`;
 
-export default function Room({ code, onExit, onSignedOut }: { code: string; onExit: () => void; onSignedOut: () => void }) {
+export default function Room({ code, onExit }: { code: string; onExit: () => void }) {
   const [room, setRoom] = useState<RoomView | null>(null);
   const [problem, setProblem] = useState('');
   const [offline, setOffline] = useState(false);
@@ -31,10 +31,6 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
   const keeper = useRef<KeepUp | null>(null);
   const refresh = useCallback(() => keeper.current?.now(), []);
   const token = useRef<string | null>(null);
-  const signedOut = useRef(onSignedOut);
-  useEffect(() => {
-    signedOut.current = onSignedOut;
-  });
 
   // Updates can arrive out of order, so never step back to an older one.
   const receive = useCallback((next: RoomView) => {
@@ -60,9 +56,8 @@ export default function Room({ code, onExit, onSignedOut }: { code: string; onEx
       } catch (error) {
         if (stopped) return 'stop';
         const status = (error as ApiError).status;
-        if (status === 401) signedOut.current();
-        else if (status === 404) setProblem((error as ApiError).message);
-        else {
+        if (status === 404) setProblem((error as ApiError).message);
+        else if (status !== 401) {
           setOffline(true);
           return false;
         }

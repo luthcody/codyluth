@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FAMILY_CODE, call, env, newGame, signIn, setUpDatabase } from './helpers';
+import { FAMILY_CODE, call, env, familyOnly, newGame, signIn, setUpDatabase } from './helpers';
 
 setUpDatabase();
 
 const status = async (cookie: string | null) => (await call('/session', { cookie })).json();
 const from = (address: string) => ({ headers: { 'cf-connecting-ip': address } });
 
-describe('family code', () => {
+describe('the old family code, until the games are first turned on', () => {
   it('signs a device in with a long-lived, locked-down cookie', async () => {
     const response = await signIn(FAMILY_CODE);
     expect(response.status).toBe(200);
@@ -16,7 +16,7 @@ describe('family code', () => {
     expect(cookie).toMatch(/SameSite=lax/i);
     expect(cookie).toContain(`Max-Age=${60 * 60 * 24 * 180}`);
     expect(cookie.toLowerCase()).not.toContain(FAMILY_CODE.toLowerCase());
-    expect(await status(cookie.split(';')[0])).toEqual({ configured: true, signedIn: true });
+    expect(await status(cookie.split(';')[0])).toEqual({ signedIn: true, typed: true });
   });
 
   it('also works on plain http, for running locally', async () => {
@@ -39,8 +39,8 @@ describe('family code', () => {
   });
 
   it('does not accept a made-up cookie', async () => {
-    expect(await status(null)).toEqual({ configured: true, signedIn: false });
-    expect(await status('family_games=0123abcd')).toEqual({ configured: true, signedIn: false });
+    expect(await status(null)).toEqual({ signedIn: false, typed: true });
+    expect(await status('family_games=0123abcd')).toEqual({ signedIn: false, typed: true });
   });
 
   it('signs everyone out when the code changes', async () => {
@@ -51,12 +51,12 @@ describe('family code', () => {
 
   it('stays locked until the code and database are set up', async () => {
     env.GAMES_FAMILY_CODE = '  ';
-    expect(await status(null)).toEqual({ configured: false, signedIn: false });
-    expect((await signIn('')).status).toBe(503);
+    expect(await status(null)).toEqual({ signedIn: false, typed: false });
+    expect((await signIn('')).status).toBe(401);
     env.GAMES_FAMILY_CODE = FAMILY_CODE;
     env.GAMES_DB = undefined;
-    expect(await status(null)).toEqual({ configured: false, signedIn: false });
-    expect((await signIn(FAMILY_CODE)).status).toBe(503);
+    expect(await status(null)).toEqual({ signedIn: false, typed: false });
+    expect((await signIn(FAMILY_CODE)).status).toBe(401);
   });
 });
 
@@ -84,7 +84,7 @@ describe('attempt limit', () => {
   });
 });
 
-describe('QR code passes', () => {
+describe('QR codes made with the old family code', () => {
   const passFor = async (room = '') => (await (await call(`/session/pass${room && `?room=${room}`}`)).json()).pass as string;
   const scan = async (pass: unknown, room?: string) =>
     (await call('/session', { method: 'POST', cookie: null, json: { pass, room }, ...from(`scan-${Math.random()}`) })).status;
@@ -117,30 +117,8 @@ describe('QR code passes', () => {
   });
 });
 
-it('keeps everything behind the family code', async () => {
-  const requests: [string, string][] = [
-    ['GET', '/people'],
-    ['POST', '/people?name=A'],
-    ['PATCH', '/people/abc'],
-    ['DELETE', '/people/abc'],
-    ['GET', '/people/abc/photo'],
-    ['POST', '/people/abc/cartoon'],
-    ['DELETE', '/people/abc/cartoon'],
-    ['POST', '/people/link'],
-    ['GET', '/session/pass'],
-    ['GET', '/play'],
-    ['POST', '/play'],
-    ['GET', '/play/ABCD'],
-    ['POST', '/play/ABCD'],
-    ['GET', '/leaderboard'],
-    ['GET', '/sketch/strokes'],
-    ['POST', '/sketch/strokes'],
-    ['GET', '/guess-who'],
-    ['POST', '/guess-who'],
-    ['GET', '/guess-who/ABCD'],
-    ['POST', '/guess-who/ABCD'],
-  ];
-  for (const [method, path] of requests) {
+it('keeps everything locked for a device that was not let in', async () => {
+  for (const [method, path] of familyOnly) {
     expect((await call(path, { method, cookie: null })).status, `${method} ${path}`).toBe(401);
   }
 });

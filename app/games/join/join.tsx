@@ -10,10 +10,11 @@ import { roomPath } from '../kit/use-game';
 /**
  * Where the QR codes on the TV lead: /games/join#CODE.PASS. The pass signs this phone in,
  * then it goes straight into the game, so there's nothing to type.
+ * An old QR code leads to the locked page.
  */
 export default function Join() {
   const router = useRouter();
-  const [needsCode, setNeedsCode] = useState(false);
+  const [locked, setLocked] = useState(false);
   const [problem, setProblem] = useState('');
   const [room, setRoom] = useState('');
 
@@ -36,8 +37,7 @@ export default function Join() {
         if (pass) await api('/session', sendJson('POST', { pass, room: wanted }));
         await enter();
       } catch (error: any) {
-        // An old QR code, or no pass at all: the family code still works.
-        if (error.status === 401) setNeedsCode(true);
+        if (error.status === 401) setLocked(true);
         else setProblem(error.message);
       }
     })();
@@ -52,10 +52,10 @@ export default function Join() {
         </button>
       </div>
     );
-  if (needsCode)
+  if (locked)
     return (
       <div className={styles.page}>
-        <FamilyGate>
+        <FamilyGate notice="That QR code doesn't work any more.">
           <Arrived room={room} />
         </FamilyGate>
       </div>
@@ -63,7 +63,7 @@ export default function Join() {
   return <p>Joining...</p>;
 }
 
-/** Shown once the family code has been typed by hand: carries on to the game. */
+/** Shown if this phone was let in already, or once the old family code is typed: carries on to the game. */
 function Arrived({ room }: { room: string }) {
   const router = useRouter();
   useEffect(() => {

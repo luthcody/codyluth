@@ -19,7 +19,7 @@ import { cardOf, cards } from './registry';
 
 const accent = (color?: string) => (color ? ({ '--game': color } as React.CSSProperties) : undefined);
 
-/** The family's games. Nothing shows until the device has the family code, or scanned a QR code from the TV. */
+/** The family's games. Until a device has scanned a QR code from the TV, it only sees what the games are. */
 export default function Games() {
   return (
     <div className={styles.page}>
@@ -202,6 +202,9 @@ function List() {
           </Link>
         </section>
       </div>
+      <p className={kit.owner}>
+        <Link href="/owner">Owner</Link>
+      </p>
     </>
   );
 }

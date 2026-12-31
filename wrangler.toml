@@ -7,6 +7,12 @@ workers_dev = true
 keep_vars = true # don't erase variables that were set in the dashboard
 previews = {} # needed for branch builds; left empty so they can't reach the real photos
 
+# Who can turn the games on and off, at /owner. Neither value is a secret: the first names the
+# site's Clerk app, the second its one account.
+[vars]
+CLERK_PUBLISHABLE_KEY = "pk_live_Y2xlcmsuY29keWx1dGguY29tJA"
+OWNER_USER_ID = "user_3OER8LijJGoyY4DJ2B7QsCoa5XQ"
+
 [build]
 command = "test -f .open-next/worker.js || npm run build"
 

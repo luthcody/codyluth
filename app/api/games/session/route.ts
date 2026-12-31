@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isSignedIn, signIn } from '../../../../lib/games/auth';
-import { isConfigured } from '../../../../lib/games/cloudflare';
+import { signIn, signInStatus } from '../../../../lib/games/auth';
 
 export async function GET(req: NextRequest) {
-  return NextResponse.json({ configured: isConfigured(), signedIn: await isSignedIn(req) });
+  return NextResponse.json(await signInStatus(req), { headers: { 'Cache-Control': 'no-store' } });
 }
 
 export async function POST(req: NextRequest) {
