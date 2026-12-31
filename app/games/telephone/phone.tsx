@@ -120,6 +120,8 @@ function Work({ task, view, room, send }: Props & { task: MyTask }) {
             <q>{task.text}</q>
           </div>
           <Pad
+            key={task.pen}
+            name={`telephone:${task.pen}`}
             onChange={(drawn) => {
               strokes.current = drawn;
               setCount(drawn.length);

@@ -28,18 +28,46 @@ export async function fetchDrawing(sheet: string, signal?: AbortSignal) {
   return all;
 }
 
+/** Strokes that may not have reached the server: the batch on its way, and what waits behind it. */
+export type Unsent = { batch: { seq: number; ms: number; ops: Op[] } | null; next: number; waiting: Op[] };
+
+/**
+ * What is still missing after the page was loaded again, when the server has everything up to
+ * batch `last`. The batch that was on its way must go again exactly as it was, because the
+ * first one may yet arrive. `waiting` may be older than `last`, and is then already there.
+ */
+export function stillUnsent(saved: Unsent | null, last: number): Unsent {
+  const batch = saved?.batch && saved.batch.seq === last + 1 ? saved.batch : null;
+  const next = last + (batch ? 2 : 1);
+  return { batch, next, waiting: saved && saved.next === next ? saved.waiting : [] };
+}
+
 export type Sender = {
   push(op: Op): void;
+  /** Null when everything has arrived. */
+  unsent(): Unsent | null;
   stop(): void;
 };
 
+/** How many of the waiting changes the server takes in one go: up to 16 of them, and 1200 numbers. */
+function fits(waiting: Op[]) {
+  let count = 0;
+  for (let numbers = 0; count < Math.min(12, waiting.length); count++) {
+    numbers += waiting[count].length;
+    if (count && numbers > 1100) break;
+  }
+  return count;
+}
+
 /**
  * Sends the artist's strokes in order, one request at a time. A batch that fails is sent
- * again with the same number, so nothing is lost or doubled on a shaky connection.
+ * again with the same number, so nothing is lost or doubled on a shaky connection. It starts
+ * with whatever was still `left` before the page was loaded again. `onSent` is told of each arrival.
  */
-export function createSender(code: string, pen: string, firstSeq: number, onRefused: () => void): Sender {
-  let waiting: Op[] = [];
-  let seq = firstSeq;
+export function createSender(code: string, pen: string, left: Unsent, onSent: () => void, onRefused: () => void): Sender {
+  const waiting: Op[] = left.waiting.slice();
+  let batch = left.batch;
+  let seq = batch ? batch.seq : left.next;
   let stopped = false;
   let sending = false;
   let since = performance.now();
@@ -47,12 +75,14 @@ export function createSender(code: string, pen: string, firstSeq: number, onRefu
 
   const flush = async () => {
     timer = undefined;
-    if (sending || stopped || !waiting.length) return;
+    if (sending || stopped || (!batch && !waiting.length)) return;
     sending = true;
-    const ops = waiting.splice(0, 12);
-    const now = performance.now();
-    const body = JSON.stringify({ code, pen, seq, ms: Math.min(1500, Math.round(now - since)), ops });
-    since = now;
+    if (!batch) {
+      const now = performance.now();
+      batch = { seq, ms: Math.min(1500, Math.round(now - since)), ops: waiting.splice(0, fits(waiting)) };
+      since = now;
+    }
+    const body = JSON.stringify({ code, pen, ...batch });
     for (let attempt = 0; !stopped; attempt++) {
       try {
         const response = await fetch(URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true });
@@ -68,11 +98,16 @@ export function createSender(code: string, pen: string, firstSeq: number, onRefu
       await new Promise((resolve) => setTimeout(resolve, Math.min(2000, 300 * (attempt + 1))));
     }
     seq += 1;
+    batch = null;
     sending = false;
+    onSent();
     if (waiting.length) timer = setTimeout(flush, 60);
   };
 
+  if (batch || waiting.length) timer = setTimeout(flush, 0);
+
   return {
+    unsent: () => (!stopped && (batch || waiting.length) ? { batch, next: seq + (batch ? 1 : 0), waiting } : null),
     push(op) {
       if (stopped) return;
       // The clock for a batch starts with its first movement, so pauses between strokes aren't replayed.
