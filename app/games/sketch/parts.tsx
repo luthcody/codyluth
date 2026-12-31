@@ -98,8 +98,9 @@ export function Scores({ view, lead, players = [], most }: { view: View; lead?: 
 
 /** What happened at the end of a turn, in a sentence. */
 export function outcomeLine(round: Round, solo = false) {
-  if (round.outcome === 'guessed') return solo ? `${round.byName} got it` : `${round.byName} got it for ${TEAM_NAMES[round.team]}`;
-  if (round.outcome === 'stolen') return `${round.byName} stole it for ${TEAM_NAMES[round.scorer!]}`;
+  // Rounds from before teams stopped naming who got it still carry a name.
+  if (round.outcome === 'guessed') return solo ? `${round.byName} got it` : round.byName ? `${round.byName} got it for ${TEAM_NAMES[round.team]}` : `${TEAM_NAMES[round.team]} got it`;
+  if (round.outcome === 'stolen') return round.byName ? `${round.byName} stole it for ${TEAM_NAMES[round.scorer!]}` : `${TEAM_NAMES[round.scorer!]} stole it`;
   if (round.outcome === 'skipped') return 'This one was skipped';
   return 'Nobody got it';
 }

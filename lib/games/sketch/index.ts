@@ -1,6 +1,5 @@
 // The rules of Sketch and Guess. Two teams take turns: one person draws a secret word on
-// their phone, and their team shouts guesses. Nobody types: the game master taps whoever said
-// it first. If time runs out, the other team gets a few seconds to shout it and steal it.
+// their phone, and their team shouts guesses. Nobody types: the artist taps "They got it". If time runs out, the other team gets a few seconds to shout it and steal it.
 // Nothing here touches the database or the real clock.
 
 import { Ctx, GameDefinition, KitPlayer } from '../kit/types';
@@ -225,15 +224,16 @@ function beginSteal(state: State, ctx: C) {
   state.deadline = ctx.now + STEAL_MS;
 }
 
-/** Guesses are shouted, never typed. Someone taps whoever said it first, and that ends the turn. */
+/**
+ * Guesses are shouted, never typed, and the artist taps "They got it". With teams that is all:
+ * the team scores and nobody has to be named. Without teams the artist taps who it was.
+ */
 function heard(state: State, ctx: C, id: unknown) {
   const steal = state.phase === 'steal';
+  if (state.mode !== 'solo') return finish(state, ctx, steal ? 'stolen' : 'guessed');
   const by = ctx.players.find((player) => player.id === id);
-  const side = steal ? otherTeam(state.turn) : state.turn;
-  if (!by || by.id === state.drawer || (state.mode !== 'solo' && state.teams[by.id] !== side)) {
-    throw new GameError(state.mode === 'solo' ? 'Pick whoever said it.' : steal ? 'Pick someone on the other team.' : "Pick someone on the artist's team.");
-  }
-  finish(state, ctx, steal ? 'stolen' : 'guessed', by.id);
+  if (!by || by.id === state.drawer) throw new GameError('Pick whoever said it.');
+  finish(state, ctx, 'guessed', by.id);
 }
 
 function act(state: State, playerId: string, action: any, ctx: C) {
@@ -263,8 +263,6 @@ function act(state: State, playerId: string, action: any, ctx: C) {
     state.choices = deal(state, ctx);
     state.deadline = ctx.now + PICK_MS;
   } else if (type === 'heard' && (state.phase === 'draw' || state.phase === 'steal')) {
-    // Normally the game master taps who got it (see `master`). The artist can too, which the
-    // phone only offers when the game master has gone, so a turn never gets stuck.
     mustDraw();
     heard(state, ctx, action.by);
   } else if (type === 'nobody' && state.phase === 'steal') {
@@ -289,16 +287,9 @@ function tick(state: State, ctx: C) {
   else if (state.phase === 'reveal') nextTurn(state, ctx);
 }
 
-/**
- * The game master moves a stuck game on and, because the artist's hands are busy, is the one who
- * taps whoever shouted the answer. The artist says "yes!" out loud; the game master never sees the word.
- */
+/** The game master can move a stuck game on, but never hands anyone points. */
 function master(state: State, action: any, ctx: C) {
-  if (action?.type === 'heard' && (state.phase === 'draw' || state.phase === 'steal')) {
-    heard(state, ctx, action.by);
-  } else if (action?.type === 'nobody' && state.phase === 'steal') {
-    finish(state, ctx, 'missed');
-  } else if (action?.type === 'shuffle') {
+  if (action?.type === 'shuffle') {
     if (state.mode === 'solo') throw new GameError('There are no teams in this game.');
     if (state.phase !== 'teams') throw new GameError('Teams can only be shuffled before the first drawing.');
     state.teams = {};
@@ -375,7 +366,7 @@ function view(state: State, viewers: string[]): View {
 
 /**
  * For the family leaderboard, once the game is over. Everyone on the winning team won.
- * Points go to whoever called out or stole each word, and to the artist when their own team got it.
+ * With teams nobody is named for a guess, so each player's points are their team's.
  */
 function results(state: State, ctx: C) {
   if (state.mode === 'solo') {
@@ -386,10 +377,7 @@ function results(state: State, ctx: C) {
   const winner = blue === red ? null : blue > red ? 'blue' : 'red';
   return ctx.players.map((player) => ({
     playerId: player.id,
-    points: state.history.reduce(
-      (sum, round) => sum + (round.by === player.id || (round.outcome === 'guessed' && round.drawer === player.id) ? round.points : 0),
-      0,
-    ),
+    points: state.scores[state.teams[player.id]] || 0,
     won: winner !== null && state.teams[player.id] === winner,
   }));
 }
@@ -399,11 +387,13 @@ const ANSWER_MS = 5 * 1000;
 
 const needsUntil = (state: State) => (state.phase === 'reveal' ? (state.deadline ?? 0) - REVEAL_MS + ANSWER_MS : null);
 
-/** The artist to pick a word, then everyone: people shout, and the game master, who may be on either team, taps who got it. */
+/** The artist, whoever may shout a guess, and everyone for the answer. The team that's sitting out is free. */
 function needs(state: State, ctx: C): string[] {
   const everyone = ctx.players.map((player) => player.id);
   if (state.phase === 'pick') return state.drawer ? [state.drawer] : [];
-  if (state.phase === 'draw' || state.phase === 'steal') return everyone;
+  if (state.phase === 'draw') return state.mode === 'solo' ? everyone : everyone.filter((id) => state.teams[id] === state.turn);
+  // The artist stays for a steal: they say whether the other team got it.
+  if (state.phase === 'steal') return everyone.filter((id) => state.teams[id] === otherTeam(state.turn) || id === state.drawer);
   return ctx.now < (needsUntil(state) ?? 0) ? everyone : [];
 }
 

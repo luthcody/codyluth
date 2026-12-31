@@ -19,7 +19,7 @@ export default function Tv({ view, room, size }: TvProps<View, Settings>) {
   const [slide, setSlide] = useState(0);
   const result = view.result;
   const solo = view.mode === 'solo';
-  const picker = room.masterAway ? names(view.drawer) : room.masterName || 'The game master';
+  const picker = names(view.drawer);
   const done = view.phase === 'done';
   const stealing = view.phase === 'steal';
   const upNow = stealing ? otherTeam(view.turn) : view.turn;
@@ -84,7 +84,7 @@ export default function Tv({ view, room, size }: TvProps<View, Settings>) {
 
         {(view.phase === 'draw' || stealing) && (
           <p className={styles.tvShout}>
-            {stealing ? `${picker} taps whoever steals it` : solo ? `Shout it out! ${picker} taps whoever says it first` : `${TEAM_NAMES[view.turn]}, shout it out! ${picker} taps whoever says it first`}
+            {stealing ? `${picker} says if you’ve stolen it` : solo ? `Shout it out! ${picker} taps who gets it` : `${TEAM_NAMES[view.turn]}, shout it out! ${picker} taps when you get it`}
           </p>
         )}
 
