@@ -156,6 +156,7 @@ locked page until the device is let in, and again as soon as the games are turne
 - A screen that is in can make a QR code with `<JoinQr code="ABCD" />`. It leads to
   `/games/join#ABCD.<pass>`, where the pass is the session's random code. It lets a phone in, and
   works until the games are turned off. With no game code it leads to the games page.
+  `<InviteLink code="ABCD" />` sends the same address to someone who can't see the QR code.
 - The pass is after the `#`, so it is never sent in a request line or kept in server logs.
 
 ## Running games

@@ -38,7 +38,7 @@ export function Locked({ notice, children }: { notice?: string; children?: React
           </p>
           <p className={styles.how}>
             {notice && <strong role="alert">{notice} </strong>}
-            Here for one? Scan the QR code on the TV and you&apos;re in.
+            Here for one? Scan the QR code on the TV, or open the link you were sent.
           </p>
         </div>
       </div>

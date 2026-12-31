@@ -83,10 +83,10 @@ export async function signIn(req: NextRequest, attempt: unknown, pass?: unknown,
 
   if (typeof pass === 'string') {
     if (!(await passIsGood(now, pass, typeof room === 'string' && room ? room : null))) {
-      return NextResponse.json({ error: 'That QR code is too old. Scan the one on the TV now.' }, { status: 401 });
+      return NextResponse.json({ error: 'That invite is too old. Ask for a new one.' }, { status: 401 });
     }
   } else if (!now.typed || typeof attempt !== 'string' || !(await safeEqual(normalize(attempt), normalize(now.code)))) {
-    return NextResponse.json({ error: now.typed ? "That's not the family code." : 'Scan the QR code on the TV to get in.' }, { status: 401 });
+    return NextResponse.json({ error: now.typed ? "That's not the family code." : 'Scan the QR code on the TV, or open an invite link.' }, { status: 401 });
   }
 
   await db().prepare('DELETE FROM sign_in_attempts WHERE address = ?').bind(address).run();

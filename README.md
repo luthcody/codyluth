@@ -15,7 +15,7 @@ Every push to `master` goes live. In the Worker's build settings, the build comm
 
 ### Turning the games on and off
 
-The owner signs in at `/owner` and turns the games on. That makes a random code that only goes round inside QR codes; a phone that scans one is in until the games are turned off. Turning them off wipes the code, which locks out every phone and TV at once and stops anything that costs money. Photos, drawings and scores stay in the database.
+The owner signs in at `/owner` and turns the games on. That makes a random code that only goes round inside QR codes and invite links; a phone that scans or opens one is in until the games are turned off. Turning them off wipes the code, which locks out every phone and TV at once and stops anything that costs money. Photos, drawings and scores stay in the database.
 
 - Everyone else sees the locked page (`app/games/kit/locked.tsx`): what the games are, and why they're closed. It's public, so nothing of the family's belongs on it.
 - A locked TV shows its own QR code after "Connect this TV". The owner scans it and says yes, and the TV unlocks by itself.

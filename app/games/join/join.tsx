@@ -10,7 +10,7 @@ import { roomPath } from '../kit/use-game';
 /**
  * Where the QR codes on the TV lead: /games/join#CODE.PASS. The pass signs this phone in,
  * then it goes straight into the game, so there's nothing to type.
- * An old QR code leads to the locked page.
+ * An invite link is the same address. An old one leads to the locked page.
  */
 export default function Join() {
   const router = useRouter();
@@ -55,7 +55,7 @@ export default function Join() {
   if (locked)
     return (
       <div className={styles.page}>
-        <FamilyGate notice="That QR code doesn't work any more.">
+        <FamilyGate notice="That invite doesn't work any more.">
           <Arrived room={room} />
         </FamilyGate>
       </div>
