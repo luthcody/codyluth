@@ -8,6 +8,7 @@ import games from '../games/games.module.scss';
 import { api, sendJson } from '../games/guess-who/api';
 import { confetti } from '../games/guess-who/effects';
 import { Padlock } from '../games/kit/locked';
+import { SendLink } from '../games/kit/invite';
 import { ConfirmButton } from '../games/kit/master';
 import { Qr, joinUrl } from '../games/kit/qr';
 import styles from './owner.module.scss';
@@ -131,10 +132,15 @@ export default function Panel() {
             <Qr value={joinUrl(null, view.pass!)} className={styles.qr} />
             <div>
               <h2>Scan to get in</h2>
-              <p>This code works until you turn the games off. The TV shows it too. Anyone who has a picture of it can get in, so only share it with family.</p>
-              <Link className={games.primary} href="/games">
-                Go to the games
-              </Link>
+              <p>
+                The code and the link work until you turn the games off. The TV shows the code too. Anyone who has either one can get in, so only share them with family.
+              </p>
+              <div className={games.inline}>
+                <SendLink url={joinUrl(null, view.pass!)} className={games.primary} />
+                <Link className={games.secondary} href="/games">
+                  Go to the games
+                </Link>
+              </div>
             </div>
           </section>
           <ConfirmButton

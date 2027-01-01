@@ -10,6 +10,7 @@ import { tellDots } from '../guess-who/effects';
 import { FamilyGate } from './gate';
 import styles from './kit.module.scss';
 import { ConfirmButton, MasterPanel, Paused } from './master';
+import { InviteLink } from './invite';
 import { JoinQr } from './qr';
 import { GameEntry } from './types';
 import { Leaderboard, PlayerFace } from './faces';
@@ -211,6 +212,7 @@ function Lobby({ room, entry, game, mine }: { room: GameView; entry: GameEntry; 
           <JoinQr code={room.code} className={styles.qr} />
           <span>Scan to join. No password to type.</span>
         </div>
+        <InviteLink code={room.code} />
       </div>
 
       <div className={styles.join}>

@@ -9,6 +9,7 @@ import styles from './games.module.scss';
 import { api, showError } from './guess-who/api';
 import { Leaderboard } from './kit/faces';
 import { FamilyGate } from './kit/gate';
+import { InviteLink } from './kit/invite';
 import { useLive } from './kit/live';
 import { WhoBar, WhoGate } from './kit/who';
 import draw from './draw/draw.module.scss';
@@ -186,6 +187,11 @@ function List() {
               Join
             </button>
           </form>
+        </section>
+        <section>
+          <h2>Someone far away?</h2>
+          <p>Send family a link that lets them in, just like the QR code does.</p>
+          <InviteLink code={null} />
         </section>
         <section>
           <h2>Show it on a TV</h2>

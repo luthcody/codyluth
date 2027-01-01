@@ -12,6 +12,7 @@ import { Dots, LogText, TEAMS, TEAM_NAMES, captainName } from './parts';
 import { Moment, Show, celebrate, useMoments } from './show';
 
 import { ConfirmButton, MasterPanel, Paused } from '../kit/master';
+import { InviteLink } from '../kit/invite';
 import { JoinQr } from '../kit/qr';
 import { PlayerFace } from '../kit/faces';
 import { Who, WhoFace, joinBody, useWho, whoKey, whoName } from '../kit/who';
@@ -350,19 +351,6 @@ function AddWaiting({ room, act, busy }: { room: RoomView; act: Act; busy: boole
 function Lobby({ room, act, busy }: { room: RoomView; act: Act; busy: boolean }) {
   const ready = TEAMS.every((team) => room.players.some((p) => p.team === team));
 
-  const invite = async () => {
-    const url = window.location.href;
-    try {
-      if (navigator.share) await navigator.share({ title: 'Family Guess Who', url });
-      else {
-        await navigator.clipboard.writeText(url);
-        toast.success('Link copied');
-      }
-    } catch (error: any) {
-      if (error.name !== 'AbortError') toast.info(`Share this link: ${url}`);
-    }
-  };
-
   return (
     <div>
       <div className={styles.invite}>
@@ -374,9 +362,7 @@ function Lobby({ room, act, busy }: { room: RoomView; act: Act; busy: boolean })
             </span>
           ))}
         </strong>
-        <button className={styles.secondary} onClick={invite}>
-          Share link
-        </button>
+        <InviteLink code={room.code} />
         <span className={kit.scan}>
           <JoinQr code={room.code} className={kit.qr} />
           <span>Scan to join. No password to type.</span>
