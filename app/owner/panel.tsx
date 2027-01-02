@@ -1,33 +1,31 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useAuth } from '@clerk/react';
 import type { OwnerView } from '../../lib/games/sessions';
 import games from '../games/games.module.scss';
 import { api, sendJson } from '../games/guess-who/api';
 import { confetti } from '../games/guess-who/effects';
-import { Padlock } from '../games/kit/locked';
-import { SendLink } from '../games/kit/invite';
-import { ConfirmButton } from '../games/kit/master';
-import { Qr, joinUrl } from '../games/kit/qr';
+import GroupCard, { NameForm } from './group-card';
 import styles from './owner.module.scss';
 
-const day = (time: number) => new Date(time).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+/** Sends something to the owner's API. False if it was refused, and then the page says why. */
+export type Ask = (body?: Record<string, unknown>) => Promise<boolean>;
 
-/** Turns the games on and off, shows the QR code that lets people in, and lets TVs in. */
+/** Turns each group's games on and off, shows the QR codes that let people in, and lets TVs in. */
 export default function Panel() {
   const { getToken, signOut } = useAuth();
   const [view, setView] = useState<OwnerView | null>(null);
   const [problem, setProblem] = useState('');
   const [notOwner, setNotOwner] = useState(false);
   const [busy, setBusy] = useState(false);
-  // The QR code on a locked TV leads here with ?tv=, and then this page asks whether to let it in.
+  const [adding, setAdding] = useState(false);
+  // The QR code on a locked TV leads here with ?tv=, and then this page asks which group to let it in to.
   const [tv, setTv] = useState(() => new URLSearchParams(window.location.search).get('tv'));
-  const [tvDone, setTvDone] = useState(false);
+  const [tvDone, setTvDone] = useState('');
 
-  const ask = useCallback(
-    async (body?: Record<string, unknown>) => {
+  const ask: Ask = useCallback(
+    async (body) => {
       setProblem('');
       try {
         const headers = { Authorization: `Bearer ${await getToken()}` };
@@ -51,23 +49,24 @@ export default function Panel() {
     return () => document.removeEventListener('visibilitychange', look);
   }, [ask]);
 
-  const during = async (work: () => Promise<unknown>) => {
+  const during = async (work: () => Promise<boolean>) => {
     setBusy(true);
-    await work();
+    const done = await work();
     setBusy(false);
+    return done;
   };
-  const turnOn = () => during(async () => (await ask({ type: 'on' })) && confetti(['--accent', '--hot', '--team-blue']));
-  const turnOff = () => during(() => ask({ type: 'off' }));
+  const act: Ask = (body) => during(() => ask(body));
   const forgetTv = () => {
     window.history.replaceState(null, '', window.location.pathname);
     setTv(null);
   };
-  const letTvIn = () =>
+  const letTvIn = ({ id, name, on }: OwnerView['groups'][number]) =>
     during(async () => {
-      if (!view?.on && !(await ask({ type: 'on' }))) return;
-      if (!(await ask({ type: 'tv', id: tv }))) return;
+      if (!on && !(await ask({ type: 'on', group: id }))) return false;
+      if (!(await ask({ type: 'tv', id: tv, group: id }))) return false;
       forgetTv();
-      setTvDone(true);
+      setTvDone(name);
+      return true;
     });
 
   const leave = (
@@ -89,21 +88,23 @@ export default function Panel() {
     <div className={styles.panel}>
       {tv && (
         <section className={styles.tv}>
-          <h2>Let this TV in?</h2>
-          <p>{view.on ? 'It will show the games, and the QR code for everyone else.' : 'This turns the games on too.'} Only say yes to a TV that&apos;s in front of you.</p>
+          <h2>Which group is this TV for?</h2>
+          <p>It will show that group&apos;s games, and the QR code for everyone else. Only let in a TV that&apos;s in front of you.</p>
           <div className={games.inline}>
-            <button className={games.primary} onClick={letTvIn} disabled={busy}>
-              {view.on ? 'Let it in' : 'Turn on and let it in'}
-            </button>
+            {view.groups.map((group) => (
+              <button key={group.id} className={games.primary} onClick={() => letTvIn(group)} disabled={busy}>
+                {group.on ? group.name : `${group.name} (turns it on)`}
+              </button>
+            ))}
             <button className={games.secondary} onClick={forgetTv} disabled={busy}>
-              No
+              None
             </button>
           </div>
         </section>
       )}
       {tvDone && (
         <p className={styles.done} role="status">
-          The TV is unlocking now.
+          The TV is opening {tvDone} now.
         </p>
       )}
       {problem && (
@@ -112,65 +113,48 @@ export default function Panel() {
         </p>
       )}
 
-      <header className={`${styles.state} ${view.on ? styles.on : ''}`}>
-        <Padlock className={styles.stateLock} />
-        <div>
-          <h1 className={games.title}>{view.on ? 'Games are on' : 'Games are off'}</h1>
-          <p>
-            {view.on
-              ? `Since ${day(view.since!)}. ${view.running === 1 ? 'One game is' : `${view.running || 'No'} games are`} being played.`
-              : view.oldCode
-                ? 'For now, people can still get in with the old family code.'
-                : 'Nobody can get in until you turn them on.'}
-          </p>
-        </div>
-      </header>
+      <h1 className={games.title}>Your groups</h1>
+      <p className={styles.lead}>
+        Each group has its own photos, leaderboards, drawings and games, and can&apos;t see the others. Turn them on and off whenever you like, one or several at a time.
+        {view.oldCode && ' Until you turn a group on for the first time, people can still get in with the old family code.'}
+      </p>
 
-      {view.on ? (
-        <>
-          <section className={styles.invite}>
-            <Qr value={joinUrl(null, view.pass!)} className={styles.qr} />
-            <div>
-              <h2>Scan to get in</h2>
-              <p>
-                The code and the link work until you turn the games off. The TV shows the code too. Anyone who has either one can get in, so only share them with family.
-              </p>
-              <div className={games.inline}>
-                <SendLink url={joinUrl(null, view.pass!)} className={games.primary} />
-                <Link className={games.secondary} href="/games">
-                  Go to the games
-                </Link>
-              </div>
-            </div>
-          </section>
-          <ConfirmButton
-            className={games.secondary}
-            disabled={busy}
-            question={view.running ? 'People are playing. Lock them all out?' : 'Lock out every phone and TV?'}
-            yes="Turn off"
-            onConfirm={turnOff}
-          >
-            Turn the games off
-          </ConfirmButton>
-          <p className={games.hint}>Photos, drawings and leaderboards are kept. Next time, everyone scans a new code.</p>
-        </>
+      {view.groups.map((group) => (
+        <GroupCard
+          key={group.id}
+          group={group}
+          busy={busy}
+          others={view.groups.length > 1}
+          ask={async (body) => {
+            const done = await act({ ...body, group: group.id });
+            if (done && body?.type === 'on') confetti(['--accent', '--hot', '--team-blue']);
+            return done;
+          }}
+          names={Object.fromEntries(view.groups.map(({ id, name }) => [id, name]))}
+        />
+      ))}
+
+      {adding ? (
+        <NameForm
+          label="What's the new group called?"
+          save="Add group"
+          busy={busy}
+          onSave={async (name) => {
+            if (await act({ type: 'add', name })) setAdding(false);
+          }}
+          onCancel={() => setAdding(false)}
+        />
       ) : (
-        <>
-          <button className={`${games.primary} ${styles.go}`} onClick={turnOn} disabled={busy}>
-            {busy ? 'One moment...' : 'Turn the games on'}
-          </button>
-          <p className={games.hint}>
-            {view.oldCode
-              ? 'This makes a new secret QR code and ends the old family code for good, so everyone who is in now has to scan once.'
-              : 'This makes a new secret QR code. Photos, drawings and leaderboards are all still there.'}
-          </p>
-        </>
+        <button className={games.secondary} onClick={() => setAdding(true)}>
+          Add a group
+        </button>
       )}
 
       <section className={styles.how}>
         <h2>Connect a TV</h2>
         <p>
-          Open <strong>{window.location.host.replace(/^www\./, '')}/tv</strong> on it, choose <strong>Connect this TV</strong>, and scan its code with this phone.
+          Open <strong>{window.location.host.replace(/^www\./, '')}/tv</strong> on it, choose <strong>Connect this TV</strong>, and scan its code with this phone. To move a TV to another group, choose{' '}
+          <strong>Change group</strong> on it.
         </p>
       </section>
       {leave}

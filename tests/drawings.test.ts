@@ -72,7 +72,7 @@ describe('drawings for the TV', () => {
 
   it('keeps only the newest, and lists them newest first', async () => {
     const { addDrawing } = await import('../lib/games/drawings');
-    for (let i = 0; i < MAX_DRAWINGS + 3; i++) await addDrawing({ name: `Artist ${i}` }, '', '[[1,1,1,1]]', 1000 + i);
+    for (let i = 0; i < MAX_DRAWINGS + 3; i++) await addDrawing('family', { name: `Artist ${i}` }, '', '[[1,1,1,1]]', 1000 + i);
     const all = await list();
     expect(all).toHaveLength(MAX_DRAWINGS);
     expect(all[0].name).toBe(`Artist ${MAX_DRAWINGS + 2}`);

@@ -41,8 +41,15 @@ function shuffle<T>(items: T[]) {
 }
 
 /** Every card there is of one kind. The built-in ones are only in the table once dealt. */
-async function allCards(rating: Rating, kind: Kind) {
-  const { results } = await db().prepare('SELECT key, text, dealt_at, played_at FROM blank_cards WHERE rating = ? AND kind = ?').bind(rating, kind).all<Row>();
+async function allCards(group: string, rating: Rating, kind: Kind) {
+  const { results } = await db()
+    .prepare(
+      `SELECT c.key, c.text, s.dealt_at, s.played_at FROM blank_cards c
+       LEFT JOIN seen_texts s ON s.group_id = ? AND s.deck = 'blanks' AND s.key = c.key
+       WHERE c.rating = ? AND c.kind = ?`
+    )
+    .bind(group, rating, kind)
+    .all<Row>();
   const known = new Map(results.map((row) => [row.key, row]));
   for (const text of DECKS[rating][kind]) {
     const key = keyOf(rating, kind, text);
@@ -51,24 +58,30 @@ async function allCards(rating: Rating, kind: Kind) {
   return [...known.values()];
 }
 
-/** Writes down which cards have been dealt and played. Doing it twice changes nothing. */
-export async function record(rating: Rating, dealt: Dealt[], now = Date.now()) {
+/** Writes down which cards a group has been dealt and played. Doing it twice changes nothing. */
+export async function record(group: string, rating: Rating, dealt: Dealt[], now = Date.now()) {
   if (!dealt.length) return;
   const rows = dealt.map(({ kind, text, played }) => ({ key: keyOf(rating, kind, text), kind, text, played: played ? now : null }));
-  await db()
-    .prepare(
-      `INSERT INTO blank_cards (key, rating, kind, text, source, dealt_at, played_at)
-       SELECT json_extract(value, '$.key'), ?1, json_extract(value, '$.kind'), json_extract(value, '$.text'), 'built-in', ?2, json_extract(value, '$.played')
-       FROM json_each(?3) WHERE true
-       ON CONFLICT (key) DO UPDATE SET dealt_at = excluded.dealt_at, played_at = COALESCE(excluded.played_at, played_at)`
-    )
-    .bind(rating, now, JSON.stringify(rows))
-    .run();
+  await db().batch([
+    db()
+      .prepare(
+        `INSERT OR IGNORE INTO blank_cards (key, rating, kind, text, source)
+         SELECT json_extract(value, '$.key'), ?1, json_extract(value, '$.kind'), json_extract(value, '$.text'), 'built-in' FROM json_each(?2)`
+      )
+      .bind(rating, JSON.stringify(rows)),
+    db()
+      .prepare(
+        `INSERT INTO seen_texts (group_id, deck, key, dealt_at, played_at)
+         SELECT ?1, 'blanks', json_extract(value, '$.key'), ?2, json_extract(value, '$.played') FROM json_each(?3) WHERE true
+         ON CONFLICT (group_id, deck, key) DO UPDATE SET dealt_at = excluded.dealt_at, played_at = COALESCE(excluded.played_at, played_at)`
+      )
+      .bind(group, now, JSON.stringify(rows)),
+  ]);
 }
 
 /** The next `count` cards for a game, leaving out the ones it already has, and how many unseen ones remain. */
-export async function pickCards(rating: Rating, kind: Kind, count: number, not: Set<string> = new Set()) {
-  const all = (await allCards(rating, kind)).filter((card) => !not.has(card.text));
+export async function pickCards(group: string, rating: Rating, kind: Kind, count: number, not: Set<string> = new Set()) {
+  const all = (await allCards(group, rating, kind)).filter((card) => !not.has(card.text));
   const unseen = shuffle(all.filter((card) => card.dealt_at === null));
   const held = all.filter((card) => card.dealt_at !== null && card.played_at === null).sort((a, b) => a.dealt_at! - b.dealt_at!);
   const played = all.filter((card) => card.played_at !== null).sort((a, b) => a.played_at! - b.played_at!);
@@ -170,8 +183,8 @@ export function usable(rating: Rating, kind: Kind, written: unknown, existing: s
 }
 
 /** Has a batch of new cards written and kept for later. Returns how many were added. */
-export async function writeMore(rating: Rating, kind: Kind) {
-  const existing = (await allCards(rating, kind)).map((card) => card.text);
+export async function writeMore(group: string, rating: Rating, kind: Kind) {
+  const existing = (await allCards(group, rating, kind)).map((card) => card.text);
   const reply = await askText<{ cards: string[] }>({
     instructions: `You write cards for a party game in which players finish a sentence with the funniest card in their hand.\n\n${TONE[rating]}\n\nWrite ${BATCH[kind]} new ${kind} cards. ${GRAMMAR[kind]}\n\nWrite original jokes. Don't use cards from any published game. Make every card different in subject and wording from the others and from the examples.`,
     input: `Work in these subjects among others: ${shuffle(THEMES[rating]).slice(0, 8).join(', ')}.\n\nSome cards the game already has:\n${shuffle(existing)
@@ -200,17 +213,17 @@ type Room = { kind?: string; phase: string; players: { id: string; token: string
  * one at a time gets anywhere. The cards themselves never go through the phone.
  */
 export async function restock(code: string, token: string | null) {
-  const { room, kind } = await loadRoom<Room>(code);
+  const { room, kind, group } = await loadRoom<Room>(code);
   const player = token ? room.players.find((p) => p.token === token) : null;
   if (kind !== 'blanks' || !player || !room.game) throw new GameError('Join the game first.', 403);
-  if (room.phase === 'over') return record(room.game.rating, room.game.log);
+  if (room.phase === 'over') return record(group, room.game.rating, room.game.log);
 
   const { key } = room.game;
   const act = (action: Record<string, unknown>) => actGame(code, token, { type: 'act', as: player.id, action: { ...action, key } });
   await act({ type: 'fetching' }); // refused if there's nothing to do, or someone else is on it
   const { room: latest } = await loadRoom<Room>(code);
   const game = latest.game!;
-  await record(game.rating, game.log);
+  await record(group, game.rating, game.log);
 
   const short = shortage(game, latest.players.length);
   const used = inPlay(game);
@@ -218,11 +231,11 @@ export async function restock(code: string, token: string | null) {
   const picked: Record<Kind, string[]> = { prompt: [], answer: [] };
   for (const kind of KINDS) {
     if (!short[kind]) continue;
-    const { cards, unseenLeft } = await pickCards(game.rating, kind, short[kind], used);
+    const { cards, unseenLeft } = await pickCards(group, game.rating, kind, short[kind], used);
     picked[kind] = cards;
     if (unseenLeft < LOW[kind]) low.push(kind);
   }
   await act({ type: 'fetched', logged: game.log.length, prompts: picked.prompt, answers: picked.answer });
   // Writing takes a few seconds, so it's for later rounds and later games.
-  for (const kind of low) void keepGoing(writeMore(game.rating, kind)).catch(() => undefined);
+  for (const kind of low) void keepGoing(writeMore(group, game.rating, kind)).catch(() => undefined);
 }

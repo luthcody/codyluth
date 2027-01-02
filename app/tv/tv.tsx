@@ -5,8 +5,9 @@ import { createPortal } from 'react-dom';
 import { RunningGame } from '../../lib/games/kit/types';
 import { ALL_GAMES } from '../../lib/games/live';
 import games from '../games/games.module.scss';
-import { ApiError, LOCKED_EVENT } from '../games/guess-who/api';
+import { ApiError, LOCKED_EVENT, api } from '../games/guess-who/api';
 import { Hero, Title } from '../games/guess-who/hero';
+import type { Group } from '../games/kit/group';
 import { listen } from '../games/kit/live';
 import { JoinQr } from '../games/kit/qr';
 import { TvSize } from '../games/kit/types';
@@ -112,6 +113,9 @@ function useRunning() {
 export default function Tv() {
   const { status, running, offline, unlock } = useRunning();
   const playing = running.length > 0;
+  const group = useGroupName(status === 'ready');
+  const [changing, setChanging] = useState(false);
+  const woken = useWoken();
   // The screen stays awake through an evening of waiting between games, but not for ever.
   const [waited, setWaited] = useState(false);
   useEffect(() => {
@@ -140,6 +144,9 @@ export default function Tv() {
     <div className={`${games.page} ${styles.screen}`}>
       {status === 'locked' ? (
         <Locked onDone={unlock} />
+      ) : changing ? (
+        // Everything on the screen belongs to the old group, so start again.
+        <Locked onDone={() => window.location.reload()} onCancel={() => setChanging(false)} />
       ) : running.length ? (
         <>
           {running.map((game, i) => (
@@ -149,16 +156,38 @@ export default function Tv() {
         </>
       ) : (
         <Screensaver site={siteName()}>
-          <Waiting />
+          <Waiting group={group} />
         </Screensaver>
       )}
       <div className={styles.corner}>
         {offline && <span role="alert">Connection lost. Trying again...</span>}
-        <FullScreen always={!running.length} />
+        {status === 'ready' && group && !changing && (!playing || woken) && (
+          <button className={styles.fullScreen} onClick={() => setChanging(true)}>
+            {group}: change group
+          </button>
+        )}
+        <FullScreen show={!playing || woken} />
       </div>
     </div>,
     document.body,
   );
+}
+
+/** The name of the group this TV shows. */
+function useGroupName(ready: boolean) {
+  const [name, setName] = useState('');
+  useEffect(() => {
+    if (!ready) return;
+    let stopped = false;
+    api<{ group: Group | null }>('/session').then(
+      ({ group }) => stopped || setName(group?.name || ''),
+      () => undefined,
+    );
+    return () => {
+      stopped = true;
+    };
+  }, [ready]);
+  return name;
 }
 
 /**
@@ -256,19 +285,9 @@ function useWakeLock(on: boolean) {
 
 const SHOW_BUTTON_MS = 5000;
 
-/**
- * Offers full screen, without sitting on top of a game: the button only shows for a few
- * seconds after the mouse, a key or the screen is touched. `always` keeps it up while nothing is playing.
- */
-function FullScreen({ always }: { always: boolean }) {
-  const [available, setAvailable] = useState(false);
+/** True for a few seconds after the mouse, a key or the screen is touched, so that buttons don't sit on top of a game. */
+function useWoken() {
   const [woken, setWoken] = useState(false);
-  useEffect(() => {
-    const check = () => setAvailable(!!document.fullscreenEnabled && !document.fullscreenElement);
-    check();
-    document.addEventListener('fullscreenchange', check);
-    return () => document.removeEventListener('fullscreenchange', check);
-  }, []);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const wake = () => {
@@ -283,7 +302,18 @@ function FullScreen({ always }: { always: boolean }) {
       events.forEach((event) => window.removeEventListener(event, wake));
     };
   }, []);
-  if (!available || !(always || woken)) return null;
+  return woken;
+}
+
+function FullScreen({ show }: { show: boolean }) {
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    const check = () => setAvailable(!!document.fullscreenEnabled && !document.fullscreenElement);
+    check();
+    document.addEventListener('fullscreenchange', check);
+    return () => document.removeEventListener('fullscreenchange', check);
+  }, []);
+  if (!available || !show) return null;
   return (
     <button className={styles.fullScreen} onClick={() => document.documentElement.requestFullscreen().catch(() => undefined)}>
       Full screen
@@ -291,10 +321,10 @@ function FullScreen({ always }: { always: boolean }) {
   );
 }
 
-function Waiting() {
+function Waiting({ group }: { group: string }) {
   return (
     <div className={styles.waiting}>
-      <Title text="Family games" />
+      <Title key={group} text={`${group} games`.trim()} />
       <Hero />
       <div className={styles.scan}>
         <JoinQr code={null} className={styles.qr} />

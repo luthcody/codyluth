@@ -72,8 +72,8 @@ const nothingPending = (): Pick<Room, 'suggestions' | 'proposal' | 'refused'> =>
 const isTeam = (value: unknown): value is Team => value === 'blue' || value === 'red';
 
 /** Starts a game. Whoever does is its game master, and gets the token that proves it. */
-export function createRoom() {
-  return createStored(KIND, (code, master): Room => ({
+export function createRoom(group: string) {
+  return createStored(group, KIND, (code, master): Room => ({
     code,
     phase: 'lobby',
     wrongGuess: 'turn',
@@ -94,8 +94,8 @@ export function createRoom() {
 }
 
 /** The newest Guess Who in play. Only TVs that still have the old page open ask for this. */
-export async function currentRoom() {
-  const games = (await listRunning()).filter((game) => game.kind === KIND);
+export async function currentRoom(group: string) {
+  const games = (await listRunning(group)).filter((game) => game.kind === KIND);
   return games.length ? games[games.length - 1].code : null;
 }
 
@@ -107,9 +107,9 @@ function complete(saved: Partial<Room>): Room {
 }
 
 async function loadRoom(code: string) {
-  const { room, version, kind } = await loadStored<Room>(code);
+  const { room, version, kind, group } = await loadStored<Room>(code);
   if (kind !== KIND) throw new GameError("There's no game with that code.", 404);
-  return { room: complete(room), version };
+  return { room: complete(room), version, group };
 }
 
 const columns = (room: Room): RoomColumns => ({
@@ -248,7 +248,7 @@ function deal(room: Room, family: Person[], seen: Seen) {
     if (!room.players.some((p) => p.team === team)) throw new GameError('Both teams need at least one player.');
   }
   const people = shuffle(family).slice(0, BOARD_SIZE);
-  if (people.length < MIN_PEOPLE) throw new GameError(`Add at least ${MIN_PEOPLE} family photos first.`);
+  if (people.length < MIN_PEOPLE) throw new GameError(`Add at least ${MIN_PEOPLE} photos first.`);
 
   room.board = people;
   room.secrets = { blue: randomItem(people).id, red: randomItem(people).id };
@@ -259,11 +259,11 @@ function deal(room: Room, family: Person[], seen: Seen) {
   room.firstTurn = otherTeam(room.firstTurn); // take turns going first in rematches
 }
 
-/** The family member someone is joining as, when they picked themselves instead of typing a name. */
-async function personFor(personId: unknown) {
+/** The person someone is joining as, when they picked themselves in the photos instead of typing a name. */
+async function personFor(code: string, personId: unknown) {
   if (!personId) return null;
-  const person = await getPerson(personId);
-  if (!person) throw new GameError("That person isn't in the family photos any more.", 404);
+  const person = await getPerson((await loadRoom(code)).group, personId);
+  if (!person) throw new GameError("That person isn't in the photos any more.", 404);
   return person;
 }
 
@@ -276,7 +276,7 @@ function requireNew(room: Room, person: Person | null) {
  * The device that started the game already has one, and keeps it.
  */
 export async function joinRoom(code: string, token: string | null, rawName: unknown, team: unknown, personId?: unknown) {
-  const person = await personFor(personId);
+  const person = await personFor(code, personId);
   const name = person ? person.name : cleanName(rawName, 20);
   if (!name) throw new GameError('Type your name first.', 400);
   if (!isTeam(team)) throw new GameError('Pick a team.', 400);
@@ -292,8 +292,8 @@ export async function joinRoom(code: string, token: string | null, rawName: unkn
 }
 
 export async function act(code: string, token: string | null, action: any) {
-  const family = action?.type === 'start' ? await listPeople() : [];
-  const person = action?.type === 'addPlayer' ? await personFor(action.personId) : null;
+  const family = action?.type === 'start' ? await listPeople((await loadRoom(code)).group) : [];
+  const person = action?.type === 'addPlayer' ? await personFor(code, action.personId) : null;
   const seen = await loadSeen(code);
   let finished = false;
   const { room, version } = await changeRoom(code, (current) => {

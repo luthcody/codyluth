@@ -331,7 +331,7 @@ describe('challenges', () => {
 
   it('deals Face Race from the family photos', async () => {
     const { code, ann, annId, kidId } = await table();
-    expect((await mini(code, ann, { type: 'challenge', as: annId, to: kidId, kind: 'race' })).error).toBe('Face Race needs at least 6 family photos with names.');
+    expect((await mini(code, ann, { type: 'challenge', as: annId, to: kidId, kind: 'race' })).error).toBe('Face Race needs at least 6 photos with names.');
     await addPeople(9);
     expect((await mini(code, ann, { type: 'challenge', as: annId, to: kidId, kind: 'race' })).mini.game.people).toHaveLength(9);
   });

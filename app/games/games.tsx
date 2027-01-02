@@ -9,6 +9,7 @@ import styles from './games.module.scss';
 import { api, showError } from './guess-who/api';
 import { Leaderboard } from './kit/faces';
 import { FamilyGate } from './kit/gate';
+import { useGroup } from './kit/group';
 import { InviteLink } from './kit/invite';
 import { useLive } from './kit/live';
 import { WhoBar, WhoGate } from './kit/who';
@@ -20,12 +21,11 @@ import { cardOf, cards } from './registry';
 
 const accent = (color?: string) => (color ? ({ '--game': color } as React.CSSProperties) : undefined);
 
-/** The family's games. Until a device has scanned a QR code from the TV, it only sees what the games are. */
+/** A group's games. Until a device has scanned a QR code from the TV, it only sees what the games are. */
 export default function Games() {
   return (
     <div className={styles.page}>
-      <h1 className={styles.title}>Games</h1>
-      <FamilyGate>
+      <FamilyGate heading={(group) => <h1 className={styles.title}>{group ? `${group.name} games` : 'Games'}</h1>}>
         <WhoGate>
           <WhoBar />
           <List />
@@ -36,6 +36,7 @@ export default function Games() {
 }
 
 function List() {
+  const group = useGroup()!;
   const router = useRouter();
   const [running, setRunning] = useState<RunningGame[]>([]);
   const [kinds, setKinds] = useState<string[] | null>(null);
@@ -190,7 +191,7 @@ function List() {
         </section>
         <section>
           <h2>Someone far away?</h2>
-          <p>Send family a link that lets them in, just like the QR code does.</p>
+          <p>Send them a link that lets them in, just like the QR code does.</p>
           <InviteLink code={null} />
         </section>
         <section>
@@ -201,8 +202,8 @@ function List() {
           </Link>
         </section>
         <section>
-          <h2>Family photos</h2>
-          <p>Every game uses the same pool of family faces. Add a photo and it becomes a cartoon.</p>
+          <h2>{group.name} photos</h2>
+          <p>Every game uses the same pool of faces. Add a photo and it becomes a cartoon.</p>
           <Link className={styles.secondary} href="/games/photos">
             Add or edit photos
           </Link>

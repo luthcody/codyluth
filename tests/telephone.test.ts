@@ -343,14 +343,14 @@ it('saves a drawing for whoever holds the pen, and hands it to the next person',
 
 // ---- ready-made ideas that don't come round again
 
-const offered = async () => (await database.prepare('SELECT key FROM telephone_ideas WHERE dealt_at IS NOT NULL').all<{ key: string }>()).results.length;
+const offered = async () => (await database.prepare("SELECT key FROM seen_texts WHERE deck = 'telephone'").all<{ key: string }>()).results.length;
 
 it('never offers the same idea twice until every one has been offered, then starts with the oldest', async () => {
   const seen = new Set<string>();
   const rounds = Math.floor(IDEAS.length / 3);
   let first: string[] = [];
   for (let i = 0; i < rounds; i++) {
-    const { ideas } = await dealIdeas(3, 1000 + i);
+    const { ideas } = await dealIdeas('family', 3, 1000 + i);
     if (!i) first = ideas;
     expect(ideas).toHaveLength(3);
     for (const idea of ideas) {
@@ -360,7 +360,7 @@ it('never offers the same idea twice until every one has been offered, then star
   }
   expect(await offered()).toBe(rounds * 3);
   const left = IDEAS.length - rounds * 3;
-  const { ideas, unseenLeft } = await dealIdeas(3, 9000);
+  const { ideas, unseenLeft } = await dealIdeas('family', 3, 9000);
   expect(unseenLeft).toBe(0);
   expect(ideas.slice(0, left).every((idea) => !seen.has(idea))).toBe(true);
   expect(ideas.slice(left).every((idea) => first.includes(idea))).toBe(true);

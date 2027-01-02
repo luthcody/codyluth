@@ -16,7 +16,7 @@ describe('the old family code, until the games are first turned on', () => {
     expect(cookie).toMatch(/SameSite=lax/i);
     expect(cookie).toContain(`Max-Age=${60 * 60 * 24 * 180}`);
     expect(cookie.toLowerCase()).not.toContain(FAMILY_CODE.toLowerCase());
-    expect(await status(cookie.split(';')[0])).toEqual({ signedIn: true, typed: true });
+    expect(await status(cookie.split(';')[0])).toEqual({ signedIn: true, typed: true, group: { id: 'family', name: 'Family' } });
   });
 
   it('also works on plain http, for running locally', async () => {
@@ -39,8 +39,8 @@ describe('the old family code, until the games are first turned on', () => {
   });
 
   it('does not accept a made-up cookie', async () => {
-    expect(await status(null)).toEqual({ signedIn: false, typed: true });
-    expect(await status('family_games=0123abcd')).toEqual({ signedIn: false, typed: true });
+    expect(await status(null)).toEqual({ signedIn: false, typed: true, group: null });
+    expect(await status('family_games=0123abcd')).toEqual({ signedIn: false, typed: true, group: null });
   });
 
   it('signs everyone out when the code changes', async () => {
@@ -51,11 +51,11 @@ describe('the old family code, until the games are first turned on', () => {
 
   it('stays locked until the code and database are set up', async () => {
     env.GAMES_FAMILY_CODE = '  ';
-    expect(await status(null)).toEqual({ signedIn: false, typed: false });
+    expect(await status(null)).toEqual({ signedIn: false, typed: false, group: null });
     expect((await signIn('')).status).toBe(401);
     env.GAMES_FAMILY_CODE = FAMILY_CODE;
     env.GAMES_DB = undefined;
-    expect(await status(null)).toEqual({ signedIn: false, typed: false });
+    expect(await status(null)).toEqual({ signedIn: false, typed: false, group: null });
     expect((await signIn(FAMILY_CODE)).status).toBe(401);
   });
 });

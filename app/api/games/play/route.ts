@@ -8,17 +8,17 @@ import { kinds } from '../../../../lib/games/registry';
 /** The games in play right now (four at most), and the kinds of game there are. With ?room=CODE, which kind that game is. */
 export async function GET(req: NextRequest) {
   const room = req.nextUrl.searchParams.get('room');
-  return respond(req, async () => (room ? { kind: await kindOf(room) } : { games: await listRunning(), kinds: kinds() }));
+  return respond(req, async (group) => (room ? { kind: await kindOf(group, room) } : { games: await listRunning(group), kinds: kinds() }));
 }
 
 /** Starts a game of the given kind. Whoever does is its game master, and gets a token to prove it. */
 export async function POST(req: NextRequest) {
   return respond(
     req,
-    async () => {
+    async (group) => {
       const kind = (await req.json().catch(() => null))?.kind;
-      return kind === 'guess-who' ? createGuessWho() : createGame(String(kind));
+      return kind === 'guess-who' ? createGuessWho(group) : createGame(group, String(kind));
     },
-    201,
+    { status: 201 },
   );
 }

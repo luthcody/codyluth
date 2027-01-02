@@ -97,7 +97,7 @@ function Welcome({ onRoom }: { onRoom: (code: string) => void }) {
           </form>
         </section>
         <section>
-          <h2>Family photos</h2>
+          <h2>Photos</h2>
           <p>
             {people ? `${people.length} in the pool.` : 'Loading...'}
             {people && people.length > BOARD_SIZE && ` Each game picks ${BOARD_SIZE} at random.`}

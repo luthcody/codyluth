@@ -69,7 +69,7 @@ describe('lobby', () => {
     const ann = await Player.join(code, 'Ann', 'blue');
     expect(await ann.refused('start')).toBe('409 Both teams need at least one player.');
     await Player.join(code, 'Ben', 'red');
-    expect(await ann.refused('start')).toBe('409 Add at least 4 family photos first.');
+    expect(await ann.refused('start')).toBe('409 Add at least 4 photos first.');
     await addPeople(1);
     expect(await ann.does('start')).toMatchObject({ phase: 'ask', opponentUp: 4 });
   });

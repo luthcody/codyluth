@@ -582,7 +582,7 @@ function WriteIn({ view, send, busy }: ScreenProps) {
           </button>
           {view.writeIns > 0 && !sent && (
             <p className={styles.hint}>
-              {view.writeIns === 1 ? 'One question from the family is' : `${view.writeIns} questions from the family are`} coming up.
+              {view.writeIns === 1 ? 'One question from the players is' : `${view.writeIns} questions from the players are`} coming up.
             </p>
           )}
         </>

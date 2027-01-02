@@ -12,7 +12,7 @@ const ASK_EVERY_MS = 3000;
 type TvLink = { id: string; secret: string };
 
 /** What a TV shows until it's let in. Anyone can see it, so it shows the games and nothing of the family's. */
-export default function Locked({ onDone }: { onDone: () => void }) {
+export default function Locked({ onDone, onCancel }: { onDone: () => void; /** Given when the TV is already in a group, and is only changing to another. */ onCancel?: () => void }) {
   const [link, setLink] = useState<TvLink | null>(null);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
@@ -61,8 +61,12 @@ export default function Locked({ onDone }: { onDone: () => void }) {
       <div className={styles.lockedHead}>
         <Padlock className={styles.lockedLock} />
         <div>
-          <h1>Invite only</h1>
-          <p>These games are just for family. They unlock for special, invite-only events, and lock up again when the fun is over.</p>
+          <h1>{onCancel ? 'Change group' : 'Invite only'}</h1>
+          <p>
+            {onCancel
+              ? 'Connect this TV again, and pick the group it should show on your phone.'
+              : 'These games are just for family and friends. They unlock for special, invite-only events, and lock up again when the fun is over.'}
+          </p>
         </div>
       </div>
       <ul className={styles.lockedGames}>
@@ -89,7 +93,7 @@ export default function Locked({ onDone }: { onDone: () => void }) {
               Connect this TV
             </button>
             <p role="status">{problem || 'Only the owner can connect a TV.'}</p>
-            <Link href="/games">Games page</Link>
+            {onCancel ? <button onClick={onCancel}>Back</button> : <Link href="/games">Games page</Link>}
           </>
         )}
       </div>

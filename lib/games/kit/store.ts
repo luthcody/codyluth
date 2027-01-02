@@ -2,7 +2,7 @@
 // are running, and which device holds which players. Guess Who uses this too.
 
 import { db, randomHex } from '../cloudflare';
-import { ALL_GAMES, tell } from '../live';
+import { tell, tellGames } from '../live';
 import { MAX_RUNNING_GAMES, Phase, RunningGame } from './types';
 
 /** A problem to show to the player, as opposed to a bug. */
@@ -49,15 +49,15 @@ export type RoomColumns = { phase: Phase; paused: boolean };
 const RUNNING = `phase != 'ended' AND (active_at > ?1 OR (active_at > ?2 AND json_array_length(state, '$.players') > 0))`;
 const runningSince = (now: number) => [now - EMPTY_MS, now - RUNNING_MS];
 
-/** The games in play, oldest first, so each keeps its place on the TV. */
-export async function listRunning(): Promise<RunningGame[]> {
+/** A group's games in play, oldest first, so each keeps its place on the TV. */
+export async function listRunning(group: string): Promise<RunningGame[]> {
   const now = Date.now();
   const { results } = await db()
     .prepare(
       `SELECT code, kind, phase, paused, json_array_length(state, '$.players') AS players, active_at
-       FROM rooms WHERE ${RUNNING} ORDER BY rowid LIMIT ${MAX_RUNNING_GAMES}`
+       FROM rooms WHERE ${RUNNING} AND group_id = ?3 ORDER BY rowid LIMIT ${MAX_RUNNING_GAMES}`
     )
-    .bind(...runningSince(now))
+    .bind(...runningSince(now), group)
     .all<{ code: string; kind: string; phase: Phase; paused: number; players: number; active_at: number }>();
   return results.map(({ active_at, ...row }) => ({ ...row, paused: !!row.paused, away: active_at <= now - TV_MS }));
 }
@@ -66,7 +66,7 @@ export async function listRunning(): Promise<RunningGame[]> {
  * Saves a new game and returns its code, plus the private token of the device that
  * started it. `build` makes the state once the code and token are known.
  */
-export async function createRoom(kind: string, build: (code: string, master: string) => StoredRoom) {
+export async function createRoom(group: string, kind: string, build: (code: string, master: string) => StoredRoom) {
   const now = Date.now();
   const expired = now - ROOM_LIFETIME_MS;
   const [, , , open, running] = await db().batch([
@@ -74,7 +74,7 @@ export async function createRoom(kind: string, build: (code: string, master: str
     db().prepare('DELETE FROM seats WHERE code IN (SELECT code FROM rooms WHERE updated_at < ?)').bind(expired),
     db().prepare('DELETE FROM rooms WHERE updated_at < ?').bind(expired),
     db().prepare('SELECT COUNT(*) AS count FROM rooms'),
-    db().prepare(`SELECT COUNT(*) AS count FROM rooms WHERE ${RUNNING}`).bind(...runningSince(now)),
+    db().prepare(`SELECT COUNT(*) AS count FROM rooms WHERE ${RUNNING} AND group_id = ?3`).bind(...runningSince(now), group),
   ]);
   if (running.results[0].count >= MAX_RUNNING_GAMES) {
     throw new GameError('Four games are already going. Join one of them, or ask its game master to end it.');
@@ -86,25 +86,25 @@ export async function createRoom(kind: string, build: (code: string, master: str
     const code = Array.from({ length: 4 }, () => randomItem(CODE_LETTERS)).join('');
     const { meta } = await db()
       .prepare(
-        `INSERT INTO rooms (code, version, updated_at, state, kind, phase, paused, active_at)
-         VALUES (?, 1, ?, ?, ?, 'lobby', 0, ?) ON CONFLICT DO NOTHING`
+        `INSERT INTO rooms (code, version, updated_at, state, kind, phase, paused, active_at, group_id)
+         VALUES (?, 1, ?, ?, ?, 'lobby', 0, ?, ?) ON CONFLICT DO NOTHING`
       )
-      .bind(code, now, JSON.stringify(build(code, master)), kind, now)
+      .bind(code, now, JSON.stringify(build(code, master)), kind, now, group)
       .run();
     if (!meta.changes) continue;
     await db().prepare('INSERT OR REPLACE INTO seats (code, token, players, is_master) VALUES (?, ?, ?, 1)').bind(code, master, '[]').run();
-    tell(ALL_GAMES, { topic: 'games' });
+    tellGames(group);
     return { code, token: master };
   }
 }
 
 export async function loadRoom<Room>(code: string) {
   const row = await db()
-    .prepare('SELECT version, state, kind FROM rooms WHERE code = ?')
+    .prepare('SELECT version, state, kind, group_id FROM rooms WHERE code = ?')
     .bind(code.toUpperCase())
-    .first<{ version: number; state: string; kind: string }>();
+    .first<{ version: number; state: string; kind: string; group_id: string }>();
   if (!row) throw new GameError("There's no game with that code.", 404);
-  return { room: JSON.parse(row.state) as Room, version: row.version, kind: row.kind };
+  return { room: JSON.parse(row.state) as Room, version: row.version, kind: row.kind, group: row.group_id };
 }
 
 const seatsOf = (room: StoredRoom) => {
@@ -132,7 +132,7 @@ export async function changeRoom<Room extends StoredRoom>(
     const room = prepare(loaded.room);
     const seatsBefore = seatsOf(room);
     const listedBefore = listing(room, columns);
-    if (change(room) === false) return { room, version: loaded.version };
+    if (change(room) === false) return { room, version: loaded.version, group: loaded.group };
     const { phase, paused } = columns(room);
     const now = Date.now();
     const { meta } = await db()
@@ -145,8 +145,8 @@ export async function changeRoom<Room extends StoredRoom>(
     if (meta.changes) {
       if (seatsOf(room) !== seatsBefore) await saveSeats(room);
       tell(room.code, { topic: 'room', version: loaded.version + 1 });
-      if (listing(room, columns) !== listedBefore) tell(ALL_GAMES, { topic: 'games' });
-      return { room, version: loaded.version + 1 };
+      if (listing(room, columns) !== listedBefore) tellGames(loaded.group);
+      return { room, version: loaded.version + 1, group: loaded.group };
     }
     await new Promise((resolve) => setTimeout(resolve, randomInt(40 * (attempt + 1))));
   }
@@ -187,17 +187,17 @@ export async function markSeen(code: string, playerIds: string[], seen: Seen) {
   if (!unseen.length) return;
   const save = db().prepare('INSERT OR REPLACE INTO presence (code, player_id, seen_at) VALUES (?, ?, ?)');
   const [before] = await db().batch([
-    db().prepare('SELECT active_at FROM rooms WHERE code = ?').bind(code),
+    db().prepare('SELECT active_at, group_id FROM rooms WHERE code = ?').bind(code),
     ...unseen.map((id) => save.bind(code, id, now)),
     db().prepare('UPDATE rooms SET active_at = ? WHERE code = ?').bind(now, code),
   ]);
   unseen.forEach((id) => seen.set(id, now));
-  cameBack((before.results[0] as { active_at: number } | undefined)?.active_at, now);
+  cameBack(before.results[0], now);
 }
 
 /** The TV had dropped this game, so tell it that someone is back. */
-function cameBack(activeAt: number | undefined, now: number) {
-  if (activeAt !== undefined && activeAt <= now - TV_MS) tell(ALL_GAMES, { topic: 'games' });
+function cameBack(room: { active_at: number; group_id: string } | undefined, now: number) {
+  if (room && room.active_at <= now - TV_MS) tellGames(room.group_id);
 }
 
 /**
@@ -207,10 +207,10 @@ function cameBack(activeAt: number | undefined, now: number) {
 export async function markOpen(code: string) {
   const now = Date.now();
   const [before] = await db().batch([
-    db().prepare('SELECT active_at FROM rooms WHERE code = ?').bind(code),
+    db().prepare('SELECT active_at, group_id FROM rooms WHERE code = ?').bind(code),
     db().prepare('UPDATE rooms SET active_at = ?1 WHERE code = ?2 AND active_at < ?3').bind(now, code, now - SEEN_EVERY_MS),
   ]);
-  cameBack((before.results[0] as { active_at: number } | undefined)?.active_at, now);
+  cameBack(before.results[0], now);
 }
 
 /** True when nobody on the game master's device has been seen for a while, so someone else may take over. */
@@ -238,8 +238,8 @@ export async function seat(code: string, token: string | null): Promise<Seat | n
   return row && { players: JSON.parse(row.players), isMaster: !!row.is_master, paused: !!row.paused, phase: row.phase, kind: row.kind };
 }
 
-/** Which kind of game a code belongs to, or null if there's no such game. */
-export async function kindOf(code: string) {
-  const row = await db().prepare("SELECT kind FROM rooms WHERE code = ? AND phase != 'ended'").bind(code.toUpperCase()).first<{ kind: string }>();
+/** Which kind of game a code belongs to, or null if the group has no such game. */
+export async function kindOf(group: string, code: string) {
+  const row = await db().prepare("SELECT kind FROM rooms WHERE code = ? AND group_id = ? AND phase != 'ended'").bind(code.toUpperCase(), group).first<{ kind: string }>();
   return row ? row.kind : null;
 }

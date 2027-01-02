@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireFamily } from '../../../../../../lib/games/auth';
+import { requireGroup } from '../../../../../../lib/games/auth';
 import { readPhoto } from '../../../../../../lib/games/people';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireFamily(req);
-  if (denied) return denied;
-  const found = await readPhoto((await params).id);
+  const group = await requireGroup(req);
+  if (typeof group !== 'string') return group;
+  const found = await readPhoto(group, (await params).id);
   if (!found) return NextResponse.json({ error: 'Photo not found.' }, { status: 404 });
   return new NextResponse(found.photo, {
     headers: {

@@ -24,8 +24,7 @@ type Pool = { people: PoolPerson[]; cartoonsReady: boolean; max: number };
 export default function PhotosPage() {
   return (
     <div className={games.page}>
-      <h1 className={`${games.title} ${styles.title}`}>Family photos</h1>
-      <FamilyGate>
+      <FamilyGate heading={(group) => <h1 className={`${games.title} ${styles.title}`}>{group ? `${group.name} photos` : 'Photos'}</h1>}>
         <Photos />
       </FamilyGate>
     </div>

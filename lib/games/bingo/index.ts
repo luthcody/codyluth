@@ -219,7 +219,7 @@ const bingo: GameDefinition<BingoState, BingoView, BingoSettings> & { results(st
   start(ctx) {
     const settings = { ...DEFAULTS, ...ctx.settings };
     const sizes = sizesFor(ctx.people.length);
-    if (!sizes.length) throw new GameError(`Bingo needs at least ${MIN_POOL} family photos.`);
+    if (!sizes.length) throw new GameError(`Bingo needs at least ${MIN_POOL} photos.`);
     const size = settings.size !== 'auto' && sizes.includes(settings.size) ? settings.size : sizes[sizes.length - 1];
     const state: BingoState = {
       phase: 'play',

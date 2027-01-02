@@ -47,7 +47,7 @@ export default function Settings({ settings, set }: SettingsProps<BingoSettings>
           {choice('size', 4, '4 by 4')}
           {choice('size', 5, '5 by 5')}
         </div>
-        <small>4 by 4 needs 20 family photos and 5 by 5 needs 30. With fewer, cards are the biggest size that fits.</small>
+        <small>4 by 4 needs 20 photos and 5 by 5 needs 30. With fewer, cards are the biggest size that fits.</small>
       </fieldset>
 
       <fieldset>

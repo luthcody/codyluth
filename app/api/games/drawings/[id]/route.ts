@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireFamily } from '../../../../../lib/games/auth';
+import { requireGroup } from '../../../../../lib/games/auth';
 import { readStrokes, removeDrawing } from '../../../../../lib/games/drawings';
 
 type Context = { params: Promise<{ id: string }> };
@@ -7,9 +7,9 @@ const notFound = () => NextResponse.json({ error: 'That drawing has been taken d
 
 /** One drawing's lines: {"strokes":[[ink,size,x,y,...],...]}. A drawing never changes, so screens keep it. */
 export async function GET(req: NextRequest, { params }: Context) {
-  const denied = await requireFamily(req);
-  if (denied) return denied;
-  const strokes = await readStrokes((await params).id);
+  const group = await requireGroup(req);
+  if (typeof group !== 'string') return group;
+  const strokes = await readStrokes(group, (await params).id);
   if (!strokes) return notFound();
   // Already JSON, so it goes out as the text it was saved as.
   return new NextResponse(`{"strokes":${strokes}}`, {
@@ -17,9 +17,9 @@ export async function GET(req: NextRequest, { params }: Context) {
   });
 }
 
-/** Takes a drawing off the TV. Anyone in the family can. */
+/** Takes a drawing off the TV. Anyone in the group can. */
 export async function DELETE(req: NextRequest, { params }: Context) {
-  const denied = await requireFamily(req);
-  if (denied) return denied;
-  return (await removeDrawing((await params).id)) ? NextResponse.json({ removed: true }) : notFound();
+  const group = await requireGroup(req);
+  if (typeof group !== 'string') return group;
+  return (await removeDrawing(group, (await params).id)) ? NextResponse.json({ removed: true }) : notFound();
 }

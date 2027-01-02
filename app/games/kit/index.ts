@@ -7,6 +7,7 @@ export type { Person } from '../../../lib/games/types';
 export { Countdown, useClock } from './clock';
 export { Leaderboard, PlayerFace, useLeaderboard } from './faces';
 export { FamilyGate } from './gate';
+export { useGroup } from './group';
 export { InviteLink } from './invite';
 export { usePeople } from './people';
 export { JoinQr, Qr, useJoinUrl } from './qr';

@@ -13,6 +13,17 @@ Every push to `master` goes live. In the Worker's build settings, the build comm
 - The site runs as a Cloudflare Worker. Photos and live games are stored in the `codyluth-games` D1 database (see `wrangler.toml`), never in this repo.
 - `GAMES_FAMILY_CODE`, a secret on the Worker, is the old way in: a code people typed. It stops counting for good the first time the games are turned on from `/owner`, and can be deleted after that.
 
+### Groups
+
+The games are played by separate groups of people, such as Family and a group of friends. Each group has its own photos and people, leaderboards, drawings, running games (four at a time each) and sessions, and the owner turns each one on and off by itself at `/owner`.
+
+- A device is in one group at a time: the one whose QR code or invite link it opened last. Its cookie is made from that group's session code, and that's how the server knows (`requireGroup` in `lib/games/auth.ts`).
+- Every API route looks things up within the device's group. Another group's person, photo, drawing or game answers exactly as if it didn't exist, and so does its live connection. New routes must do the same: use `respond(req, handler, { code })` or `requireGroup(req, code)`, and pass the group on to whatever reads the database. `tests/owner.test.ts` ("groups") tries every route from the other group.
+- Only the owner sees across groups, to put someone in a second one ("Add people from another group"). That makes a copy with the same picture, so each group has its own name, picture and scores for them. `people.same_as` remembers they're the same person.
+- The texts of questions, ideas and cards (some written by OpenAI) are shared, since nothing in them is private. What each group has already had is in `seen_texts`. OpenAI's spending limit is one for all groups.
+- A phone remembers who uses it separately for each group.
+- Everything from before there were groups is in the first group, whose id is `family`.
+
 ### Turning the games on and off
 
 The owner signs in at `/owner` and turns the games on. That makes a random code that only goes round inside QR codes and invite links; a phone that scans or opens one is in until the games are turned off. Turning them off wipes the code, which locks out every phone and TV at once and stops anything that costs money. Photos, drawings and scores stay in the database.

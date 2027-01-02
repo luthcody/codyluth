@@ -48,7 +48,7 @@ const entries: GameEntry[] = [
   {
     kind: 'bingo',
     name: 'Family Bingo',
-    blurb: 'Stamp the family faces as the TV calls them. Easy enough for the little ones.',
+    blurb: 'Stamp the faces as the TV calls them. Easy enough for the little ones.',
     accent: 'var(--hot)',
     Phone: dynamic(() => import('./bingo/phone')),
     Tv: dynamic(() => import('./bingo/tv')),
@@ -104,7 +104,7 @@ export const cards: GameCard[] = [
   {
     kind: 'guess-who',
     name: 'Family Guess Who',
-    blurb: 'Two teams, one mystery family member each.',
+    blurb: 'Two teams, one mystery person each.',
     accent: 'var(--team-blue)',
     Art: dynamic(() => import('./guess-who/art')),
   },

@@ -4,5 +4,5 @@ import { leaderboard } from '../../../../lib/games/kit/scores';
 
 /** ?kind=guess-who gives that game's leaderboard. */
 export async function GET(req: NextRequest) {
-  return respond(req, async () => ({ rows: await leaderboard(req.nextUrl.searchParams.get('kind') || '') }));
+  return respond(req, async (group) => ({ rows: await leaderboard(group, req.nextUrl.searchParams.get('kind') || '') }));
 }

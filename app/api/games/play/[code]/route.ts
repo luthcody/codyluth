@@ -6,10 +6,10 @@ type Context = { params: Promise<{ code: string }> };
 
 export async function GET(req: NextRequest, { params }: Context) {
   const { code } = await params;
-  return respond(req, async () => ({ room: await viewGame(code, tokenOf(req)) }));
+  return respond(req, async () => ({ room: await viewGame(code, tokenOf(req)) }), { code });
 }
 
 export async function POST(req: NextRequest, { params }: Context) {
   const { code } = await params;
-  return respond(req, async () => actGame(code, tokenOf(req), await req.json().catch(() => null)));
+  return respond(req, async () => actGame(code, tokenOf(req), await req.json().catch(() => null)), { code });
 }

@@ -1,15 +1,17 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { FAMILY } from '../../../lib/games/family';
 import { Person, PoolPerson } from '../../../lib/games/types';
 import games from '../games.module.scss';
 import { api, showError } from '../guess-who/api';
 import Face from '../guess-who/face';
 import { checkFaces } from '../guess-who/live-faces';
 import { useCropper } from '../photos/cropper';
+import { useGroup } from './group';
 import styles from './kit.module.scss';
 
-/** Someone who uses this phone: a family member from the photos, or a guest with just a name. */
+/** Someone who uses this phone: a person from the group's photos, or a guest with just a name. */
 export type Who = { person: Person } | { guest: string };
 
 export const whoName = (who: Who) => ('person' in who ? who.person.name : who.guest);
@@ -17,12 +19,14 @@ export const whoKey = (who: Who) => ('person' in who ? `p:${who.person.id}` : `g
 /** What to send when this person joins a game. */
 export const joinBody = (who: Who) => ('person' in who ? { personId: who.person.id } : { name: who.guest });
 
-const KEY = 'games:who';
+// Each group has other people in it, so a phone that is in two remembers who uses it in each.
+const keyOf = (group: string) => `games:who:${group}`;
+const OLD_KEY = 'games:who'; // from before there were groups, when everyone was in the first one
 const CHANGED = 'games-who';
 
-function read(): Who[] {
+function read(group: string): Who[] {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) || '[]');
+    const saved = JSON.parse(localStorage.getItem(keyOf(group)) || (group === FAMILY && localStorage.getItem(OLD_KEY)) || '[]');
     if (!Array.isArray(saved)) return [];
     // Whatever an older version of the site saved here must not be able to crash this one.
     return saved.flatMap((who): Who[] => {
@@ -37,9 +41,9 @@ function read(): Who[] {
   }
 }
 
-function write(list: Who[]) {
+function write(group: string, list: Who[]) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(list));
+    localStorage.setItem(keyOf(group), JSON.stringify(list));
   } catch {
     // Private browsing: they'll pick again next time.
   }
@@ -47,13 +51,15 @@ function write(list: Who[]) {
 }
 
 /**
- * The people who use this phone. They pick themselves once, and it follows them into every game.
- * Null until it has been read, which can only happen in the browser.
+ * The people who use this phone in the group it's in. They pick themselves once, and it follows
+ * them into every game. Null until it has been read, which can only happen in the browser.
  */
 export function useWho() {
+  const group = useGroup()?.id;
   const [who, setWho] = useState<Who[] | null>(null);
   useEffect(() => {
-    const load = () => setWho(read());
+    if (!group) return;
+    const load = () => setWho(read(group));
     load();
     window.addEventListener(CHANGED, load);
     window.addEventListener('storage', load);
@@ -61,8 +67,9 @@ export function useWho() {
       window.removeEventListener(CHANGED, load);
       window.removeEventListener('storage', load);
     };
-  }, []);
-  return [who, write] as const;
+  }, [group]);
+  const save = useCallback((list: Who[]) => group && write(group, list), [group]);
+  return [who, save] as const;
 }
 
 /** Keeps only the people who are still in the family photos, with their latest names and pictures. */
@@ -79,20 +86,21 @@ function current(who: Who[], people: Person[]) {
  * removed from the photos comes off the phone too, wherever they were removed from.
  */
 function useCurrentWho() {
+  const group = useGroup()?.id;
   const [who, setWho] = useWho();
   const checked = useRef(false);
   const hasPeople = !!who?.some((one) => 'person' in one);
   useEffect(() => {
-    if (!who || !hasPeople || checked.current) return;
+    if (!group || !who || !hasPeople || checked.current) return;
     checked.current = true;
     api('/people').then(
       ({ people }: { people: Person[] }) => {
-        const next = current(read(), people);
-        if (JSON.stringify(next) !== JSON.stringify(read())) write(next);
+        const next = current(read(group), people);
+        if (JSON.stringify(next) !== JSON.stringify(read(group))) setWho(next);
       },
       () => undefined, // not signed in, or offline: try again on the next page
     );
-  }, [who, hasPeople]);
+  }, [group, who, setWho, hasPeople]);
   return [who, setWho] as const;
 }
 
@@ -319,7 +327,7 @@ function Selfie({ cartoons, onAdded, onCancel }: { cartoons: boolean; onAdded: (
     <form className={styles.who} onSubmit={add}>
       {cropper}
       <h2 className={styles.whoTitle}>Add yourself</h2>
-      <p>Take a photo of your face. You&apos;ll join the family photos and show up in the games{cartoons ? ', as a cartoon once it has been drawn' : ''}.</p>
+      <p>Take a photo of your face. You&apos;ll join the photos and show up in the games{cartoons ? ', as a cartoon once it has been drawn' : ''}.</p>
       {/* capture="user" opens the front camera on a phone, and a file picker on a computer. */}
       <input
         ref={input}

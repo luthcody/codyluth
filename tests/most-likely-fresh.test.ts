@@ -9,7 +9,7 @@ setUpDatabase();
 afterEach(() => vi.restoreAllMocks());
 
 const stored = async () =>
-  (await database.prepare('SELECT key, source, asked_at FROM most_likely_questions').all<{ key: string; source: string; asked_at: number | null }>()).results;
+  (await database.prepare('SELECT key, source, s.dealt_at AS asked_at FROM most_likely_questions LEFT JOIN seen_texts s USING (key)').all<{ key: string; source: string; asked_at: number | null }>()).results;
 
 /** What OpenAI would send back for these endings. */
 const reply = (endings: unknown) => ({
@@ -23,7 +23,7 @@ describe('fresh questions', () => {
     const seen = new Set<string>();
     const games = Math.floor(PROMPTS.length / 12);
     for (let i = 0; i < games; i++) {
-      const { questions } = await dealQuestions(12, 1000 + i);
+      const { questions } = await dealQuestions('family', 12, 1000 + i);
       expect(questions).toHaveLength(12 + SPARES);
       expect(new Set(questions).size).toBe(questions.length);
       for (const text of questions.slice(0, 12)) {
@@ -35,7 +35,7 @@ describe('fresh questions', () => {
 
     // Fewer than a game's worth are left: those come first, then the ones from the very first game.
     const left = PROMPTS.length - games * 12;
-    const { questions, unusedLeft } = await dealQuestions(12, 5000);
+    const { questions, unusedLeft } = await dealQuestions('family', 12, 5000);
     expect(unusedLeft).toBe(0);
     expect(questions.slice(0, left).every((text) => !seen.has(text))).toBe(true);
     const firstGame = (await stored()).filter((row) => row.asked_at === 5000).length;
@@ -64,10 +64,10 @@ describe('fresh questions', () => {
   });
 
   it('has more written through the shared OpenAI helper, and uses them like any other', async () => {
-    expect(await writeMoreQuestions()).toBe(0); // no key: nothing is asked for
+    expect(await writeMoreQuestions('family')).toBe(0); // no key: nothing is asked for
     env.OPENAI_API_KEY = 'made-up';
     const asked = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(reply(['hum a tune without noticing', 'burn dinner', 'name every houseplant'])));
-    expect(await writeMoreQuestions()).toBe(2);
+    expect(await writeMoreQuestions('family')).toBe(2);
     expect(asked).toHaveBeenCalledTimes(1);
     const sent = JSON.parse(String(asked.mock.calls[0][1]!.body));
     expect(sent.input).toContain('- burn dinner');
@@ -75,7 +75,7 @@ describe('fresh questions', () => {
     expect((await database.prepare("SELECT count FROM openai_usage WHERE kind = 'text'").first<{ count: number }>())!.count).toBe(1);
 
     const everything = new Set<string>();
-    for (let i = 0; i < 10; i++) (await dealQuestions(12, i + 1)).questions.slice(0, 12).forEach((text) => everything.add(text));
+    for (let i = 0; i < 10; i++) (await dealQuestions('family', 12, i + 1)).questions.slice(0, 12).forEach((text) => everything.add(text));
     expect(everything.has('hum a tune without noticing')).toBe(true);
     expect(everything.size).toBe(PROMPTS.length + 2);
   });
@@ -84,8 +84,8 @@ describe('fresh questions', () => {
     env.OPENAI_API_KEY = 'made-up';
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ error: 'no' }, { status: 500 }));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    expect(await writeMoreQuestions()).toBe(0);
-    expect((await dealQuestions(8)).questions).toHaveLength(8 + SPARES);
+    expect(await writeMoreQuestions('family')).toBe(0);
+    expect((await dealQuestions('family', 8)).questions).toHaveLength(8 + SPARES);
   });
 });
 

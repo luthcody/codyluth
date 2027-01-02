@@ -1,4 +1,5 @@
-// Leaderboards: each family member's games, wins and points for each kind of game.
+// Leaderboards: each person's games, wins and points for each kind of game. Someone who is in two
+// groups is a different person in each, so every group has its own leaderboards.
 
 import { db } from '../cloudflare';
 import { Person } from '../types';
@@ -27,15 +28,15 @@ export async function recordResults(kind: string, players: { id: string; person?
   await db().batch(Array.from(rows, ([personId, result]) => save.bind(kind, personId, result.won ? 1 : 0, whole(result.points), now)));
 }
 
-/** The best players of one kind of game: most wins first, then most points. People since removed from the pool drop out. */
-export async function leaderboard(kind: string, limit = 20): Promise<LeaderboardRow[]> {
+/** A group's best players of one kind of game: most wins first, then most points. People since removed from the pool drop out. */
+export async function leaderboard(group: string, kind: string, limit = 20): Promise<LeaderboardRow[]> {
   const { results } = await db()
     .prepare(
       `SELECT p.id, p.name, p.focus, p.version, s.games, s.wins, s.points
        FROM scores s JOIN people p ON p.id = s.person_id
-       WHERE s.kind = ? ORDER BY s.wins DESC, s.points DESC, s.games, p.name LIMIT ?`
+       WHERE s.kind = ? AND p.group_id = ? ORDER BY s.wins DESC, s.points DESC, s.games, p.name LIMIT ?`
     )
-    .bind(kind, limit)
+    .bind(kind, group, limit)
     .all<{ id: string; name: string; focus: string; version: number; games: number; wins: number; points: number }>();
   return results.map(({ id, name, focus, version, games, wins, points }) => ({
     person: { id, name, focus: JSON.parse(focus), version },

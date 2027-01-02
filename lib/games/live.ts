@@ -4,6 +4,7 @@
 // progress, which everyone may watch anyway. See LiveRoom in worker.ts.
 
 import { keepGoing, liveRooms } from './cloudflare';
+import { withinGroup } from './family';
 
 export type News =
   /** The family game changed. */
@@ -12,11 +13,14 @@ export type News =
   | { topic: 'mini'; id: string; version: number; players: string[] }
   /** Sketch and Guess: the next strokes of the drawing called `sheet`. `ops` is what the artist's phone sent. */
   | { topic: 'ink'; sheet: string; seq: number; ms: number; ops: unknown[] }
-  /** To ALL_GAMES only: a game started, ended, or changed in the list of running games. */
+  /** To a group's ALL_GAMES only: a game started, ended, or changed in the list of running games. */
   | { topic: 'games' };
 
 /** Stands in for a game's code, for screens that show the list of running games. No real code has an I or an L in it. */
 export const ALL_GAMES = 'LIST';
+
+/** Tells a group's screens that its list of running games changed. */
+export const tellGames = (group: string) => tell(withinGroup(ALL_GAMES, group), { topic: 'games' });
 
 /** Sends news to everyone who has this game open. Never slows a move down or makes it fail: screens still check now and then. */
 export function tell(code: string, news: News) {

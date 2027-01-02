@@ -22,7 +22,7 @@ export type RaceState = {
 const race: MiniRules<RaceState, RaceState> = {
   start(_first, pool) {
     const named = pool.filter((person) => person.name && person.name !== UNNAMED);
-    if (named.length < MIN_FACES) throw new GameError(`Face Race needs at least ${MIN_FACES} family photos with names.`);
+    if (named.length < MIN_FACES) throw new GameError(`Face Race needs at least ${MIN_FACES} photos with names.`);
     const people = shuffle(named).slice(0, named.length >= MAX_FACES ? MAX_FACES : MIN_FACES);
     const places = people.map((_, i) => i);
     const finds: RaceState['finds'] = [];

@@ -3,7 +3,7 @@ import { Metadata } from 'next';
 import Play from './play';
 
 export const metadata: Metadata = {
-  title: 'Family games | Cody Luth',
+  title: 'Games | Cody Luth',
   robots: { index: false, follow: false },
 };
 

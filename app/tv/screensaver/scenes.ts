@@ -197,7 +197,7 @@ const AWARDS = [
   'Tells the best stories',
   'Laughs the loudest',
   'Undefeated at hide and seek',
-  'Best face in the family (this minute)',
+  'Best face in the room (this minute)',
   'Ready to play. Are you?',
   'Official snack tester',
   'Has the winning smile',

@@ -7,6 +7,8 @@ import { Person } from '../types';
 
 /** Stands in for a game's code, for mini games played without a family game. No real code has an I in it. */
 export const LOUNGE = 'MINI';
+/** In the database and in live news every group has its own, such as MINI:family. */
+export const isLounge = (code: string) => code.startsWith(LOUNGE);
 /** There, family members go by their id in the family photos, and guests by this and their name. */
 export const GUEST = 'guest:';
 

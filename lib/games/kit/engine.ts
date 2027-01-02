@@ -63,9 +63,9 @@ function context(room: Room, seen: Seen, people: Person[] = []): Ctx {
   };
 }
 
-export async function createGame(kind: string) {
+export async function createGame(group: string, kind: string) {
   const rules = rulesOf(kind);
-  return createRoom(kind, (code, master): Room => ({
+  return createRoom(group, kind, (code, master): Room => ({
     code,
     kind,
     phase: 'lobby',
@@ -171,10 +171,12 @@ async function view(room: Room, version: number, token: string | null, seen: See
 export async function actGame(code: string, givenToken: string | null, body: any) {
   // The first person to join on a device gives it its token. The device that made the game already has one.
   const token = givenToken || (body?.type === 'join' ? randomHex(24) : null);
-  const people = body?.type === 'start' ? await listPeople() : [];
+  const wantsPeople = body?.type === 'start' || (body?.type === 'join' && body.personId);
+  const group = wantsPeople ? (await loadRoom<Room>(code)).group : '';
+  const people = body?.type === 'start' ? await listPeople(group) : [];
   // Someone joining as themselves, rather than as a guest with a typed name.
-  const joiner = body?.type === 'join' && body.personId ? await getPerson(body.personId) : null;
-  if (body?.type === 'join' && body.personId && !joiner) throw new GameError("That person isn't in the family photos any more.", 404);
+  const joiner = body?.type === 'join' && body.personId ? await getPerson(group, body.personId) : null;
+  if (body?.type === 'join' && body.personId && !joiner) throw new GameError("That person isn't in the photos any more.", 404);
   const seen = await loadSeen(code);
   // Whoever sent this is here, even if their last check-in was a while ago.
   const sender = givenToken ? await seat(code, givenToken) : null;

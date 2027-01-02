@@ -1,42 +1,69 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { letIn } from '../../../../lib/games/auth';
-import { hasDatabase } from '../../../../lib/games/cloudflare';
-import { isOwner } from '../../../../lib/games/owner';
+import { saveGroup } from '../../../../lib/games/groups';
+import { GameError } from '../../../../lib/games/kit/store';
+import { problem, requireOwner } from '../../../../lib/games/owner';
+import { copyPeople } from '../../../../lib/games/people';
 import { approveTv, ownerView, turnOff, turnOn } from '../../../../lib/games/sessions';
 
-const problem = (error: string, status: number) => NextResponse.json({ error }, { status });
-
-async function refuse(req: NextRequest) {
-  try {
-    if (!(await isOwner(req))) return problem('Only the owner can do that.', 403);
-  } catch (error) {
-    console.error("Couldn't check who this is with Clerk", error);
-    return problem("Couldn't check your sign-in just now. Try again in a moment.", 503);
-  }
-  return hasDatabase() ? null : problem('The games database is not connected here.', 503);
-}
-
-/** How things stand. The owner's own device is let in too whenever the games are on. */
-async function answer(req: NextRequest) {
+/** How things stand in every group. With `enter`, this device is let in to that group too, if its games are on. */
+async function answer(req: NextRequest, enter?: string) {
   const view = await ownerView();
   const response = NextResponse.json(view, { headers: { 'Cache-Control': 'no-store' } });
-  return view.pass ? letIn(req, response, view.pass) : response;
+  const pass = view.groups.find((group) => group.id === enter)?.pass;
+  return pass ? letIn(req, response, pass) : response;
 }
 
 export async function GET(req: NextRequest) {
-  return (await refuse(req)) || answer(req);
+  return (await requireOwner(req)) || answer(req);
 }
 
-/** {type: 'on'} and {type: 'off'} unlock and lock the games. {type: 'tv', id} lets a TV in. */
+/**
+ * {type: 'on' | 'off', group} unlocks and locks a group's games. {type: 'enter', group} puts this
+ * device in a group. {type: 'tv', id, group} lets a TV in to one. {type: 'add', name} and
+ * {type: 'rename', group, name} make and name groups. {type: 'copy', people, group} puts people
+ * from other groups in this one too.
+ */
 export async function POST(req: NextRequest) {
-  const refused = await refuse(req);
+  const refused = await requireOwner(req);
   if (refused) return refused;
   const body = await req.json().catch(() => null);
-  if (body?.type === 'on') await turnOn();
-  else if (body?.type === 'off') await turnOff();
-  else if (body?.type === 'tv' && typeof body.id === 'string') {
-    if (!(await ownerView()).on) return problem('Turn the games on first.', 409);
-    if (!(await approveTv(body.id))) return problem('That TV stopped waiting. Get a new code on it and scan that.', 404);
-  } else return problem('Unknown request.', 400);
-  return answer(req);
+  try {
+    if (body?.type === 'add') {
+      await saveGroup(body.name);
+      return answer(req);
+    }
+    const group = (await ownerView()).groups.find(({ id }) => id === body?.group);
+    if (!group) return problem("There's no group like that.", 404);
+    switch (body.type) {
+      case 'on':
+        await turnOn(group.id);
+        return answer(req, group.id);
+      case 'off':
+        await turnOff(group.id);
+        return answer(req);
+      case 'enter':
+        return group.on ? answer(req, group.id) : problem('Turn the games on first.', 409);
+      case 'rename':
+        await saveGroup(body.name, group.id);
+        return answer(req);
+      case 'tv':
+        if (!group.on) return problem('Turn the games on first.', 409);
+        if (typeof body.id !== 'string' || !(await approveTv(body.id, group.id))) {
+          return problem('That TV stopped waiting. Get a new code on it and scan that.', 404);
+        }
+        return answer(req);
+      case 'copy':
+        if (!Array.isArray(body.people) || body.people.length > 200 || !body.people.every((id: unknown) => typeof id === 'string')) {
+          return problem('Pick someone first.', 400);
+        }
+        await copyPeople(body.people, group.id);
+        return answer(req);
+      default:
+        return problem('Unknown request.', 400);
+    }
+  } catch (error) {
+    if (error instanceof GameError) return problem(error.message, error.status);
+    throw error;
+  }
 }
