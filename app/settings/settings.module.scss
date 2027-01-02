@@ -1,0 +1,41 @@
+@import '../../static/variables.scss';
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 760px;
+  margin-bottom: 28px;
+  border-bottom: 2px solid $line;
+
+  button {
+    flex: none;
+  }
+}
+
+.sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+
+.section {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  margin-bottom: -2px;
+  border-bottom: 4px solid transparent;
+  color: $strong;
+  font-weight: 700;
+  text-decoration: none;
+
+  &[aria-current] {
+    border-color: $accent;
+  }
+
+  &:focus-visible {
+    outline: 3px solid $strong;
+    outline-offset: 3px;
+  }
+}

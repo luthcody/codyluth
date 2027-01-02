@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Play } from '../lib/games/plays';
-import { byDay, byKind, counted, duration, summarize } from '../app/owner/stats-math';
+import { byDay, byKind, counted, duration, summarize } from '../app/settings/games/stats-math';
 
 const MIN = 60 * 1000;
 const now = new Date(2027, 0, 10, 20, 0).getTime();

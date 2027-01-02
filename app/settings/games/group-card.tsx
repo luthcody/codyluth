@@ -1,13 +1,13 @@
 import React, { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { GroupView } from '../../lib/games/sessions';
-import games from '../games/games.module.scss';
-import { SendLink } from '../games/kit/invite';
-import { Padlock } from '../games/kit/locked';
-import { ConfirmButton } from '../games/kit/master';
-import { Qr, joinUrl } from '../games/kit/qr';
+import type { GroupView } from '../../../lib/games/sessions';
+import games from '../../games/games.module.scss';
+import { SendLink } from '../../games/kit/invite';
+import { Padlock } from '../../games/kit/locked';
+import { ConfirmButton } from '../../games/kit/master';
+import { Qr, joinUrl } from '../../games/kit/qr';
 import CopyPeople from './copy-people';
-import styles from './owner.module.scss';
+import styles from './games.module.scss';
 import type { Ask } from './panel';
 
 const MAX_NAME = 24;

@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import { burst } from '../guess-who/effects';
 import { cards } from '../registry';
 import styles from './locked.module.scss';
@@ -69,9 +68,6 @@ export function Locked({ notice, children }: { notice?: string; children?: React
           </li>
         ))}
       </ul>
-      <p className={styles.owner}>
-        <Link href="/owner">Owner sign-in</Link>
-      </p>
     </section>
   );
 }

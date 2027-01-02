@@ -14,6 +14,9 @@ const config = {
         destination: 'https://www.codyluth.com/:path*',
         permanent: true,
       },
+      // Where the settings used to be. Keeps what comes after the ?, which a locked TV's QR code needs.
+      { source: '/owner', destination: '/settings/games', permanent: false },
+      { source: '/settings', destination: '/settings/games', permanent: false },
     ];
   },
 };

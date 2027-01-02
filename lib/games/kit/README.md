@@ -150,7 +150,7 @@ locked page until the device is let in, and again as soon as the games are turne
    with `id`, `name`, `online` and now `person`.
 
 ## QR codes and being let in
-- The owner turns the games on and off at `/owner` (`lib/games/sessions.ts`). Every request checks
+- The owner turns the games on and off at `/settings/games` (`lib/games/sessions.ts`). Every request checks
   that they're on: start each new API route with `requireGroup` (which also says which group the device is in, see "Groups" in the main README), or use `respond`, and add it to
   `familyOnly` in `tests/helpers.ts`.
 - A screen that is in can make a QR code with `<JoinQr code="ABCD" />`. It leads to

@@ -1,4 +1,4 @@
-import type { Play } from '../../lib/games/plays';
+import type { Play } from '../../../lib/games/plays';
 
 /** A game that was started and dropped within this long never really started, and isn't counted. */
 export const MIN_MS = 60 * 1000;

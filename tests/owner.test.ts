@@ -1,5 +1,8 @@
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+import * as account from '../app/api/account/route';
+import { sectionsFor } from '../lib/sections';
 import { FAMILY_CODE, addPeople, call, database, env, familyOnly, jpeg, setUpDatabase, signIn, startGame } from './helpers';
 
 setUpDatabase();
@@ -69,6 +72,20 @@ describe('who the owner is', () => {
       expect((await ask({ type: 'on', group: 'family' }, bearer)).status, why).toBe(403);
     }
     expect((await call('/owner')).status).toBe(403); // being let in to the games isn't enough
+  });
+
+  it('opens only the sections that an account has the role for', async () => {
+    const sections = async (bearer?: string) =>
+      (await (await account.GET(new NextRequest('https://site.test/api/account', { headers: bearer ? { authorization: `Bearer ${bearer}` } : {} }))).json()).sections;
+    expect(await sections(await token())).toEqual([{ id: 'games', name: 'Games' }]);
+    expect(await sections(await token({ sub: 'user_other' }))).toEqual([]); // can log in, but was given nothing
+    expect(await sections(await token({ sub: undefined }))).toEqual([]);
+    expect(await sections()).toEqual([]);
+    expect(sectionsFor(null)).toEqual([]);
+
+    env.OWNER_USER_ID = ''; // not set up: nobody is the owner, not even an account without an id
+    expect(await sections(await token({ sub: '' }))).toEqual([]);
+    expect(await sections(await token())).toEqual([]);
   });
 
   it("doesn't mistake a problem at Clerk for a stranger", async () => {

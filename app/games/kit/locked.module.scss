@@ -160,11 +160,6 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   }
 }
 
-.owner a {
-  color: $muted;
-  font-size: 15px;
-}
-
 @keyframes arrive {
   from {
     opacity: 0;

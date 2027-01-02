@@ -6,6 +6,7 @@ import { Metadata, Viewport } from 'next';
 import '../static/global.scss'
 import { Arrive, Dots } from './dots';
 import { Fresh } from './fresh';
+import LoginLink from './login/link';
 
 export const metadata: Metadata = {
     title: 'Cody Luth',
@@ -35,6 +36,7 @@ export default function RootLayout({
                     <div className={styles.links}>
                         <Link href="/games" className={styles.link}>Games</Link>
                         <a href="https://github.com/luthcody" target="_blank" rel="noreferrer" className={styles.link}>GitHub</a>
+                        <LoginLink className={styles.link} />
                     </div>
                 </nav>
                 <main>

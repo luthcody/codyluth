@@ -80,7 +80,7 @@ export default function Locked({ onDone, onCancel }: { onDone: () => void; /** G
       <div className={styles.connect}>
         {link ? (
           <>
-            <Qr value={`${window.location.origin}/owner?tv=${link.id}`} className={styles.qr} />
+            <Qr value={`${window.location.origin}/settings/games?tv=${link.id}`} className={styles.qr} />
             <p>
               <strong>Cody, scan this with your phone</strong>
               <br />
