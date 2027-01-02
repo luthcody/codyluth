@@ -90,7 +90,7 @@ Screens hear about changes at once through a WebSocket, one per game a page has 
   and every 12 to 14 seconds besides. That last look is what marks a player as here, so don't make it rarer than
   every 20 seconds. Whenever the connection is down it goes back to every 1.5 seconds.
 - So if your `view` or `needs` changes just by time passing, say when: through `due`, or `needsUntil` for `needs`.
-- `ALL_GAMES` stands in for a code to hear that the list of running games changed (the TV and the games page).
+- `ALL_GAMES` stands in for a code to hear that the list of running games changed (the TV and the games page). Each group has its own, which the server sorts out.
 - The Worker's side is `LiveRoom` in `worker.ts`, a Durable Object per game code that stores nothing.
   It needs the family cookie and the site's own origin. It isn't there in tests, `next dev` or previews.
 
@@ -151,7 +151,7 @@ locked page until the device is let in, and again as soon as the games are turne
 
 ## QR codes and being let in
 - The owner turns the games on and off at `/owner` (`lib/games/sessions.ts`). Every request checks
-  that they're on: start each new API route with `requireFamily`, or use `respond`, and add it to
+  that they're on: start each new API route with `requireGroup` (which also says which group the device is in, see "Groups" in the main README), or use `respond`, and add it to
   `familyOnly` in `tests/helpers.ts`.
 - A screen that is in can make a QR code with `<JoinQr code="ABCD" />`. It leads to
   `/games/join#ABCD.<pass>`, where the pass is the session's random code. It lets a phone in, and
