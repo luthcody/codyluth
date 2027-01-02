@@ -91,10 +91,58 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
 // ---- turning the games on and off
 
 .panel {
-  max-width: 720px;
+  max-width: 760px;
+}
 
-  > button + p {
-    margin-top: 14px;
+.lead {
+  margin-bottom: 28px;
+}
+
+.group {
+  margin-bottom: 24px;
+  padding: clamp(18px, 4vw, 30px);
+  border: 2px solid $line;
+  border-radius: 24px;
+  background: $panel;
+
+  &.on {
+    border-color: $accent;
+  }
+
+  h3 {
+    margin-bottom: 8px;
+    font-size: 20px;
+  }
+
+  h4 {
+    margin: 18px 0 0;
+    font-size: 16px;
+  }
+}
+
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin-top: 14px;
+}
+
+.copy,
+.nameForm {
+  margin-top: 22px;
+}
+
+.nameForm {
+  label {
+    display: block;
+    margin-bottom: 12px;
+  }
+
+  input {
+    display: block;
+    width: 100%;
+    max-width: 360px;
+    margin-top: 8px;
   }
 }
 
@@ -116,11 +164,12 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
   display: flex;
   align-items: center;
   gap: clamp(16px, 4vw, 28px);
-  margin-bottom: 28px;
+  margin-bottom: 22px;
 
-  h1 {
-    margin-bottom: 8px;
-    font-size: clamp(28px, 7vw, 52px);
+  h2 {
+    margin: 0 0 4px;
+    font-size: clamp(24px, 5.5vw, 36px);
+    overflow-wrap: anywhere;
   }
 
   p {
@@ -130,7 +179,7 @@ $spring: cubic-bezier(0.3, 1.6, 0.5, 1);
 
 .stateLock {
   flex: none;
-  width: clamp(60px, 14vw, 92px);
+  width: clamp(44px, 10vw, 62px);
   overflow: visible;
 
   path {

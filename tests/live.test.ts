@@ -29,7 +29,7 @@ async function newGame(kind: string, names: string[]) {
   for (const name of names) await send({ type: 'join', name });
   return { code, send };
 }
-const list = () => sent.filter(([name]) => name === 'LIST').length;
+const list = () => sent.filter(([name]) => name === 'LIST:family').length;
 
 it('tells the list of running games about what it shows, and nothing else', async () => {
   const { send } = await newGame('sketch', ['Ann', 'Ben', 'Cat', 'Dan']);

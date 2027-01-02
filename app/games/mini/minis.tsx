@@ -383,7 +383,7 @@ function Menu({
   const to = others.find((p) => p.id === rival && !summary.busy.includes(p.id));
   const meBusy = summary.busy.includes(me);
   const state = (p: KitPlayer) =>
-    summary.busy.includes(p.id) ? 'In a mini game' : !here(p) ? (elsewhere.includes(p.id) ? 'In a family game' : alone ? 'Not here now' : 'Phone is away') : summary.needed.includes(p.id) ? 'Taking a turn' : 'Free now';
+    summary.busy.includes(p.id) ? 'In a mini game' : !here(p) ? (elsewhere.includes(p.id) ? 'In a game' : alone ? 'Not here now' : 'Phone is away') : summary.needed.includes(p.id) ? 'Taking a turn' : 'Free now';
 
   return (
     <div className={styles.menu}>

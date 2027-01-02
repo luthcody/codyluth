@@ -83,7 +83,7 @@ function start(ctx: GameCtx): State {
   const settings = cleanSettings(ctx.settings);
   // Someone whose photo hasn't been given a name yet can't be voted for.
   const people = ctx.people.filter((p) => p.name && p.name !== UNNAMED);
-  if (people.length < MIN_LINEUP) throw new GameError(`Add at least ${MIN_LINEUP} family photos with names first.`);
+  if (people.length < MIN_LINEUP) throw new GameError(`Add at least ${MIN_LINEUP} photos with names first.`);
   const state: State = {
     phase: 'intro',
     rounds: settings.rounds,
@@ -308,7 +308,7 @@ function awardsOf(state: State, ctx: GameCtx): Award[] {
   if (state.showVoters && agreed.most > 0)
     for (const id of agreed.ids.slice(0, 3)) {
       const name = playerName(id);
-      if (name) awards.push({ title: 'Knows this family best', detail: `${name} voted with the room ${times(agreed.most)}`, playerId: id, playerName: name });
+      if (name) awards.push({ title: 'Knows this crowd best', detail: `${name} voted with the room ${times(agreed.most)}`, playerId: id, playerName: name });
     }
 
   if (state.showVoters) {

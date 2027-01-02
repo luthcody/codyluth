@@ -159,7 +159,7 @@ export function Table({ code, info: listed, mainGame, players, mine, needed, tok
     const why = {
       needed: `${rival.name} is taking a turn in ${mainGame}.`,
       offline: mainGame ? `${rival.name}'s phone is away.` : `${rival.name} isn't here right now.`,
-      playing: `${rival.name} is in a family game.`,
+      playing: `${rival.name} is in a game.`,
       closed: mainGame ? `${rival.name} is back in ${mainGame}.` : `${rival.name} has put it away for now.`,
     }[away];
     status = `${why} ${turn.length ? 'You can still move.' : 'This waits for them.'}`;

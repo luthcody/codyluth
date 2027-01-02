@@ -23,18 +23,18 @@ const isKind = (kind: unknown): kind is MiniKind => typeof kind === 'string' && 
 export type Attention = { players: Pick<KitPlayer, 'id' | 'name' | 'online'>[]; needed: string[]; playing?: string[] };
 
 /** The people on the asking phone. Everything here starts by checking they're in the family game. */
-async function enter(rawCode: string, token: string | null) {
+async function enter(group: string, rawCode: string, token: string | null) {
   const code = rawCode.toUpperCase();
   if (code === LOUNGE) {
-    const lounge = await enterLounge(token);
+    const lounge = await enterLounge(group, token);
     if (!lounge.mine.length) throw new GameError("Pick who's on this phone first.", 403);
-    return lounge as { code: string; mine: string[]; room: Attention };
+    return { ...lounge, group } as { group: string; code: string; mine: string[]; room: Attention };
   }
   const seat = await seatOf(code, token);
   if (!seat?.players.length) throw new GameError('Join the game first.', 403);
   if (seat.phase === 'ended') throw new GameError('This game has ended.');
   const room: Attention = await (seat.kind === 'guess-who' ? guessWhoAttention(code) : kitAttention(code));
-  return { code, mine: seat.players, room };
+  return { group, code, mine: seat.players, room };
 }
 
 type Entered = Awaited<ReturnType<typeof enter>>;
@@ -81,7 +81,7 @@ function begin(duel: Duel, people: Person[], mine: string[]) {
   settle(duel);
 }
 
-const peopleFor = (kind: MiniKind) => (kind === 'race' ? listPeople() : Promise.resolve([]));
+const peopleFor = (group: string, kind: MiniKind) => (kind === 'race' ? listPeople(group) : Promise.resolve([]));
 
 /** Refuses when either player is in the middle of another mini game. */
 function requireFree(duels: MiniInfo[], { mine, room }: Entered, players: string[]) {
@@ -113,7 +113,7 @@ async function challenge(entered: Entered, body: any) {
     game: null,
   };
   // Two people sharing a phone don't need to ask each other through it.
-  if (mine.includes(to)) begin(duel, await peopleFor(kind), mine);
+  if (mine.includes(to)) begin(duel, await peopleFor(entered.group, kind), mine);
   await addDuel(code, duel);
   return duel;
 }
@@ -122,7 +122,7 @@ async function accept(entered: Entered, id: unknown) {
   const { code, mine } = entered;
   const { info } = await loadDuel(code, id);
   requireFree(await listDuels(code), entered, info.players);
-  const people = await peopleFor(info.kind);
+  const people = await peopleFor(entered.group, info.kind);
   return changeDuel(code, id, (duel) => {
     if (duel.info.stage !== 'asked') throw new GameError('That challenge is no longer open.');
     if (!mine.includes(duel.info.players[1])) throw new GameError("That challenge isn't for you.", 403);
@@ -130,15 +130,15 @@ async function accept(entered: Entered, id: unknown) {
   });
 }
 
-export async function viewMini(rawCode: string, token: string | null, id: string | null) {
-  const entered = await enter(rawCode, token);
+export async function viewMini(group: string, rawCode: string, token: string | null, id: string | null) {
+  const entered = await enter(group, rawCode, token);
   const duel = await loadDuel(entered.code, id);
   requireSeat(duel.info, entered.mine);
   return view(entered, duel);
 }
 
-export async function actMini(rawCode: string, token: string | null, body: any): Promise<MiniView | null> {
-  const entered = await enter(rawCode, token);
+export async function actMini(group: string, rawCode: string, token: string | null, body: any): Promise<MiniView | null> {
+  const entered = await enter(group, rawCode, token);
   const { code, mine } = entered;
   const id = body?.id;
   const change = async (edit: (duel: Duel) => void | false) =>

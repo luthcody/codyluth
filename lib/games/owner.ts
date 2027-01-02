@@ -1,6 +1,6 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { JWTVerifyGetKey, createRemoteJWKSet, errors, jwtVerify } from 'jose';
-import { ownerSettings } from './cloudflare';
+import { hasDatabase, ownerSettings } from './cloudflare';
 
 /** A Clerk publishable key is just the address of the app's sign-in server, in base64 with a $ at the end. */
 export function clerkIssuer(publishableKey: string) {
@@ -37,4 +37,17 @@ export async function isOwner(req: NextRequest) {
     if (error instanceof errors.JOSEError && !['ERR_JOSE_GENERIC', 'ERR_JWKS_TIMEOUT'].includes(error.code)) return false;
     throw error;
   }
+}
+
+export const problem = (error: string, status: number) => NextResponse.json({ error }, { status });
+
+/** Returns an error response unless this request comes from the owner. */
+export async function requireOwner(req: NextRequest) {
+  try {
+    if (!(await isOwner(req))) return problem('Only the owner can do that.', 403);
+  } catch (error) {
+    console.error("Couldn't check who this is with Clerk", error);
+    return problem("Couldn't check your sign-in just now. Try again in a moment.", 503);
+  }
+  return hasDatabase() ? null : problem('The games database is not connected here.', 503);
 }

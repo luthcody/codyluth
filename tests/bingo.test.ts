@@ -43,7 +43,7 @@ describe('cards', () => {
   });
 
   it('refuses to start with too few photos', () => {
-    expect(() => deal(8)).toThrow('at least 9 family photos');
+    expect(() => deal(8)).toThrow('at least 9 photos');
   });
 
   it('gives every player a different card, even when the whole family only just fills one', () => {

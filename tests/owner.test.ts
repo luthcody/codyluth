@@ -1,6 +1,6 @@
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FAMILY_CODE, addPeople, call, database, env, familyOnly, setUpDatabase, signIn } from './helpers';
+import { FAMILY_CODE, addPeople, call, database, env, familyOnly, jpeg, setUpDatabase, signIn } from './helpers';
 
 setUpDatabase();
 
@@ -34,10 +34,15 @@ const token = (changes: Record<string, unknown> = {}, pair = real) =>
 
 const ask = async (json?: unknown, bearer?: string) =>
   call('/owner', { method: json ? 'POST' : 'GET', json, cookie: null, headers: { authorization: `Bearer ${bearer ?? (await token())}` } });
-const does = async (json?: unknown) => {
+const view = async (json?: unknown) => {
   const response = await ask(json);
   expect(response.status).toBe(200);
   return response.json();
+};
+/** Does something to one group, the first one unless told otherwise, and returns how that one stands afterwards. */
+const does = async (json?: Record<string, unknown>, group = 'family') => {
+  const { groups, ...rest } = await view(json && { group, ...json });
+  return { ...rest, ...groups.find((one: { id: string }) => one.id === group) };
 };
 const cookieOf = (response: Response) => response.headers.get('set-cookie')?.split(';')[0] ?? null;
 const scan = (pass: string, room?: string) =>
@@ -61,7 +66,7 @@ describe('who the owner is', () => {
     };
     for (const [why, bearer] of Object.entries(wrong)) {
       expect((await ask(undefined, bearer)).status, why).toBe(403);
-      expect((await ask({ type: 'on' }, bearer)).status, why).toBe(403);
+      expect((await ask({ type: 'on', group: 'family' }, bearer)).status, why).toBe(403);
     }
     expect((await call('/owner')).status).toBe(403); // being let in to the games isn't enough
   });
@@ -117,7 +122,7 @@ describe('turning the games on and off', () => {
 
   it('lets the owner in without scanning', async () => {
     expect(cookieOf(await ask())).toBeNull();
-    expect(await canGetIn(cookieOf(await ask({ type: 'on' })))).toBe(true);
+    expect(await canGetIn(cookieOf(await ask({ type: 'on', group: 'family' })))).toBe(true);
   });
 
   it('ends the old family code for good the first time', async () => {
@@ -129,7 +134,7 @@ describe('turning the games on and off', () => {
     expect((await typed()).status).toBe(401);
     await does({ type: 'off' });
     expect((await typed()).status).toBe(401);
-    expect(await (await call('/session', { cookie: null })).json()).toEqual({ signedIn: false, typed: false });
+    expect(await (await call('/session', { cookie: null })).json()).toEqual({ signedIn: false, typed: false, group: null });
   });
 
   it('hangs up on every screen that is connected', async () => {
@@ -139,7 +144,7 @@ describe('turning the games on and off', () => {
     await does({ type: 'on' });
     calls.length = 0;
     await does({ type: 'off' });
-    expect(calls.sort()).toEqual(['DELETE LIST', 'DELETE MINI', `DELETE ${code}`].sort());
+    expect(calls.sort()).toEqual(['DELETE LIST:family', 'DELETE MINI:family', `DELETE ${code}`].sort());
   });
 });
 
@@ -149,7 +154,7 @@ describe('letting a TV in', () => {
   it('works once the owner says yes, and only for the TV that asked', async () => {
     const link = await (await tv()).json();
     expect(await (await tv(link)).json()).toEqual({ signedIn: false });
-    expect((await ask({ type: 'tv', id: link.id })).status).toBe(409); // the games are off
+    expect((await ask({ type: 'tv', id: link.id, group: 'family' })).status).toBe(409); // the games are off
     await does({ type: 'on' });
     expect(await (await tv(link)).json()).toEqual({ signedIn: false });
     await does({ type: 'tv', id: link.id });
@@ -173,7 +178,7 @@ describe('letting a TV in', () => {
     vi.spyOn(Date, 'now').mockReturnValue(later);
     expect((await tv(late)).status).toBe(404);
     vi.useFakeTimers({ now: later, toFake: ['Date'] });
-    expect((await ask({ type: 'tv', id: late.id }, bearer)).status).toBe(404);
+    expect((await ask({ type: 'tv', id: late.id, group: 'family' }, bearer)).status).toBe(404);
     vi.useRealTimers();
   });
 
@@ -182,5 +187,155 @@ describe('letting a TV in', () => {
     expect((await tv()).status).toBe(429);
     const { pass } = await does({ type: 'on' });
     expect((await call('/session', { method: 'POST', cookie: null, json: { pass }, headers: { 'cf-connecting-ip': 'tv' } })).status).toBe(200);
+  });
+});
+
+describe('groups', () => {
+  const group = async (name = 'Friends') => (await view({ type: 'add', name })).groups.at(-1).id as string;
+  /** Turns a group on and gives back the cookie of a phone in it. */
+  const phoneIn = async (id: string) => cookieOf(await scan((await does({ type: 'on' }, id)).pass))!;
+  const read = async (path: string, cookie: string) => (await call(path, { cookie })).json();
+  const add = async (cookie: string, name: string) =>
+    (await (await call(`/people?name=${name}`, { method: 'POST', cookie, body: jpeg(1) })).json()).person.id as string;
+
+  it('are made and renamed by the owner, without two of the same name', async () => {
+    const id = await group('  Friends ');
+    expect((await view()).groups.map(({ name }: { name: string }) => name)).toEqual(['Family', 'Friends']);
+    expect((await ask({ type: 'add', name: 'friends' })).status).toBe(409);
+    expect((await ask({ type: 'add', name: ' ' })).status).toBe(400);
+    expect((await does({ type: 'rename', name: 'Old friends' }, id)).name).toBe('Old friends');
+    expect((await ask({ type: 'on', group: 'nope' })).status).toBe(404);
+  });
+
+  it('open and close on their own', async () => {
+    const friends = await group();
+    const a = await phoneIn('family');
+    const b = await phoneIn(friends);
+    expect((await read('/session', a)).group).toEqual({ id: 'family', name: 'Family' });
+    expect((await read('/session', b)).group).toEqual({ id: friends, name: 'Friends' });
+    expect((await read('/session/pass', a)).pass).not.toBe((await read('/session/pass', b)).pass);
+    await does({ type: 'off' });
+    expect(await canGetIn(a)).toBe(false);
+    expect(await canGetIn(b)).toBe(true);
+    await does({ type: 'on' });
+    await does({ type: 'off' }, friends);
+    expect(await canGetIn(b)).toBe(false);
+  });
+
+  it("can't see or change anything of each other's", async () => {
+    const friends = await group();
+    const a = await phoneIn('family');
+    const b = await phoneIn(friends);
+    const ann = await add(a, 'Ann');
+    const bob = await add(b, 'Bob');
+    const { drawing } = await (await call('/drawings', { method: 'POST', cookie: a, json: { personId: ann, strokes: [[0, 1, 5, 5, 9, 9]] } })).json();
+    await database.prepare("INSERT INTO scores VALUES ('sketch', ?, 1, 1, 9, 1)").bind(ann).run();
+    const { code, token } = await (await call('/play', { method: 'POST', cookie: a, json: { kind: 'sketch' } })).json();
+    const gw = await (await call('/play', { method: 'POST', cookie: a, json: { kind: 'guess-who' } })).json();
+
+    expect((await read('/people', b)).people.map((p: { id: string }) => p.id)).toEqual([bob]);
+    expect((await read('/people/changes', b)).people.map(([id]: [string]) => id)).toEqual([bob]);
+    expect((await read('/drawings', b)).drawings).toEqual([]);
+    expect((await read('/leaderboard?kind=sketch', b)).rows).toEqual([]);
+    expect((await read('/leaderboard?kind=sketch', a)).rows).toHaveLength(1);
+    expect((await read('/play', b)).games).toEqual([]);
+    expect((await read('/play', a)).games).toHaveLength(2);
+    expect((await read(`/play?room=${code}`, b)).kind).toBeNull();
+    expect((await read('/guess-who', b)).code).toBeNull();
+    const lounge = await (await call('/mini/MINI', { cookie: b, player: `${ann},${bob}` })).json();
+    expect(lounge.lounge.mine).toEqual([bob]);
+    expect(lounge.lounge.players.map((p: { id: string }) => p.id)).toEqual([bob]);
+
+    // Even with the exact address, and the token of the phone that started the game.
+    const strokes = [['s', 1, 0, 1, 1, 1, 2, 2]];
+    const tries: [string, string, unknown?][] = [
+      ['GET', `/people/${ann}/photo`], ['PATCH', `/people/${ann}`, { name: 'X' }], ['DELETE', `/people/${ann}`], ['DELETE', `/people/${ann}/cartoon`],
+      ['GET', `/drawings/${drawing.id}`], ['DELETE', `/drawings/${drawing.id}`],
+      ['GET', `/play/${code}`], ['POST', `/play/${code}`, { type: 'join', name: 'X' }], ['GET', `/mini/${code}?id=x`], ['POST', `/mini/${code}`, {}],
+      ['GET', `/guess-who/${gw.code}`], ['POST', `/guess-who/${gw.code}`, { type: 'join', name: 'X', team: 'red' }],
+      ['POST', `/fibs/${code}/sort`], ['POST', `/blanks/${code}/cards`], ['POST', `/most-likely/${code}/fresh`],
+      ['POST', '/telephone/ideas', { code }], ['POST', '/telephone/drawing', { code, pen: 'p0123456789', ops: strokes }],
+      ['POST', '/sketch/strokes', { code, pen: 'x', seq: 1, ms: 1, ops: strokes }],
+    ];
+    for (const [method, path, json] of tries) {
+      expect((await call(path, { method, cookie: b, player: token, json })).status, `${method} ${path}`).toBe(404);
+    }
+    env.OPENAI_API_KEY = 'test';
+    expect((await call(`/people/${ann}/cartoon`, { method: 'POST', cookie: b })).status).toBe(404);
+    // A person of one group can't join a game of the other.
+    const theirs = await (await call('/play', { method: 'POST', cookie: b, json: { kind: 'sketch' } })).json();
+    expect((await call(`/play/${theirs.code}`, { method: 'POST', cookie: b, json: { type: 'join', personId: ann } })).status).toBe(404);
+
+    expect((await read('/people', a)).people).toMatchObject([{ id: ann, name: 'Ann' }]);
+    expect((await read('/drawings', a)).drawings).toHaveLength(1);
+  });
+
+  it('each have room for four games', async () => {
+    const a = await phoneIn('family');
+    const b = await phoneIn(await group());
+    const start = async (cookie: string) => (await call('/play', { method: 'POST', cookie, json: { kind: 'sketch' } })).status;
+    for (let i = 0; i < 4; i++) expect(await start(a)).toBe(201);
+    expect(await start(a)).toBe(409);
+    expect(await start(b)).toBe(201);
+  });
+
+  it('can have the same person in both, each with their own name, picture and scores', async () => {
+    const friends = await group();
+    const a = await phoneIn('family');
+    const b = await phoneIn(friends);
+    const ann = await add(a, 'Ann');
+    await database.prepare("INSERT INTO person_originals VALUES (?, x'ffd8ff09')").bind(ann).run();
+    await does({ type: 'copy', people: [ann] }, friends);
+    expect((await does({ type: 'copy', people: [ann] }, friends)).people).toBe(1); // already there
+    const [copy] = (await read('/people', b)).people;
+    expect(copy).toMatchObject({ name: 'Ann', hasOriginal: true });
+    expect(copy.id).not.toBe(ann);
+    await does({ type: 'copy', people: [copy.id] });
+    expect((await read('/people', a)).people).toHaveLength(1); // nor back again
+
+    await call(`/people/${copy.id}`, { method: 'PATCH', cookie: b, json: { name: 'Annie' } });
+    await database.prepare("INSERT INTO scores VALUES ('sketch', ?, 1, 1, 9, 1)").bind(copy.id).run();
+    expect((await read('/people', a)).people[0].name).toBe('Ann');
+    expect((await read('/leaderboard?kind=sketch', a)).rows).toEqual([]);
+    await call(`/people/${copy.id}`, { method: 'DELETE', cookie: b });
+    expect((await call(`/people/${ann}/photo`, { cookie: a })).status).toBe(200);
+  });
+
+  it('keep the list and photos of everyone for the owner alone', async () => {
+    const a = await phoneIn('family');
+    const ann = await add(a, 'Ann');
+    for (const path of ['/owner/people', `/owner/people?photo=${ann}`]) {
+      expect((await call(path, { cookie: a })).status).toBe(403);
+      expect((await call(path, { cookie: null, headers: { authorization: `Bearer ${await token()}` } })).status).toBe(200);
+    }
+  });
+
+  it('let a TV in to the one the owner picks, and it can change to another', async () => {
+    const friends = await group();
+    await does({ type: 'on' });
+    await does({ type: 'on' }, friends);
+    const tv = (json: unknown) => call('/session/tv', { method: 'POST', cookie: null, json });
+    for (const id of [friends, 'family']) {
+      const link = await (await tv({})).json();
+      await does({ type: 'tv', id: link.id }, id);
+      expect((await read('/session', cookieOf(await tv(link))!)).group.id).toBe(id);
+    }
+  });
+
+  it("put the owner's own device in the one they enter", async () => {
+    const friends = await group();
+    expect((await ask({ type: 'enter', group: friends })).status).toBe(409);
+    await does({ type: 'on' });
+    await does({ type: 'on' }, friends);
+    expect(cookieOf(await ask())).toBeNull(); // only looking doesn't move it
+    expect((await read('/session', cookieOf(await ask({ type: 'enter', group: friends }))!)).group.id).toBe(friends);
+  });
+
+  it('each get questions they have not had', async () => {
+    const { dealQuestions } = await import('../lib/games/most-likely/fresh');
+    const { PROMPTS } = await import('../lib/games/most-likely/prompts');
+    await dealQuestions('family', PROMPTS.length);
+    expect((await dealQuestions('family', 5)).unusedLeft).toBe(0);
+    expect((await dealQuestions('friends', 5)).unusedLeft).toBe(PROMPTS.length - 5);
   });
 });

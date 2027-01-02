@@ -1,21 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db, familyCode, hasDatabase } from './cloudflare';
-import { COOKIE, Key, currentKey, normalize, safeEqual, sessionValue, sign } from './family';
+import { COOKIE, Key, keyFor, normalize, openKeys, safeEqual, sessionValue, sign } from './family';
+import { LOUNGE } from './mini/types';
 
 const MAX_ATTEMPTS = 10;
 const WINDOW_MS = 10 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const COOKIE_SECONDS = 60 * 60 * 24 * 180;
 
-const key = async () => (hasDatabase() ? currentKey(db(), familyCode()) : null);
+const keys = async () => (hasDatabase() ? openKeys(db(), familyCode()) : []);
 
 // Only for the old family code, which must never be in a QR code itself.
 const today = () => Math.floor(Date.now() / DAY_MS);
 const oldPass = async (code: string, scope: string) => (await sign(code, `family-games-pass-v1:${scope}`)).slice(0, 16);
 
-/** What goes in the QR codes: the session's own random code. Null while the games are off. */
-export async function makePass(room: string | null) {
-  const now = await key();
+/** What goes in a group's QR codes: its session's own random code. Null while its games are off. */
+export async function makePass(group: string, room: string | null) {
+  const now = (await keys()).find((key) => key.group.id === group);
   if (!now?.typed) return now?.code ?? null;
   return oldPass(now.code, room ? `room:${room.toUpperCase()}` : `day:${today()}`);
 }
@@ -30,16 +31,29 @@ async function passIsGood({ code, typed }: Key, pass: string, room: string | nul
   return (await Promise.all(days.map((good) => safeEqual(pass, good)))).some(Boolean);
 }
 
-/** Whether this device is in, and whether the old family code can still be typed. */
+/** Whether this device is in, which group it's in, and whether the old family code can still be typed. */
 export async function signInStatus(req: NextRequest) {
-  const now = await key();
-  const cookie = req.cookies.get(COOKIE)?.value;
-  return { signedIn: !!now && !!cookie && (await safeEqual(cookie, await sessionValue(now.code))), typed: !!now?.typed };
+  const open = await keys();
+  const mine = await keyFor(open, req.cookies.get(COOKIE)?.value);
+  return { signedIn: !!mine, group: mine?.group ?? null, typed: open.some((key) => key.typed) };
 }
 
-/** Returns an error response unless the games are on and this device was let in. */
-export async function requireFamily(req: NextRequest) {
-  return (await signInStatus(req)).signedIn ? null : NextResponse.json({ error: 'The games are locked.' }, { status: 401 });
+/**
+ * The id of the group this device was let in to, or an error response to send back. Everything
+ * a device asks for must be looked up within that group. With `code`, also refuses a game that
+ * isn't that group's, exactly as if it didn't exist.
+ */
+export async function requireGroup(req: NextRequest, code?: string): Promise<string | NextResponse> {
+  const { group } = await signInStatus(req);
+  if (!group) return NextResponse.json({ error: 'The games are locked.' }, { status: 401 });
+  if (code !== undefined && code.toUpperCase() !== LOUNGE && !(await hasGame(group.id, code))) return noGame();
+  return group.id;
+}
+
+export const noGame = () => NextResponse.json({ error: "There's no game with that code." }, { status: 404 });
+
+export async function hasGame(group: string, code: string) {
+  return !!(await db().prepare('SELECT 1 AS found FROM rooms WHERE code = ? AND group_id = ?').bind(code.toUpperCase(), group).first());
 }
 
 /** Lets the device that gets this response in, for as long as this session is on. */
@@ -73,20 +87,26 @@ export async function tooMany(name: string, most: number) {
 
 /** Signs a device in with the code from a QR code, or with the old family code while that still counts. */
 export async function signIn(req: NextRequest, attempt: unknown, pass?: unknown, room?: unknown) {
-  const now = await key();
-  if (!now) return NextResponse.json({ error: 'The games are locked.' }, { status: 401 });
+  const open = await keys();
+  if (!open.length) return NextResponse.json({ error: 'The games are locked.' }, { status: 401 });
 
   const address = addressOf(req);
   if (await tooMany(address, MAX_ATTEMPTS)) {
     return NextResponse.json({ error: 'Too many tries. Wait ten minutes and try again.' }, { status: 429 });
   }
 
+  let now: Key | undefined;
   if (typeof pass === 'string') {
-    if (!(await passIsGood(now, pass, typeof room === 'string' && room ? room : null))) {
+    for (const key of open) {
+      if (await passIsGood(key, pass, typeof room === 'string' && room ? room : null)) now = key;
+    }
+    if (!now) {
       return NextResponse.json({ error: 'That invite is too old. Ask for a new one.' }, { status: 401 });
     }
-  } else if (!now.typed || typeof attempt !== 'string' || !(await safeEqual(normalize(attempt), normalize(now.code)))) {
-    return NextResponse.json({ error: now.typed ? "That's not the family code." : 'Scan the QR code on the TV, or open an invite link.' }, { status: 401 });
+  } else {
+    const typed = open.find((key) => key.typed);
+    if (typed && typeof attempt === 'string' && (await safeEqual(normalize(attempt), normalize(typed.code)))) now = typed;
+    else return NextResponse.json({ error: typed ? "That's not the family code." : 'Scan the QR code on the TV, or open an invite link.' }, { status: 401 });
   }
 
   await db().prepare('DELETE FROM sign_in_attempts WHERE address = ?').bind(address).run();

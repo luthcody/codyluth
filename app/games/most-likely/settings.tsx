@@ -47,8 +47,8 @@ export default function Options({ settings, set }: SettingsProps<Settings>) {
               ? `Pick at least ${MIN_LINEUP}, or the game picks for you.`
               : `${chosen.length} picked, shuffled for every question. ${MAX_LINEUP} is the most.`
             : people && people.length > DEALT_LINEUP
-              ? `A different ${DEALT_LINEUP} from the family photos for every question. ${set ? 'Tap faces to choose them yourself.' : ''}`
-              : `Everyone in the family photos, shuffled for every question. ${set ? 'Tap faces to choose a smaller group.' : ''}`}
+              ? `A different ${DEALT_LINEUP} from the photos for every question. ${set ? 'Tap faces to choose them yourself.' : ''}`
+              : `Everyone in the photos, shuffled for every question. ${set ? 'Tap faces to choose a smaller group.' : ''}`}
         </p>
         {people && (set || picking) && (
           <div className={styles.faces}>

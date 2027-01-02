@@ -34,7 +34,7 @@ export function Locked({ notice, children }: { notice?: string; children?: React
         <div>
           <h2 className={styles.headline}>Invite only</h2>
           <p>
-            These games are just for family. They unlock for special, invite-only events, and lock up again when the fun is over.
+            These games are just for family and friends. They unlock for special, invite-only events, and lock up again when the fun is over.
           </p>
           <p className={styles.how}>
             {notice && <strong role="alert">{notice} </strong>}

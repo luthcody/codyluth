@@ -14,7 +14,7 @@ const LIGHT: Palette = { ground: '#f2eee4', dot: '#17152a', warm: '#2b25f5', hot
 const TITLES: Record<string, string[]> = {
   '/games': ['GAMES'],
   '/games/guess-who': ['GUESS', 'WHO'],
-  '/games/photos': ['FAMILY', 'PHOTOS'],
+  '/games/photos': ['PHOTOS'],
   '/games/draw': ['DRAW'],
   '/games/play': [],
   '/games/join': [],

@@ -4,7 +4,7 @@ import GuessWho from './guess-who';
 
 export const metadata: Metadata = {
   title: 'Family Guess Who | Cody Luth',
-  description: 'Two teams, one mystery family member each.',
+  description: 'Two teams, one mystery person each.',
   robots: { index: false, follow: false },
 };
 

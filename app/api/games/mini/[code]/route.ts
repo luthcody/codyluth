@@ -10,11 +10,11 @@ type Context = { params: Promise<{ code: string }> };
 export async function GET(req: NextRequest, { params }: Context) {
   const { code } = await params;
   const id = req.nextUrl.searchParams.get('id');
-  if (code.toUpperCase() === LOUNGE && !id) return respond(req, async () => ({ lounge: await viewLounge(tokenOf(req)) }));
-  return respond(req, async () => ({ mini: await viewMini(code, tokenOf(req), id) }));
+  if (code.toUpperCase() === LOUNGE && !id) return respond(req, async (group) => ({ lounge: await viewLounge(group, tokenOf(req)) }));
+  return respond(req, async (group) => ({ mini: await viewMini(group, code, tokenOf(req), id) }), { code });
 }
 
 export async function POST(req: NextRequest, { params }: Context) {
   const { code } = await params;
-  return respond(req, async () => ({ mini: await actMini(code, tokenOf(req), await req.json().catch(() => null)) }));
+  return respond(req, async (group) => ({ mini: await actMini(group, code, tokenOf(req), await req.json().catch(() => null)) }), { code });
 }

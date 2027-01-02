@@ -313,17 +313,17 @@ describe('fresh cards', () => {
 
   it('deals unseen cards first, then ones nobody played, then the oldest', async () => {
     const all = DECKS.g.answer.length;
-    const first = (await pickCards('g', 'answer', 40)).cards;
-    await record('g', first.map((text, i) => ({ kind: 'answer', text, played: i < 10 })), 100);
-    const { cards, unseenLeft } = await pickCards('g', 'answer', all - 40);
+    const first = (await pickCards('family', 'g', 'answer', 40)).cards;
+    await record('family', 'g', first.map((text, i) => ({ kind: 'answer', text, played: i < 10 })), 100);
+    const { cards, unseenLeft } = await pickCards('family', 'g', 'answer', all - 40);
     expect(unseenLeft).toBe(0);
     expect(cards.filter((text) => first.includes(text))).toEqual([]);
-    await record('g', cards.map((text) => ({ kind: 'answer', text, played: true })), 200);
-    const again = (await pickCards('g', 'answer', 40)).cards;
+    await record('family', 'g', cards.map((text) => ({ kind: 'answer', text, played: true })), 200);
+    const again = (await pickCards('family', 'g', 'answer', 40)).cards;
     expect(new Set(again.slice(0, 30))).toEqual(new Set(first.slice(10)));
     expect(new Set(again.slice(30))).toEqual(new Set(first.slice(0, 10)));
     // The other deck hasn't been touched.
-    expect((await pickCards('adult', 'answer', 1)).unseenLeft).toBe(DECKS.adult.answer.length - 1);
+    expect((await pickCards('family', 'adult', 'answer', 1)).unseenLeft).toBe(DECKS.adult.answer.length - 1);
   });
 
   it('keeps only cards that fit, suit the rating and are not nearly the same as another', () => {
@@ -340,22 +340,22 @@ describe('fresh cards', () => {
   });
 
   it('has more written, for one rating only', async () => {
-    expect(await writeMore('g', 'answer')).toBe(0); // no key: nothing is asked for
+    expect(await writeMore('family', 'g', 'answer')).toBe(0); // no key: nothing is asked for
     env.OPENAI_API_KEY = 'made-up';
     const asked = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(reply(['a moth in a cardigan', 'burnt popcorn'])));
-    expect(await writeMore('g', 'answer')).toBe(1);
+    expect(await writeMore('family', 'g', 'answer')).toBe(1);
     const sent = JSON.parse(String(asked.mock.calls[0][1]!.body));
     expect(sent.instructions).toContain('small children');
     expect(sent.input.length).toBeLessThan(6000);
-    expect((await pickCards('g', 'answer', 1000)).cards).toContain('a moth in a cardigan');
-    expect((await pickCards('adult', 'answer', 1000)).cards).not.toContain('a moth in a cardigan');
+    expect((await pickCards('family', 'g', 'answer', 1000)).cards).toContain('a moth in a cardigan');
+    expect((await pickCards('family', 'adult', 'answer', 1000)).cards).not.toContain('a moth in a cardigan');
   });
 
   it("carries on when OpenAI can't be reached", async () => {
     env.OPENAI_API_KEY = 'made-up';
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ error: 'no' }, { status: 500 }));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    expect(await writeMore('adult', 'prompt')).toBe(0);
+    expect(await writeMore('family', 'adult', 'prompt')).toBe(0);
   });
 
   it('three games in a row never deal the same card twice', async () => {

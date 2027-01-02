@@ -2,6 +2,7 @@ import { db, keepGoing } from '../cloudflare';
 import { actGame } from '../kit/engine';
 import { GameError, loadRoom } from '../kit/store';
 import { askText } from '../openai';
+import { markSeen } from '../seen';
 import { PROMPTS, cleanPrompt } from './prompts';
 import { SPARES, State } from './types';
 
@@ -30,9 +31,15 @@ function shuffle<T>(items: T[]) {
   return result;
 }
 
-/** Every question there is, with when this family last had it. The built-in ones are only in the table once used. */
-async function allQuestions() {
-  const { results } = await db().prepare('SELECT key, text, source, asked_at FROM most_likely_questions').all<Row>();
+/** Every question there is, with when this group last had it. The built-in ones are only in the table once used. */
+async function allQuestions(group: string) {
+  const { results } = await db()
+    .prepare(
+      `SELECT q.key, q.text, q.source, s.dealt_at AS asked_at FROM most_likely_questions q
+       LEFT JOIN seen_texts s ON s.group_id = ? AND s.deck = 'most-likely' AND s.key = q.key`
+    )
+    .bind(group)
+    .all<Row>();
   const known = new Map(results.map((row) => [row.key, row]));
   for (const text of PROMPTS) if (!known.has(keyOf(text))) known.set(keyOf(text), { key: keyOf(text), text, source: 'built-in', asked_at: null });
   return [...known.values()];
@@ -42,20 +49,16 @@ async function allQuestions() {
  * Picks the questions for one game: unused ones in a random order, then, only if those run out,
  * the ones asked longest ago. The first `rounds` are remembered as asked. The rest are spares.
  */
-export async function dealQuestions(rounds: number, now = Date.now()) {
-  const all = await allQuestions();
+export async function dealQuestions(group: string, rounds: number, now = Date.now()) {
+  const all = await allQuestions(group);
   const unused = shuffle(all.filter((q) => q.asked_at === null));
   const used = all.filter((q) => q.asked_at !== null).sort((a, b) => a.asked_at! - b.asked_at!);
   const dealt = [...unused, ...used].slice(0, rounds + SPARES);
   await db().batch(
-    dealt.slice(0, rounds).map((q) =>
-      db()
-        .prepare(
-          `INSERT INTO most_likely_questions (key, text, source, asked_at) VALUES (?, ?, ?, ?)
-           ON CONFLICT (key) DO UPDATE SET asked_at = excluded.asked_at`
-        )
-        .bind(q.key, q.text, q.source, now)
-    )
+    dealt.slice(0, rounds).flatMap((q) => [
+      db().prepare('INSERT OR IGNORE INTO most_likely_questions (key, text, source) VALUES (?, ?, ?)').bind(q.key, q.text, q.source),
+      markSeen(group, 'most-likely', q.key, now),
+    ])
   );
   return { questions: dealt.map((q) => q.text), unusedLeft: Math.max(0, unused.length - rounds) };
 }
@@ -96,8 +99,8 @@ export function usable(endings: unknown, known: Set<string>) {
 }
 
 /** Has a batch of new questions written and kept for later games. Returns how many were added. */
-export async function writeMoreQuestions() {
-  const all = await allQuestions();
+export async function writeMoreQuestions(group: string) {
+  const all = await allQuestions(group);
   const reply = await askText<{ endings: string[] }>({
     instructions: INSTRUCTIONS,
     input: `Endings the game already has:\n${all.map((q) => `- ${q.text}`).join('\n')}`,
@@ -108,7 +111,7 @@ export async function writeMoreQuestions() {
   if (!fresh.length) return 0;
   await db().batch(
     fresh.map((text) =>
-      db().prepare(`INSERT OR IGNORE INTO most_likely_questions (key, text, source, asked_at) VALUES (?, ?, 'ai', NULL)`).bind(text, text)
+      db().prepare(`INSERT OR IGNORE INTO most_likely_questions (key, text, source) VALUES (?, ?, 'ai')`).bind(text, text)
     )
   );
   return fresh.length;
@@ -121,14 +124,14 @@ type Room = { kind?: string; players: { id: string; token: string }[]; game: Sta
  * can ask, and only the first one in each game gets anywhere.
  */
 export async function freshenQuestions(code: string, token: string | null) {
-  const { room, kind } = await loadRoom<Room>(code);
+  const { room, kind, group } = await loadRoom<Room>(code);
   const player = token ? room.players.find((p) => p.token === token) : null;
   if (kind !== 'most-likely' || !player || !room.game) throw new GameError('Join the game first.', 403);
   const act = (action: Record<string, unknown>) => actGame(code, token, { type: 'act', as: player.id, action });
 
   await act({ type: 'freshening' }); // refused unless this is the first ask of the game
-  const { questions, unusedLeft } = await dealQuestions(room.game.rounds);
+  const { questions, unusedLeft } = await dealQuestions(group, room.game.rounds);
   await act({ type: 'freshened', questions });
   // Writing more takes a few seconds, so it's for the games after this one.
-  if (unusedLeft < LOW) void keepGoing(writeMoreQuestions()).catch(() => undefined);
+  if (unusedLeft < LOW) void keepGoing(writeMoreQuestions(group)).catch(() => undefined);
 }

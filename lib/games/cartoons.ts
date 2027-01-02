@@ -40,12 +40,12 @@ const CHANGES_MS = 8 * 24 * 60 * 60 * 1000;
 // How long a new photo counts as being drawn while it waits its turn.
 const QUEUE_MS = 10 * 60 * 1000;
 
-/** The pictures that changed lately: their version, and whether a cartoon is on its way. */
-export async function listChanges(): Promise<[id: string, version: number, drawing: boolean][]> {
+/** A group's pictures that changed lately: their version, and whether a cartoon is on its way. */
+export async function listChanges(group: string): Promise<[id: string, version: number, drawing: boolean][]> {
   const now = Date.now();
   const { results } = await db()
-    .prepare('SELECT id, version, cartoon, cartoon_at FROM people WHERE cartoon_at > ?')
-    .bind(now - CHANGES_MS)
+    .prepare('SELECT id, version, cartoon, cartoon_at FROM people WHERE group_id = ? AND cartoon_at > ?')
+    .bind(group, now - CHANGES_MS)
     .all<{ id: string; version: number; cartoon: string; cartoon_at: number }>();
   const ready = cartoonsReady();
   return results.map(({ id, version, cartoon, cartoon_at }) => {
@@ -78,7 +78,8 @@ async function redraw(id: string) {
   // Hex text is far cheaper to read here than D1's usual lists of numbers.
   const [original, examples] = await db().batch([
     db().prepare('SELECT hex(photo) AS photo FROM person_originals WHERE person_id = ?').bind(id),
-    // The first cartoons the family added themselves set the style.
+    // The first cartoons that were added ready-made set the style, for every group. They only go
+    // to OpenAI, as an example to draw like. Nobody in another group gets to see them.
     db()
       .prepare(
         `SELECT hex(photo) AS photo FROM people
@@ -115,8 +116,9 @@ async function redraw(id: string) {
 }
 
 /** Turns someone's photo into a cartoon. Their photo stays in the games until it's ready. */
-export async function drawCartoon(id: string) {
+export async function drawCartoon(group: string, id: string) {
   if (!cartoonsReady()) throw new CartoonError("Cartoons aren't switched on yet.", 503);
+  if (!(await findPerson(group, id))) throw new CartoonError('That person was already removed.', 404);
   const now = Date.now();
   const [, claimed] = await db().batch([
     db().prepare('INSERT OR IGNORE INTO person_originals SELECT id, photo FROM people WHERE id = ?').bind(id),
@@ -128,7 +130,7 @@ export async function drawCartoon(id: string) {
       .bind(now, id, now - CARTOON_TIMEOUT_MS),
   ]);
   if (!claimed.results.length) {
-    throw (await findPerson(id))
+    throw (await findPerson(group, id))
       ? new CartoonError('That one is already being drawn.', 409)
       : new CartoonError('That person was already removed.', 404);
   }
@@ -150,18 +152,18 @@ export async function drawCartoon(id: string) {
     await db().prepare(`UPDATE people SET cartoon = ?, cartoon_at = ? ${mine}`).bind(status, since, id, now).run();
     throw known ? error : new CartoonError("That cartoon didn't work. Try again.", 422);
   }
-  return findPerson(id);
+  return findPerson(group, id);
 }
 
 /** Goes back to the photo as it was added. */
-export async function keepPhoto(id: string) {
+export async function keepPhoto(group: string, id: string) {
   await db()
     .prepare(
       `UPDATE people SET cartoon = 'off', cartoon_at = ?, version = version + 1,
          photo = COALESCE((SELECT photo FROM person_originals WHERE person_id = people.id), photo)
-       WHERE id = ?`
+       WHERE id = ? AND group_id = ?`
     )
-    .bind(Date.now(), id)
+    .bind(Date.now(), id, group)
     .run();
-  return findPerson(id);
+  return findPerson(group, id);
 }

@@ -84,7 +84,7 @@ function plaque(parent: HTMLElement, work: Artwork) {
 }
 
 const FRESH_WORDS = ['Fresh off the easel!', 'Hot off the press!', 'New art just in!', 'Breaking news: art!'];
-const OLD_WORDS = ['From the family gallery', 'A family masterpiece', 'Art break', 'Remember this one?', 'Museum quality'];
+const OLD_WORDS = ['From the gallery', 'A masterpiece', 'Art break', 'Remember this one?', 'Museum quality'];
 const DONE_WORDS = ['Ta-da!', 'Nailed it', 'A masterpiece', 'Frame it!', 'Bravo!', 'Take a bow'];
 
 let onEasel: { work: Artwork; isNew: boolean } | null = null;
@@ -251,7 +251,7 @@ const gallery: Scene = {
       }
       return { el, face, sway: Math.random() * 6 };
     });
-    stage.say('The family gallery');
+    stage.say('The gallery');
 
     return (dt, t) => {
       hung.forEach(({ el, face, sway }, i) => {

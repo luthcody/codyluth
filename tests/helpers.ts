@@ -20,6 +20,7 @@ import * as play from '../app/api/games/play/route';
 import * as playing from '../app/api/games/play/[code]/route';
 import * as mini from '../app/api/games/mini/[code]/route';
 import * as owner from '../app/api/games/owner/route';
+import * as ownerPeople from '../app/api/games/owner/people/route';
 import * as pass from '../app/api/games/session/pass/route';
 import * as session from '../app/api/games/session/route';
 import * as tvSession from '../app/api/games/session/tv/route';
@@ -64,7 +65,7 @@ export function setUpDatabase() {
     delete env.LIVE;
     (globalThis as any)[Symbol.for('__cloudflare-context__')] = { env, ctx: { waitUntil: () => {} }, cf: {} };
     await database.batch(
-      ['people', 'person_originals', 'openai_usage', 'rooms', 'presence', 'seats', 'sketch_strokes', 'telephone_drawings', 'telephone_ideas', 'duels', 'most_likely_questions', 'blank_cards', 'scores', 'drawings', 'sign_in_attempts', 'game_sessions', 'tv_links'].map((table) => database.prepare(`DELETE FROM ${table}`))
+      ['people', 'person_originals', 'openai_usage', 'rooms', 'presence', 'seats', 'sketch_strokes', 'telephone_drawings', 'telephone_ideas', 'duels', 'most_likely_questions', 'blank_cards', 'scores', 'drawings', 'sign_in_attempts', 'game_sessions', 'tv_links', 'seen_texts'].map((table) => database.prepare(`DELETE FROM ${table}`)).concat(database.prepare("DELETE FROM game_groups WHERE id != 'family'"))
     );
   });
 
@@ -101,6 +102,7 @@ export async function call(path: string, options: Options = {}): Promise<Respons
   if (root === 'session' && id === 'pass') route = pass;
   else if (root === 'session' && id === 'tv') route = tvSession;
   else if (root === 'session') route = session;
+  else if (root === 'owner' && id === 'people') route = ownerPeople;
   else if (root === 'owner') route = owner;
   else if (root === 'play' && id) [route, context] = [playing, params({ code: id })];
   else if (root === 'play') route = play;
