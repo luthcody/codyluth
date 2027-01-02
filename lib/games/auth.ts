@@ -8,7 +8,7 @@ const WINDOW_MS = 10 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const COOKIE_SECONDS = 60 * 60 * 24 * 180;
 
-const keys = async () => (hasDatabase() ? openKeys(db(), familyCode()) : []);
+const keys = async (): Promise<Key[]> => (hasDatabase() ? openKeys(db(), familyCode()) : []);
 
 // Only for the old family code, which must never be in a QR code itself.
 const today = () => Math.floor(Date.now() / DAY_MS);
