@@ -209,9 +209,6 @@ function List() {
           </Link>
         </section>
       </div>
-      <p className={kit.owner}>
-        <Link href="/owner">Owner</Link>
-      </p>
     </>
   );
 }

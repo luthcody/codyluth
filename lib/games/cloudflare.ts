@@ -22,9 +22,9 @@ type Env = {
   GAMES_DB?: Database;
   /** Holds the open connections of each game (LiveRoom in worker.ts). */
   LIVE?: DurableObjectNamespace;
-  /** The old way in. Stops counting once the games have been turned on from /owner. */
+  /** The old way in. Stops counting once the games have been turned on from the settings page. */
   GAMES_FAMILY_CODE?: string;
-  /** Which Clerk app the owner signs in with, and who the owner is there. Neither is a secret. */
+  /** Which Clerk app people log in with, and who the owner is there. Neither is a secret. */
   CLERK_PUBLISHABLE_KEY?: string;
   OWNER_USER_ID?: string;
   /** Switches on the example game. Never set on the real site. */

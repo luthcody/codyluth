@@ -11,11 +11,11 @@ Every push to `master` goes live. In the Worker's build settings, the build comm
 `/games` is the family's games, locked unless the owner has turned them on. `/games/guess-who` is a two-team Guess Who that uses family photos.
 
 - The site runs as a Cloudflare Worker. Photos and live games are stored in the `codyluth-games` D1 database (see `wrangler.toml`), never in this repo.
-- `GAMES_FAMILY_CODE`, a secret on the Worker, is the old way in: a code people typed. It stops counting for good the first time the games are turned on from `/owner`, and can be deleted after that.
+- `GAMES_FAMILY_CODE`, a secret on the Worker, is the old way in: a code people typed. It stops counting for good the first time the games are turned on from the settings page, and can be deleted after that.
 
 ### Groups
 
-The games are played by separate groups of people, such as Family and a group of friends. Each group has its own photos and people, leaderboards, drawings, running games (four at a time each) and sessions, and the owner turns each one on and off by itself at `/owner`.
+The games are played by separate groups of people, such as Family and a group of friends. Each group has its own photos and people, leaderboards, drawings, running games (four at a time each) and sessions, and the owner turns each one on and off by itself at `/settings/games`.
 
 - A device is in one group at a time: the one whose QR code or invite link it opened last. Its cookie is made from that group's session code, and that's how the server knows (`requireGroup` in `lib/games/auth.ts`).
 - Every API route looks things up within the device's group. Another group's person, photo, drawing or game answers exactly as if it didn't exist, and so does its live connection. New routes must do the same: use `respond(req, handler, { code })` or `requireGroup(req, code)`, and pass the group on to whatever reads the database. `tests/owner.test.ts` ("groups") tries every route from the other group.
@@ -26,12 +26,19 @@ The games are played by separate groups of people, such as Family and a group of
 
 ### Turning the games on and off
 
-The owner signs in at `/owner` and turns the games on. That makes a random code that only goes round inside QR codes and invite links; a phone that scans or opens one is in until the games are turned off. Turning them off wipes the code, which locks out every phone and TV at once and stops anything that costs money. Photos, drawings and scores stay in the database.
+The owner logs in and turns the games on at `/settings/games`. That makes a random code that only goes round inside QR codes and invite links; a phone that scans or opens one is in until the games are turned off. Turning them off wipes the code, which locks out every phone and TV at once and stops anything that costs money. Photos, drawings and scores stay in the database.
 
 - Everyone else sees the locked page (`app/games/kit/locked.tsx`): what the games are, and why they're closed. It's public, so nothing of the family's belongs on it.
 - A locked TV shows its own QR code after "Connect this TV". The owner scans it and says yes, and the TV unlocks by itself.
-- Signing in uses [Clerk](https://clerk.com) with our own page (`app/owner/sign-in.tsx`): an email address, then a code. Nobody can register. `CLERK_PUBLISHABLE_KEY` and `OWNER_USER_ID` in `wrangler.toml` say which Clerk app and which account; neither is a secret, and no secret key is needed (`lib/games/owner.ts` checks Clerk's tokens against its public keys).
-- Clerk's live app only works on codyluth.com. To sign in on your own machine, put the development app's `CLERK_PUBLISHABLE_KEY` and a user of it as `OWNER_USER_ID` in `.dev.vars`.
+
+### Logging in and settings
+
+"Log in" at the top of every page leads to `/settings`, which has a section for each feature of the site. Games is the only one so far. `/owner`, where it used to be, redirects there.
+
+- Logging in uses [Clerk](https://clerk.com) with our own page (`app/login/log-in.tsx`): an email address, then a code. Nobody can register. `CLERK_PUBLISHABLE_KEY` and `OWNER_USER_ID` in `wrangler.toml` say which Clerk app and which account is the owner's; neither is a secret, and no secret key is needed (`lib/accounts.ts` checks Clerk's tokens against its public keys).
+- Each section lists the roles that may open it (`lib/sections.ts`). The only role is `owner`, and any other account gets nothing, even if Clerk lets it log in. The page shows only the sections an account may open, and every API route of a section checks again with `requireSection(req, 'games')`.
+- To add a section: add it to `SECTIONS`, put its page in `app/settings/<id>/page.tsx`, and start its API routes with `requireSection`. To let somebody else in: add a role, list it on the sections it may open, and have `roleOf` in `lib/accounts.ts` say who has it.
+- Clerk's live app only works on codyluth.com. To log in on your own machine, put the development app's `CLERK_PUBLISHABLE_KEY` and a user of it as `OWNER_USER_ID` in `.dev.vars`.
 
 ### Guess Who
 
@@ -51,7 +58,7 @@ Whoever starts a game is its game master. They can pause it, help it along, take
 
 Anyone who is waiting can challenge another player to a mini game (Rock Paper Scissors, Tic-Tac-Toe, Four in a Row, Dots and Boxes or Face Race). It pauses and the main game comes back to the front as soon as that player is needed. Mini games also work without a main game: challenge anyone in the family from the games page.
 
-The owner page has stats on how often and how long games are played. A row goes in the `plays` table each time a game starts (`lib/games/plays.ts`), so lobbies that never start leave nothing, and the page leaves out games dropped within a minute.
+The games settings have stats on how often and how long games are played. A row goes in the `plays` table each time a game starts (`lib/games/plays.ts`), so lobbies that never start leave nothing, and the stats leave out games dropped within a minute.
 
 Phones hear about changes through a WebSocket (`worker.ts` wraps the built site to add it), and check now and then as well.
 

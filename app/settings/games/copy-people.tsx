@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '@clerk/react';
-import type { AnyPerson } from '../../lib/games/people';
-import type { GroupView } from '../../lib/games/sessions';
-import games from '../games/games.module.scss';
-import { api } from '../games/guess-who/api';
-import kit from '../games/kit/kit.module.scss';
-import styles from './owner.module.scss';
+import type { AnyPerson } from '../../../lib/games/people';
+import type { GroupView } from '../../../lib/games/sessions';
+import games from '../../games/games.module.scss';
+import { api } from '../../games/guess-who/api';
+import kit from '../../games/kit/kit.module.scss';
+import styles from './games.module.scss';
 import type { Ask } from './panel';
 
 /** Picks people from the other groups to put in this one too. Only the owner can see across groups. */

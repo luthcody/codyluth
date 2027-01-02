@@ -1,0 +1,120 @@
+@import '../../static/variables.scss';
+
+$spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+
+// ---- logging in
+
+.door {
+  max-width: 520px;
+
+  label {
+    display: block;
+    margin-bottom: 12px;
+  }
+
+  h1 {
+    margin-bottom: 18px;
+  }
+
+  > p {
+    margin-top: 16px;
+  }
+}
+
+.lock {
+  width: 84px;
+  margin-bottom: 22px;
+  transform-origin: 50% 20%;
+  animation: drop 0.8s $spring backwards;
+}
+
+.busy {
+  animation: shake 0.6s ease-in-out infinite;
+}
+
+// One real field lies over six boxes, so phones can still fill in the code from the email.
+.code {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  max-width: 400px;
+
+  input {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    border: none;
+    background: none;
+    color: transparent;
+    caret-color: transparent;
+    font-size: 16px;
+    outline: none !important;
+  }
+
+  span {
+    display: grid;
+    place-items: center;
+    height: 64px;
+    border: 2px solid $line;
+    border-radius: 14px;
+    background: var(--field);
+    color: $strong;
+    font-family: $display-font;
+    font-size: 26px;
+    font-weight: 800;
+    transition: border-color 0.15s;
+  }
+
+  .filled {
+    border-color: $accent;
+    animation: pop 0.35s $spring;
+  }
+
+  input:focus ~ .next {
+    border-color: $strong;
+  }
+
+  input:disabled ~ span {
+    opacity: 0.6;
+  }
+}
+
+.after {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin-top: 10px;
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-50px) rotate(-14deg);
+  }
+}
+
+@keyframes shake {
+  25% {
+    transform: rotate(-8deg);
+  }
+
+  75% {
+    transform: rotate(8deg);
+  }
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lock,
+  .busy,
+  .code .filled {
+    animation: none;
+  }
+}

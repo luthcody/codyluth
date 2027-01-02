@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '@clerk/react';
-import type { Play } from '../../lib/games/plays';
-import games from '../games/games.module.scss';
-import { api } from '../games/guess-who/api';
-import { cardOf } from '../games/registry';
+import type { Play } from '../../../lib/games/plays';
+import games from '../../games/games.module.scss';
+import { api } from '../../games/guess-who/api';
+import { cardOf } from '../../games/registry';
 import { byDay, byKind, counted, duration, lengthOf, sinceDays, summarize } from './stats-math';
 import styles from './stats.module.scss';
 

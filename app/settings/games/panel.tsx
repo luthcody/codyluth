@@ -2,23 +2,22 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@clerk/react';
-import type { OwnerView } from '../../lib/games/sessions';
-import games from '../games/games.module.scss';
-import { api, sendJson } from '../games/guess-who/api';
-import { confetti } from '../games/guess-who/effects';
+import type { OwnerView } from '../../../lib/games/sessions';
+import games from '../../games/games.module.scss';
+import { api, sendJson } from '../../games/guess-who/api';
+import { confetti } from '../../games/guess-who/effects';
 import GroupCard, { NameForm } from './group-card';
 import Stats from './stats';
-import styles from './owner.module.scss';
+import styles from './games.module.scss';
 
 /** Sends something to the owner's API. False if it was refused, and then the page says why. */
 export type Ask = (body?: Record<string, unknown>) => Promise<boolean>;
 
 /** Turns each group's games on and off, shows the QR codes that let people in, and lets TVs in. */
 export default function Panel() {
-  const { getToken, signOut } = useAuth();
+  const { getToken } = useAuth();
   const [view, setView] = useState<OwnerView | null>(null);
   const [problem, setProblem] = useState('');
-  const [notOwner, setNotOwner] = useState(false);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [stats, setStats] = useState(false);
@@ -34,8 +33,7 @@ export default function Panel() {
         setView(await api('/owner', body ? sendJson('POST', body, headers) : { headers }));
         return true;
       } catch (error: any) {
-        if (error.status === 403) setNotOwner(true);
-        else setProblem(error.message);
+        setProblem(error.message);
         return false;
       }
     },
@@ -71,19 +69,6 @@ export default function Panel() {
       return true;
     });
 
-  const leave = (
-    <button className={games.textButton} onClick={() => signOut({ redirectUrl: '/owner' })}>
-      Sign out
-    </button>
-  );
-
-  if (notOwner)
-    return (
-      <>
-        <p>This account doesn&apos;t own the site, so there&apos;s nothing to see here.</p>
-        {leave}
-      </>
-    );
   if (!view) return <p role="status">{problem || 'Loading...'}</p>;
 
   return (
@@ -115,7 +100,7 @@ export default function Panel() {
         </p>
       )}
 
-      <h1 className={games.title}>Your groups</h1>
+      <h1 className={games.title}>Games</h1>
       <p className={styles.lead}>
         Each group has its own photos, leaderboards, drawings and games, and can&apos;t see the others. Turn them on and off whenever you like, one or several at a time.
         {view.oldCode && ' Until you turn a group on for the first time, people can still get in with the old family code.'}
@@ -170,7 +155,6 @@ export default function Panel() {
           <strong>Change group</strong> on it.
         </p>
       </section>
-      {leave}
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { letIn } from '../../../../lib/games/auth';
 import { saveGroup } from '../../../../lib/games/groups';
 import { GameError } from '../../../../lib/games/kit/store';
-import { problem, requireOwner } from '../../../../lib/games/owner';
+import { problem, requireSection } from '../../../../lib/accounts';
 import { copyPeople } from '../../../../lib/games/people';
 import { approveTv, ownerView, turnOff, turnOn } from '../../../../lib/games/sessions';
 
@@ -15,7 +15,7 @@ async function answer(req: NextRequest, enter?: string) {
 }
 
 export async function GET(req: NextRequest) {
-  return (await requireOwner(req)) || answer(req);
+  return (await requireSection(req, 'games')) || answer(req);
 }
 
 /**
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
  * from other groups in this one too.
  */
 export async function POST(req: NextRequest) {
-  const refused = await requireOwner(req);
+  const refused = await requireSection(req, 'games');
   if (refused) return refused;
   const body = await req.json().catch(() => null);
   try {
