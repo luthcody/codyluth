@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import game, { inPlay } from '../lib/games/blanks';
+import game, { inPlay, shortage } from '../lib/games/blanks';
 import { DECKS } from '../lib/games/blanks/cards';
 import { pickCards, record, usable, welcome, writeMore } from '../lib/games/blanks/fresh';
 import { HAND, Rating, State, allFlippedAt, blanksIn, sentence } from '../lib/games/blanks/types';
@@ -206,6 +206,10 @@ describe('a round', () => {
     expect(() => act(b, { type: 'swap' })).toThrow(/already down/);
   });
 
+  it('keeps enough cards ready for everyone to replace their hand at once', () => {
+    expect(shortage(table(undefined, { swaps: true }).state, 14).answer - shortage(table().state, 14).answer).toBe(14 * HAND);
+  });
+
   it('gives a missed turn to judge back, and lets nobody judge twice before everyone has once', () => {
     const { state, ctx, wait, playCard, others } = table(['ann', 'bob', 'cy', 'dee', 'eve']);
     const next = () => {
@@ -311,19 +315,43 @@ describe('fresh cards', () => {
     usage: { input_tokens: 900, output_tokens: 400 },
   });
 
-  it('deals unseen cards first, then ones nobody played, then the oldest', async () => {
+  const HOUR = 60 * 60 * 1000;
+  const dealt = (texts: string[], played = false) => texts.map((text) => ({ kind: 'answer' as const, text, played }));
+
+  it('deals cards a group has never had first, then the ones longest out of sight', async () => {
     const all = DECKS.g.answer.length;
-    const first = (await pickCards('family', 'g', 'answer', 40)).cards;
-    await record('family', 'g', first.map((text, i) => ({ kind: 'answer', text, played: i < 10 })), 100);
-    const { cards, unseenLeft } = await pickCards('family', 'g', 'answer', all - 40);
-    expect(unseenLeft).toBe(0);
+    const now = 1000 * HOUR;
+    const first = (await pickCards('family', 'g', 'answer', 40, new Set(), now)).cards;
+    await record('family', 'g', dealt(first), now - 60 * HOUR);
+    const { cards, freshLeft } = await pickCards('family', 'g', 'answer', all - 40, new Set(), now);
+    expect(freshLeft).toBe(0);
     expect(cards.filter((text) => first.includes(text))).toEqual([]);
-    await record('family', 'g', cards.map((text) => ({ kind: 'answer', text, played: true })), 200);
-    const again = (await pickCards('family', 'g', 'answer', 40)).cards;
-    expect(new Set(again.slice(0, 30))).toEqual(new Set(first.slice(10)));
-    expect(new Set(again.slice(30))).toEqual(new Set(first.slice(0, 10)));
-    // The other deck hasn't been touched.
-    expect((await pickCards('family', 'adult', 'answer', 1)).unseenLeft).toBe(DECKS.adult.answer.length - 1);
+    // The rest have all been dealt an hour ago. What's two days old comes back, and nothing newer until that runs out.
+    await record('family', 'g', dealt(cards, true), now - HOUR);
+    await record('family', 'g', dealt(first.slice(0, 5)), now - 2 * HOUR);
+    const again = (await pickCards('family', 'g', 'answer', 41, new Set(), now)).cards;
+    expect(new Set(again.slice(0, 35))).toEqual(new Set(first.slice(5)));
+    expect(new Set(again.slice(35, 40))).toEqual(new Set(first.slice(0, 5)));
+    // There is still something to play with, and the other deck hasn't been touched.
+    expect(again).toHaveLength(41);
+    expect((await pickCards('family', 'adult', 'answer', 1)).freshLeft).toBe(DECKS.adult.answer.length - 1);
+  });
+
+  it('keeps a separate record for each group, of the same cards', async () => {
+    await record('family', 'g', dealt(DECKS.g.answer, true));
+    expect((await pickCards('family', 'g', 'answer', 1)).freshLeft).toBe(0);
+    expect((await pickCards('friends', 'g', 'answer', 1)).freshLeft).toBe(DECKS.g.answer.length - 1);
+  });
+
+  it('holds back a subject the group has had a lot of lately', async () => {
+    const add = (text: string) => database.prepare(`INSERT INTO blank_cards (key, rating, kind, text, source) VALUES (?, 'g', 'answer', ?, 'ai')`).bind(`g:answer:${text}`, text).run();
+    for (const text of ['a quokka on a bus', 'a quokka with a plan', 'quokka soup', 'the last quokka', 'a quokka at the bank']) await add(text);
+    await record('family', 'g', dealt(['a quokka on a bus', 'a quokka with a plan', 'quokka soup', 'the last quokka']));
+    const { cards, freshLeft } = await pickCards('family', 'g', 'answer', DECKS.g.answer.length + 1);
+    expect(cards.at(-1)).toBe('a quokka at the bank');
+    expect(freshLeft).toBe(0);
+    // Two days later it's as good as any other.
+    expect((await pickCards('family', 'g', 'answer', 1, new Set(), Date.now() + 49 * HOUR)).freshLeft).toBe(DECKS.g.answer.length);
   });
 
   it('keeps only cards that fit, suit the rating and are not nearly the same as another', () => {
@@ -349,6 +377,22 @@ describe('fresh cards', () => {
     expect(sent.input.length).toBeLessThan(6000);
     expect((await pickCards('family', 'g', 'answer', 1000)).cards).toContain('a moth in a cardigan');
     expect((await pickCards('family', 'adult', 'answer', 1000)).cards).not.toContain('a moth in a cardigan');
+  });
+
+  it('writes more once a group has few new cards left, and sooner when it is nearly out', async () => {
+    env.OPENAI_API_KEY = 'made-up';
+    const asked = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(reply([])));
+    const { code, token } = await (await call('/play', { method: 'POST', json: { kind: 'blanks' } })).json();
+    for (const name of ['Ann', 'Bob', 'Cy']) await call(`/play/${code}`, { method: 'POST', player: token, json: { type: 'join', name } });
+    await call(`/play/${code}`, { method: 'POST', player: token, json: { type: 'start' } });
+    const answers = () => asked.mock.calls.filter(([, init]) => String(init!.body).includes('new answer cards')).length;
+    await record('friends', 'g', dealt(DECKS.g.answer));
+    await call(`/blanks/${code}/cards`, { method: 'POST', player: token });
+    expect(answers()).toBe(0); // it's another group that is running out
+    await record('family', 'g', dealt(DECKS.g.answer));
+    await database.prepare("UPDATE rooms SET state = json_set(state, '$.game.answers', json('[]')), version = version + 1 WHERE code = ?").bind(code).run();
+    await call(`/blanks/${code}/cards`, { method: 'POST', player: token });
+    await vi.waitFor(() => expect(answers()).toBe(3));
   });
 
   it("carries on when OpenAI can't be reached", async () => {

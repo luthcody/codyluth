@@ -8,26 +8,34 @@ import { BLANK, Dealt, Rating, State } from './types';
 
 /*
  * Keeps the cards fresh. The rules can't see the database, so once a round a phone asks this to
- * write down what has been dealt and to top up the piles. Cards nobody has held come first, at
- * random. Then ones that were in a hand but never played, and last the ones everybody has seen,
- * oldest first. Long before the unseen ones run out, a small, cheap language model writes more,
- * through the shared helper that keeps the family's spending under its limit.
+ * write down what has been dealt and to top up the piles. Cards the group has never held come
+ * first, at random. Long before those run out, a small, cheap language model writes more, through the
+ * shared helper that keeps spending under its limit. Only if that fails do old cards return: the ones
+ * longest out of sight first, so none is back within two days unless there is truly nothing else.
  *
  * Which cards come up is left to chance: single words, short phrases and long specific jokes all go in
- * together. The variety comes from writing every kind, not from rationing them.
+ * together. The one exception is a subject the group has had a lot of lately, which waits its turn.
  *
+ * The cards are shared by every group, but each group has its own record of what it has seen.
  * The two ratings are separate all the way through: their cards, their records and their writers.
  */
 
 type Kind = Dealt['kind'];
 const KINDS: Kind[] = ['answer', 'prompt'];
 
-/** Write more once fewer unseen cards than this are left: about two games' worth. */
-const LOW: Record<Kind, number> = { answer: 160, prompt: 45 };
+/** Once dealt, a card stays away at least this long if there is anything else at all. */
+const REST_MS = 48 * 60 * 60 * 1000;
+/** A word in this many of the cards dealt in that time is worn out, and so are other cards with it. */
+const WORN = 4;
+/** Write more once fewer new cards than this are left for a group: about a long game with everyone playing. */
+const LOW: Record<Kind, number> = { answer: 350, prompt: 70 };
+/** Well below that, this many batches are written at once. */
+const HURRY = 3;
 const BATCH: Record<Kind, number> = { answer: 45, prompt: 25 };
 const EXAMPLES: Record<Kind, number> = { answer: 120, prompt: 40 };
 
 type Row = { key: string; text: string; dealt_at: number | null; played_at: number | null };
+type Card = { text: string; /** When this group last had it, or null if it never has. */ seenAt: number | null };
 
 const keyOf = (rating: Rating, kind: Kind, text: string) => `${rating}:${kind}:${text.toLowerCase()}`;
 
@@ -55,7 +63,7 @@ async function allCards(group: string, rating: Rating, kind: Kind) {
     const key = keyOf(rating, kind, text);
     if (!known.has(key)) known.set(key, { key, text, dealt_at: null, played_at: null });
   }
-  return [...known.values()];
+  return [...known.values()].map(({ text, dealt_at, played_at }): Card => ({ text, seenAt: dealt_at === null ? null : Math.max(dealt_at, played_at ?? 0) }));
 }
 
 /** Writes down which cards a group has been dealt and played. Doing it twice changes nothing. */
@@ -79,13 +87,26 @@ export async function record(group: string, rating: Rating, dealt: Dealt[], now 
   ]);
 }
 
-/** The next `count` cards for a game, leaving out the ones it already has, and how many unseen ones remain. */
-export async function pickCards(group: string, rating: Rating, kind: Kind, count: number, not: Set<string> = new Set()) {
-  const all = (await allCards(group, rating, kind)).filter((card) => !not.has(card.text));
-  const unseen = shuffle(all.filter((card) => card.dealt_at === null));
-  const held = all.filter((card) => card.dealt_at !== null && card.played_at === null).sort((a, b) => a.dealt_at! - b.dealt_at!);
-  const played = all.filter((card) => card.played_at !== null).sort((a, b) => a.played_at! - b.played_at!);
-  return { cards: [...unseen, ...held, ...played].slice(0, count).map((card) => card.text), unseenLeft: Math.max(0, unseen.length - count) };
+/** The words that keep turning up in some cards, most often first. */
+function worn(cards: Card[], times: number) {
+  const counts = new Map<string, number>();
+  for (const card of cards) for (const word of gist(card.text)) counts.set(word, (counts.get(word) ?? 0) + 1);
+  return [...counts].filter(([, count]) => count >= times).sort((a, b) => b[1] - a[1]).map(([word]) => word);
+}
+
+/** The next `count` cards for a group's game, leaving out the ones it already has, and how many good new ones remain. */
+export async function pickCards(group: string, rating: Rating, kind: Kind, count: number, not: Set<string> = new Set(), now = Date.now()) {
+  const all = await allCards(group, rating, kind);
+  const recent = all.filter((card) => card.seenAt !== null && card.seenAt > now - REST_MS);
+  const tired = new Set(kind === 'answer' ? worn(recent, WORN) : []);
+  const unseen = shuffle(all.filter((card) => card.seenAt === null && !not.has(card.text)));
+  const isTired = (card: Card) => [...gist(card.text)].some((word) => tired.has(word));
+  const fresh = unseen.filter((card) => !isTired(card));
+  const old = all.filter((card) => card.seenAt !== null && !not.has(card.text)).sort((a, b) => a.seenAt! - b.seenAt!);
+  return {
+    cards: [...fresh, ...unseen.filter(isTired), ...old].slice(0, count).map((card) => card.text),
+    freshLeft: Math.max(0, fresh.length - count),
+  };
 }
 
 // ---- writing more
@@ -109,7 +130,7 @@ Most should be things from real life. Have only a few creatures behaving like pe
 };
 
 const TONE: Record<Rating, string> = {
-  g: `It is played by small children and grandparents in the same room. Be silly and a little absurd: animals, food, household mishaps, wizards, embarrassing but harmless moments. Nothing about romance, bodies beyond a burp or a fart, alcohol, drugs, weapons, crime, illness, death, politics or religion, and nothing that mocks a kind of person. No brands, no real people, no film, book or game characters.`,
+  g: `It is played by small children and grandparents in the same room. Be silly and a little absurd: food, everyday life, household mishaps, animals, embarrassing but harmless moments. Nothing about romance, bodies beyond a burp or a fart, alcohol, drugs, weapons, crime, illness, death, politics or religion, and nothing that mocks a kind of person. No brands, no real people, no film, book or game characters.`,
   adult: `It is played only by adults who asked for the rude version. Be bawdy, sweary and shameless about sex, dating, drinking, hangovers, bodies, work and bad decisions. Any card can end up beside any other, so these are never allowed: children, teenagers, school or anyone's relatives; sex without consent; animals and sex; jokes aimed at a race, religion, nationality, disability, sexuality or gender; real people; first names; suicide, massacres or other real tragedies. Crude, never cruel.`,
 };
 
@@ -182,12 +203,15 @@ export function usable(rating: Rating, kind: Kind, written: unknown, existing: s
   return kept;
 }
 
-/** Has a batch of new cards written and kept for later. Returns how many were added. */
+/** Has a batch of new cards written and kept for every group. Returns how many were added. */
 export async function writeMore(group: string, rating: Rating, kind: Kind) {
-  const existing = (await allCards(group, rating, kind)).map((card) => card.text);
+  const existing = (await allCards(group, rating, kind)).map(({ text }) => text);
+  const stale = worn(existing.map((text) => ({ text, seenAt: null })), Math.max(6, existing.length / 40))
+    .filter((word) => word.length > 3)
+    .slice(0, 40);
   const reply = await askText<{ cards: string[] }>({
     instructions: `You write cards for a party game in which players finish a sentence with the funniest card in their hand.\n\n${TONE[rating]}\n\nWrite ${BATCH[kind]} new ${kind} cards. ${GRAMMAR[kind]}\n\nWrite original jokes. Don't use cards from any published game. Make every card different in subject and wording from the others and from the examples.`,
-    input: `Work in these subjects among others: ${shuffle(THEMES[rating]).slice(0, 8).join(', ')}.\n\nSome cards the game already has:\n${shuffle(existing)
+    input: `Work in these subjects among others: ${shuffle(THEMES[rating]).slice(0, 8).join(', ')}.\n\n${kind === 'answer' && stale.length ? `The game has far too many cards with these words, so don't use them: ${stale.join(', ')}.\n\n` : ''}Some cards the game already has:\n${shuffle(existing)
       .slice(0, EXAMPLES[kind])
       .map((text) => `- ${text}`)
       .join('\n')}`,
@@ -231,9 +255,9 @@ export async function restock(code: string, token: string | null) {
   const picked: Record<Kind, string[]> = { prompt: [], answer: [] };
   for (const kind of KINDS) {
     if (!short[kind]) continue;
-    const { cards, unseenLeft } = await pickCards(group, game.rating, kind, short[kind], used);
+    const { cards, freshLeft } = await pickCards(group, game.rating, kind, short[kind], used);
     picked[kind] = cards;
-    if (unseenLeft < LOW[kind]) low.push(kind);
+    if (freshLeft < LOW[kind]) low.push(...Array<Kind>(freshLeft < LOW[kind] / 2 ? HURRY : 1).fill(kind));
   }
   await act({ type: 'fetched', logged: game.log.length, prompts: picked.prompt, answers: picked.answer });
   // Writing takes a few seconds, so it's for later rounds and later games.

@@ -277,13 +277,18 @@ function pick(state: State, playerId: string, entryId: unknown, ctx: GameCtx) {
   state.deadline = ctx.now + WIN_MS;
 }
 
-/** How many cards to fetch: enough for the opening hands, then for about four rounds ahead. */
+/**
+ * How many cards to fetch: enough for the opening hands, then for about four rounds ahead, and for
+ * everyone who may still replace their hand to do it at once. A pile that ran dry would be dealt from
+ * the built-in cards, without regard for what the group has had lately.
+ */
 export function shortage(state: State, players: number) {
   const opening = state.phase === 'intro' && !state.answers.length;
-  const answers = players * 4 + HAND * 2 + (opening ? players * HAND : 0);
+  const swaps = state.swaps ? Math.max(0, players - (state.swapped ?? []).length) * HAND : 0;
+  const answers = players * 4 + HAND * 2 + swaps + (opening ? players * HAND : 0);
   return {
     prompt: state.prompts.length < 3 ? 8 - state.prompts.length : 0,
-    answer: opening || state.answers.length < players * 2 + HAND ? Math.max(0, answers - state.answers.length) : 0,
+    answer: opening || state.answers.length < players * 2 + HAND + swaps ? Math.max(0, answers - state.answers.length) : 0,
   };
 }
 
