@@ -7,6 +7,7 @@ import games from '../games/games.module.scss';
 import { api, sendJson } from '../games/guess-who/api';
 import { confetti } from '../games/guess-who/effects';
 import GroupCard, { NameForm } from './group-card';
+import Stats from './stats';
 import styles from './owner.module.scss';
 
 /** Sends something to the owner's API. False if it was refused, and then the page says why. */
@@ -20,6 +21,7 @@ export default function Panel() {
   const [notOwner, setNotOwner] = useState(false);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [stats, setStats] = useState(false);
   // The QR code on a locked TV leads here with ?tv=, and then this page asks which group to let it in to.
   const [tv, setTv] = useState(() => new URLSearchParams(window.location.search).get('tv'));
   const [tvDone, setTvDone] = useState('');
@@ -149,6 +151,17 @@ export default function Panel() {
           Add a group
         </button>
       )}
+
+      <section className={styles.how}>
+        <h2>How much do we play?</h2>
+        {stats ? (
+          <Stats groups={view.groups} />
+        ) : (
+          <button className={games.secondary} onClick={() => setStats(true)}>
+            Show the stats
+          </button>
+        )}
+      </section>
 
       <section className={styles.how}>
         <h2>Connect a TV</h2>

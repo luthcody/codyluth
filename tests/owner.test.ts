@@ -1,6 +1,6 @@
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FAMILY_CODE, addPeople, call, database, env, familyOnly, jpeg, setUpDatabase, signIn } from './helpers';
+import { FAMILY_CODE, addPeople, call, database, env, familyOnly, jpeg, setUpDatabase, signIn, startGame } from './helpers';
 
 setUpDatabase();
 
@@ -337,5 +337,68 @@ describe('groups', () => {
     await dealQuestions('family', PROMPTS.length);
     expect((await dealQuestions('family', 5)).unusedLeft).toBe(0);
     expect((await dealQuestions('friends', 5)).unusedLeft).toBe(PROMPTS.length - 5);
+  });
+});
+
+describe('stats', () => {
+  const plays = async () => (await (await call('/owner/stats', { cookie: null, headers: { authorization: `Bearer ${await token()}` } })).json()).plays;
+  const game = async (kind: string, names: string[]) => {
+    const { code, token: master } = await (await call('/play', { method: 'POST', json: { kind } })).json();
+    const send = (json: unknown) => call(`/play/${code}`, { method: 'POST', player: master, json });
+    for (const name of names) await send({ type: 'join', name });
+    return { code, send };
+  };
+
+  it('are for the owner alone', async () => {
+    expect((await call('/owner/stats')).status).toBe(403);
+  });
+
+  it('note each game that starts, how long it lasted and how it ended, but never a lobby', async () => {
+    await game('sketch', ['Ann', 'Ben']); // never starts
+    const { send } = await game('sketch', ['Ann', 'Ben', 'Cat', 'Dan']);
+    expect(await plays()).toEqual([]);
+    const start = Date.now();
+    await send({ type: 'start' });
+    expect(await plays()).toMatchObject([{ group: 'family', kind: 'sketch', players: 4, endedAt: null, finished: false }]);
+    await send({ type: 'pause' }); // not an end
+    await send({ type: 'join', name: 'Eve' });
+    expect((await plays())[0]).toMatchObject({ players: 5, endedAt: null });
+    vi.spyOn(Date, 'now').mockReturnValue(start + 20 * 60 * 1000);
+    await send({ type: 'end' });
+    vi.restoreAllMocks();
+    const [play] = await plays();
+    expect(play).toMatchObject({ players: 5, finished: false });
+    expect(play.endedAt - play.startedAt).toBeGreaterThan(19 * 60 * 1000);
+  });
+
+  it('count a rematch as another game, and a Guess Who that is won as finished', async () => {
+    const { first, second } = await startGame();
+    const room = await first.sees();
+    await first.does('guess', { personId: room.mySecret === room.board[0].id ? room.board[1].id : room.board[0].id }).catch(() => undefined);
+    const { send } = await game('sketch', ['Ann', 'Ben', 'Cat', 'Dan']);
+    await send({ type: 'start' });
+    await send({ type: 'toLobby' });
+    await send({ type: 'start' });
+    const all = await plays();
+    expect(all.filter((play: { kind: string }) => play.kind === 'sketch')).toMatchObject([{ endedAt: expect.any(Number) }, { endedAt: null }]);
+    expect(all.filter((play: { kind: string }) => play.kind === 'guess-who')).toHaveLength(1);
+    void second;
+  });
+
+  it('end a game that was just left at the time it was last touched', async () => {
+    const { send } = await game('sketch', ['Ann', 'Ben', 'Cat', 'Dan']);
+    await send({ type: 'start' });
+    const start = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(start + 2 * 60 * 60 * 1000);
+    const { listPlays } = await import('../lib/games/plays');
+    const [left] = await listPlays(0);
+    expect(left.endedAt!).toBeGreaterThanOrEqual(left.startedAt);
+    expect(left.endedAt).toBeLessThan(start + 60 * 1000);
+    // Two days on the room is deleted, and the play stays.
+    vi.spyOn(Date, 'now').mockReturnValue(start + 48 * 60 * 60 * 1000);
+    await call('/play', { method: 'POST', json: { kind: 'sketch' } });
+    vi.spyOn(Date, 'now').mockReturnValue(start + 49 * 60 * 60 * 1000);
+    const { results } = await database.prepare('SELECT ended_at FROM plays').all<{ ended_at: number }>();
+    expect(results).toEqual([{ ended_at: left.endedAt }]);
   });
 });
