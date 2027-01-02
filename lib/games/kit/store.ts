@@ -3,6 +3,7 @@
 
 import { db, randomHex } from '../cloudflare';
 import { tell, tellGames } from '../live';
+import { closeLeftPlays, notePlay } from '../plays';
 import { MAX_RUNNING_GAMES, Phase, RunningGame } from './types';
 
 /** A problem to show to the player, as opposed to a bug. */
@@ -69,7 +70,8 @@ export async function listRunning(group: string): Promise<RunningGame[]> {
 export async function createRoom(group: string, kind: string, build: (code: string, master: string) => StoredRoom) {
   const now = Date.now();
   const expired = now - ROOM_LIFETIME_MS;
-  const [, , , open, running] = await db().batch([
+  const [, , , , open, running] = await db().batch([
+    closeLeftPlays(expired),
     db().prepare('DELETE FROM presence WHERE code IN (SELECT code FROM rooms WHERE updated_at < ?)').bind(expired),
     db().prepare('DELETE FROM seats WHERE code IN (SELECT code FROM rooms WHERE updated_at < ?)').bind(expired),
     db().prepare('DELETE FROM rooms WHERE updated_at < ?').bind(expired),
@@ -132,6 +134,7 @@ export async function changeRoom<Room extends StoredRoom>(
     const room = prepare(loaded.room);
     const seatsBefore = seatsOf(room);
     const listedBefore = listing(room, columns);
+    const phaseBefore = columns(room).phase;
     if (change(room) === false) return { room, version: loaded.version, group: loaded.group };
     const { phase, paused } = columns(room);
     const now = Date.now();
@@ -144,6 +147,7 @@ export async function changeRoom<Room extends StoredRoom>(
       .run();
     if (meta.changes) {
       if (seatsOf(room) !== seatsBefore) await saveSeats(room);
+      if (phase !== phaseBefore) await notePlay({ code: room.code, group: loaded.group, kind: loaded.kind }, phaseBefore, phase, room.players.length, now);
       tell(room.code, { topic: 'room', version: loaded.version + 1 });
       if (listing(room, columns) !== listedBefore) tellGames(loaded.group);
       return { room, version: loaded.version + 1, group: loaded.group };

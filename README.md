@@ -51,6 +51,8 @@ Whoever starts a game is its game master. They can pause it, help it along, take
 
 Anyone who is waiting can challenge another player to a mini game (Rock Paper Scissors, Tic-Tac-Toe, Four in a Row, Dots and Boxes or Face Race). It pauses and the main game comes back to the front as soon as that player is needed. Mini games also work without a main game: challenge anyone in the family from the games page.
 
+The owner page has stats on how often and how long games are played. A row goes in the `plays` table each time a game starts (`lib/games/plays.ts`), so lobbies that never start leave nothing, and the page leaves out games dropped within a minute.
+
 Phones hear about changes through a WebSocket (`worker.ts` wraps the built site to add it), and check now and then as well.
 
 ### Adding a game
